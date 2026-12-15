@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+}
+
+.markdown-body h1 {
+  @apply text-2xl font-bold text-slate-900 mt-4 mb-3 pb-2 border-b border-slate-200;
+}
+.markdown-body h2 {
+  @apply text-xl font-semibold text-slate-800 mt-5 mb-2.5;
+}
+.markdown-body h3 {
+  @apply text-lg font-semibold text-slate-800 mt-4 mb-2;
+}
+.markdown-body p {
+  @apply text-slate-700 leading-relaxed mb-3;
+}
+.markdown-body ul {
+  @apply list-disc pl-5 mb-3 space-y-1 text-slate-700;
+}
+.markdown-body ol {
+  @apply list-decimal pl-5 mb-3 space-y-1 text-slate-700;
+}
+.markdown-body blockquote {
+  @apply border-l-4 border-indigo-400 bg-indigo-50/60 px-4 py-2 my-3 text-slate-700 rounded-r;
+}
+.markdown-body code {
+  @apply bg-slate-100 text-indigo-700 px-1.5 py-0.5 rounded text-sm font-mono;
+}
+.markdown-body pre {
+  @apply bg-slate-900 text-slate-100 p-4 rounded-lg overflow-x-auto my-3 text-sm;
+}
+.markdown-body pre code {
+  @apply bg-transparent text-inherit p-0;
+}

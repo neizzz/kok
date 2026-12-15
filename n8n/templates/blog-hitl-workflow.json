@@ -1,0 +1,249 @@
+{
+  "name": "[Starter] Blog Content HITL Workflow",
+  "nodes": [
+    {
+      "id": "node-webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "webhookId": "kok-blog-hitl-trigger",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "content-blog-hitl",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-prepare-context",
+      "name": "Prepare Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300],
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst payload = raw.body ?? raw;\nreturn [{\n  json: {\n    job_id: payload.job_id,\n    blueprint_id: payload.blueprint_id,\n    inputs: payload.inputs || {},\n    callback_base_url: payload.callback_base_url || 'http://backend:8000',\n    callback_token: payload.callback_token || '',\n    version: 1,\n    feedback: '',\n    previous_artifact: null\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-generate-draft",
+      "name": "Generate Draft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "parameters": {
+        "jsCode": "// 이 노드를 OpenAI / Gemini / AI Agent 노드로 교체하여 커스터마이징하세요.\nconst ctx = $input.first().json;\nconst inputs = ctx.inputs || {};\nconst topic = inputs.topic || 'n8n 기반 컨텐츠 자동화';\nconst tone = inputs.tone || '전문적이면서 친근한';\nconst audience = inputs.audience || '프로덕트 메이커 및 마케터';\nconst version = ctx.version || 1;\nconst feedback = ctx.feedback || '';\n\nconst revisionNote = feedback\n  ? `\\n> **리비전 v${version} 반영 피드백**: ${feedback}\\n`\n  : '';\n\nconst body = [\n  `# ${topic}`,\n  '',\n  `> 대상 독자: **${audience}** | 톤앤매너: **${tone}** | 버전: **v${version}**`,\n  revisionNote,\n  '## 1. 핵심 요약',\n  `본 문서는 **${topic}**에 대해 ${audience} 관점에서 정리한 초안입니다. n8n 워크플로에서 생성되었으며, Web UI에서 직접 수정하거나 피드백을 남겨 재생성할 수 있습니다.`,\n  '',\n  '## 2. 주요 포인트',\n  '- 컨텐츠 유형별 맞춤형 n8n 워크플로 연결',\n  '- Wait 노드를 활용한 Human-in-the-Loop 검토 및 승인',\n  '- 승인된 결과물을 SNS/블로그 발행 등 후속 워크플로로 확장',\n  '',\n  feedback ? `## 3. 피드백 반영 보완 내용\\n요청하신 내용('${feedback}')을 중심으로 문장 흐름과 강조 포인트를 보강했습니다.` : '## 3. 다음 액션',\n  '검토 후 **승인(Approve)**하면 최종 산출물로 확정되며, **재생성(Revise)** 시 피드백이 반영된 다음 버전이 생성됩니다.'\n].join('\\n');\n\nreturn [{\n  json: {\n    ...ctx,\n    artifact: {\n      content_type: 'markdown',\n      title: `${topic} (v${version})`,\n      body,\n      media: [],\n      metadata: {\n        tone,\n        audience,\n        version,\n        feedback_applied: feedback || null\n      }\n    }\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-send-checkpoint",
+      "name": "Send Checkpoint",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [940, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/checkpoint",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{ $json.callback_token }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, step_key: 'draft_review', step_name: '초안 검토 (v' + $json.version + ')', resume_url: $execution.resumeUrl, n8n_execution_id: $execution.id, artifact: $json.artifact, available_actions: ['approve', 'revise', 'discard'] }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-wait-review",
+      "name": "Wait for Review",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1180, 300],
+      "webhookId": "kok-blog-hitl-wait",
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-merge-decision",
+      "name": "Merge Decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1420, 300],
+      "parameters": {
+        "jsCode": "const draftCtx = $('Generate Draft').last().json;\nconst raw = $input.first().json;\nconst decision = raw.body ?? raw;\nconst finalArtifact = decision.edited_artifact || draftCtx.artifact;\n\nreturn [{\n  json: {\n    ...draftCtx,\n    action: decision.action || 'discard',\n    feedback: decision.feedback || '',\n    extra_params: decision.extra_params || {},\n    artifact: finalArtifact\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-route-decision",
+      "name": "Route Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [1660, 300],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "approve",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "approve",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "revise",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "revise",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "discard",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "discard",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-send-complete",
+      "name": "Send Complete",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1940, 140],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/complete",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{ $json.callback_token }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, n8n_execution_id: $execution.id, final_artifact: $json.artifact }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-prepare-revision",
+      "name": "Prepare Revision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1940, 320],
+      "parameters": {
+        "jsCode": "const ctx = $input.first().json;\nreturn [{\n  json: {\n    ...ctx,\n    version: (ctx.version || 1) + 1,\n    previous_artifact: ctx.artifact\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-mark-discarded",
+      "name": "Mark Discarded",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1940, 500],
+      "parameters": {
+        "jsCode": "const ctx = $input.first().json;\nreturn [{ json: { status: 'discarded', job_id: ctx.job_id, feedback: ctx.feedback } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [[{ "node": "Prepare Context", "type": "main", "index": 0 }]]
+    },
+    "Prepare Context": {
+      "main": [[{ "node": "Generate Draft", "type": "main", "index": 0 }]]
+    },
+    "Generate Draft": {
+      "main": [[{ "node": "Send Checkpoint", "type": "main", "index": 0 }]]
+    },
+    "Send Checkpoint": {
+      "main": [[{ "node": "Wait for Review", "type": "main", "index": 0 }]]
+    },
+    "Wait for Review": {
+      "main": [[{ "node": "Merge Decision", "type": "main", "index": 0 }]]
+    },
+    "Merge Decision": {
+      "main": [[{ "node": "Route Decision", "type": "main", "index": 0 }]]
+    },
+    "Route Decision": {
+      "main": [
+        [{ "node": "Send Complete", "type": "main", "index": 0 }],
+        [{ "node": "Prepare Revision", "type": "main", "index": 0 }],
+        [{ "node": "Mark Discarded", "type": "main", "index": 0 }]
+      ]
+    },
+    "Prepare Revision": {
+      "main": [[{ "node": "Generate Draft", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

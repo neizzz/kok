@@ -1,0 +1,68 @@
+{
+  "name": "[Starter] Follow-up SNS Summary Workflow",
+  "nodes": [
+    {
+      "id": "node-followup-webhook",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300],
+      "webhookId": "kok-followup-sns-trigger",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "content-followup-sns",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-transform-sns",
+      "name": "Transform for SNS",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 300],
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst payload = raw.body ?? raw;\nconst parent = payload.parent_artifact || {};\nconst inputs = payload.inputs || {};\nconst platform = inputs.platform || 'LinkedIn / X';\nconst title = parent.title || '승인된 컨텐츠';\nconst bodySnippet = (parent.body || '').split('\\n').filter(Boolean).slice(0, 6).join('\\n');\n\nconst snsBody = [\n  `## [${platform}] SNS 배포용 요약`,\n  '',\n  `**${title}**`,\n  '',\n  bodySnippet,\n  '',\n  '#n8n #컨텐츠자동화 #HumanInTheLoop'\n].join('\\n');\n\nreturn [{\n  json: {\n    job_id: payload.job_id,\n    callback_base_url: payload.callback_base_url || 'http://backend:8000',\n    callback_token: payload.callback_token || '',\n    final_artifact: {\n      content_type: 'markdown',\n      title: `[SNS 요약] ${title}`,\n      body: snsBody,\n      media: parent.media || [],\n      metadata: {\n        platform,\n        source_job_id: payload.parent_job_id || null\n      }\n    }\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-followup-complete",
+      "name": "Send Complete",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [780, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/complete",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{ $json.callback_token }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, n8n_execution_id: $execution.id, final_artifact: $json.final_artifact }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [[{ "node": "Transform for SNS", "type": "main", "index": 0 }]]
+    },
+    "Transform for SNS": {
+      "main": [[{ "node": "Send Complete", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

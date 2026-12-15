@@ -1,0 +1,77 @@
+services:
+  mongodb:
+    image: mongo:7
+    container_name: kok-mongodb
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MONGODB_PORT:-24400}:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: kok-n8n
+    restart: unless-stopped
+    ports:
+      - "${N8N_PORT:-24300}:5678"
+    environment:
+      - N8N_HOST=${N8N_HOST:-localhost}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=${N8N_PROTOCOL:-http}
+      - WEBHOOK_URL=${N8N_PUBLIC_URL:-http://localhost:24300}/
+      - GENERIC_TIMEZONE=${TZ:-Asia/Seoul}
+      - TZ=${TZ:-Asia/Seoul}
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_PERSONALIZATION_ENABLED=false
+      - NODE_FUNCTION_ALLOW_BUILTIN=*
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n/templates:/templates:ro
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: kok-backend
+    restart: unless-stopped
+    ports:
+      - "${BACKEND_PORT:-24200}:8000"
+    environment:
+      - MONGODB_URI=${MONGODB_URI:-mongodb://mongodb:27017}
+      - MONGODB_DB=${MONGODB_DB:-kok_content}
+      - N8N_BASE_URL=${N8N_BASE_URL:-http://n8n:5678}
+      - N8N_PUBLIC_URL=${N8N_PUBLIC_URL:-http://localhost:24300}
+      - N8N_API_KEY=${N8N_API_KEY:-}
+      - WEBHOOK_SECRET=${WEBHOOK_SECRET:-kok-dev-secret-change-me}
+      - CALLBACK_BASE_URL=${CALLBACK_BASE_URL:-http://backend:8000}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:24100,http://127.0.0.1:24100}
+      - N8N_TEMPLATES_DIR=/app/n8n_templates
+    volumes:
+      - ./n8n/templates:/app/n8n_templates:ro
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      n8n:
+        condition: service_started
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - VITE_API_BASE_URL=${VITE_API_BASE_URL:-http://localhost:24200}
+    container_name: kok-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-24100}:5173"
+    depends_on:
+      - backend
+
+volumes:
+  mongo_data:
+  n8n_data:
