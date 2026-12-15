@@ -46,7 +46,7 @@ export function SettingsPage() {
     mutationFn: () => api.updateSettings(form),
     onSuccess: (updated) => {
       qc.setQueryData(['settings'], updated);
-      setSaveMessage('설정이 MongoDB에 저장되었습니다.');
+      setSaveMessage('설정이 저장되었습니다.');
       refetchWorkflows();
     },
     onError: (err: Error) => setSaveMessage(`저장 실패: ${err.message}`),

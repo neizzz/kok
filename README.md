@@ -5,7 +5,7 @@ n8n을 워크플로 엔진으로 사용하여 **컨텐츠 유형(Blueprint)마�
 ## 아키텍처
 
 - **Frontend**: React 19 + Vite + TypeScript + Tailwind CSS + TanStack Query (`http://localhost:24100` → 내부 `5173`)
-- **Backend**: FastAPI + Motor (Async MongoDB) + httpx (`http://localhost:24200` → 내부 `8000`)
+- **Backend**: Node.js 22 + TypeScript + Fastify + MongoDB Driver + Zod (Clean Architecture, `http://localhost:24200` → 내부 `8000`)
 - **Workflow Engine**: n8n (`http://localhost:24300` → 내부 `5678`, 자체 SQLite 볼륨 또는 외부 n8n 연동)
 - **Database**: MongoDB 7 (`127.0.0.1:24400` 로컬 전용 바인딩 → 내부 `27017`, 앱 도메인 데이터 전용)
 
@@ -60,11 +60,11 @@ docker compose up --build -d
 ## 로컬 개발 & 테스트
 
 ```bash
-# Backend 테스트
+# Backend 테스트 및 빌드
 cd backend
-python3 -m venv .venv
-.venv/bin/pip install -e '.[dev]'
-.venv/bin/pytest -v
+pnpm install
+pnpm test
+pnpm build
 
 # Frontend 타입 체크 및 빌드
 cd frontend

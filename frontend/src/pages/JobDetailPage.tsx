@@ -1,6 +1,4 @@
-import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -9,107 +7,22 @@ import {
   GitBranch,
   RefreshCw,
 } from 'lucide-react';
-import { api } from '../api/client';
 import { ArtifactViewer } from '../components/ArtifactViewer';
 import { DecisionPanel } from '../components/DecisionPanel';
 import { CheckpointStatusBadge, JobStatusBadge } from '../components/StatusBadge';
-import type { ArtifactPayload, DecisionAction } from '../types/domain';
+import { useJobReview } from '../features/jobs/hooks/useJobReview';
 
 export function JobDetailPage() {
   const { jobId } = useParams<{ jobId: string }>();
   const navigate = useNavigate();
-  const qc = useQueryClient();
 
-  const [selectedCpId, setSelectedCpId] = useState<string | null>(null);
-  const [editedArtifact, setEditedArtifact] = useState<ArtifactPayload | null>(null);
-  const [hasArtifactEdited, setHasArtifactEdited] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const review = useJobReview(jobId, (childJobId) => navigate(`/jobs/${childJobId}`));
 
-  const { data: job, isLoading, error } = useQuery({
-    queryKey: ['job', jobId],
-    queryFn: () => api.getJobDetail(jobId!),
-    enabled: Boolean(jobId),
-    refetchInterval: (query) => {
-      const st = query.state.data?.status;
-      return st === 'running' || st === 'queued' || st === 'waiting_review' ? 3000 : false;
-    },
-  });
-
-  const pendingCp = job?.checkpoints.find((c) => c.status === 'pending');
-
-  // Auto-select latest pending checkpoint or latest revision when job loads/updates
-  useEffect(() => {
-    if (!job) return;
-    if (pendingCp) {
-      setSelectedCpId((prev) => {
-        const prevExists = job.checkpoints.some((c) => c.id === prev);
-        if (!prev || !prevExists || prev !== pendingCp.id) {
-          setEditedArtifact(pendingCp.artifact);
-          setHasArtifactEdited(false);
-          return pendingCp.id;
-        }
-        return prev;
-      });
-    } else if (job.checkpoints.length > 0 && !selectedCpId) {
-      setSelectedCpId(job.checkpoints[0].id);
-    }
-  }, [job, pendingCp, selectedCpId]);
-
-  const decisionMut = useMutation({
-    mutationFn: ({
-      cpId,
-      action,
-      feedback,
-    }: {
-      cpId: string;
-      action: DecisionAction;
-      feedback: string;
-    }) =>
-      api.submitDecision(jobId!, cpId, {
-        action,
-        feedback,
-        edited_artifact: hasArtifactEdited ? editedArtifact : null,
-      }),
-    onSuccess: (updated) => {
-      qc.setQueryData(['job', jobId], updated);
-      qc.invalidateQueries({ queryKey: ['jobs'] });
-      qc.invalidateQueries({ queryKey: ['job-stats'] });
-      setHasArtifactEdited(false);
-      setNotice('결정이 n8n Wait 노드로 전송되었습니다.');
-    },
-    onError: (err: Error) => setNotice(`오류: ${err.message}`),
-  });
-
-  const followUpMut = useMutation({
-    mutationFn: (payload: {
-      action_id?: string;
-      label?: string;
-      webhook_url?: string;
-      inputs?: Record<string, unknown>;
-    }) => api.triggerFollowUp(jobId!, payload),
-    onSuccess: (childJob) => {
-      qc.invalidateQueries({ queryKey: ['job', jobId] });
-      qc.invalidateQueries({ queryKey: ['jobs'] });
-      qc.invalidateQueries({ queryKey: ['job-stats'] });
-      navigate(`/jobs/${childJob.id}`);
-    },
-    onError: (err: Error) => setNotice(`후속 작업 실행 오류: ${err.message}`),
-  });
-
-  const syncMut = useMutation({
-    mutationFn: () => api.syncJobStatus(jobId!),
-    onSuccess: (updated) => {
-      qc.setQueryData(['job', jobId], updated);
-      setNotice('n8n 실행 상태와 동기화했습니다.');
-    },
-    onError: (err: Error) => setNotice(`상태 동기화 실패: ${err.message}`),
-  });
-
-  if (isLoading) {
+  if (review.isLoading) {
     return <div className="p-12 text-center text-sm text-slate-500">작업을 불러오는 중...</div>;
   }
 
-  if (error || !job) {
+  if (review.error || !review.job) {
     return (
       <div className="p-12 text-center space-y-3">
         <div className="text-sm text-rose-600">작업을 찾을 수 없습니다.</div>
@@ -120,14 +33,7 @@ export function JobDetailPage() {
     );
   }
 
-  const selectedCp = job.checkpoints.find((c) => c.id === selectedCpId) ?? job.checkpoints[0];
-  const isViewingPending = Boolean(pendingCp && selectedCp?.id === pendingCp.id);
-
-  const displayArtifact: ArtifactPayload | null = isViewingPending
-    ? editedArtifact ?? pendingCp!.artifact
-    : selectedCp
-      ? selectedCp.decision?.edited_artifact ?? selectedCp.artifact
-      : job.final_artifact ?? null;
+  const { job } = review;
 
   return (
     <div className="space-y-6">
@@ -173,11 +79,13 @@ export function JobDetailPage() {
           {job.n8n_execution_id && (
             <button
               type="button"
-              onClick={() => syncMut.mutate()}
-              disabled={syncMut.isPending}
+              onClick={review.syncStatus}
+              disabled={review.isSyncingStatus}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${syncMut.isPending ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${review.isSyncingStatus ? 'animate-spin' : ''}`}
+              />
               n8n 상태 동기화
             </button>
           )}
@@ -195,12 +103,12 @@ export function JobDetailPage() {
         </div>
       </div>
 
-      {notice && (
+      {review.notice && (
         <div className="px-4 py-2.5 rounded-lg bg-indigo-50 border border-indigo-200 text-xs text-indigo-900 flex items-center justify-between">
-          <span>{notice}</span>
+          <span>{review.notice}</span>
           <button
             type="button"
-            onClick={() => setNotice(null)}
+            onClick={review.dismissNotice}
             className="font-semibold hover:underline"
           >
             닫기
@@ -233,18 +141,12 @@ export function JobDetailPage() {
             ) : (
               <div className="space-y-2">
                 {job.checkpoints.map((cp) => {
-                  const active = selectedCp?.id === cp.id;
+                  const active = review.selectedCp?.id === cp.id;
                   return (
                     <button
                       key={cp.id}
                       type="button"
-                      onClick={() => {
-                        setSelectedCpId(cp.id);
-                        if (cp.status === 'pending') {
-                          setEditedArtifact(cp.artifact);
-                          setHasArtifactEdited(false);
-                        }
-                      }}
+                      onClick={() => review.selectCheckpoint(cp)}
                       className={`w-full text-left p-3 rounded-lg border transition-colors ${
                         active
                           ? 'border-indigo-500 bg-indigo-50/50'
@@ -282,7 +184,10 @@ export function JobDetailPage() {
             ) : (
               <dl className="space-y-1.5 text-xs">
                 {Object.entries(job.inputs).map(([k, v]) => (
-                  <div key={k} className="flex justify-between gap-3 py-1 border-b border-slate-100 last:border-0">
+                  <div
+                    key={k}
+                    className="flex justify-between gap-3 py-1 border-b border-slate-100 last:border-0"
+                  >
                     <dt className="font-mono text-slate-500">{k}</dt>
                     <dd className="text-slate-800 text-right break-all">
                       {typeof v === 'object' ? JSON.stringify(v) : String(v)}
@@ -326,27 +231,21 @@ export function JobDetailPage() {
         <div className="lg:col-span-8 space-y-5">
           <DecisionPanel
             jobStatus={job.status}
-            pendingCheckpoint={pendingCp}
-            editedArtifact={editedArtifact}
-            hasArtifactEdited={hasArtifactEdited}
-            isSubmittingDecision={decisionMut.isPending}
-            onDecision={(action, feedback) => {
-              if (!pendingCp) return;
-              decisionMut.mutate({ cpId: pendingCp.id, action, feedback });
-            }}
+            pendingCheckpoint={review.pendingCp}
+            editedArtifact={review.editedArtifact}
+            hasArtifactEdited={review.hasArtifactEdited}
+            isSubmittingDecision={review.isSubmittingDecision}
+            onDecision={review.submitDecision}
             followUpActions={job.follow_up_actions}
-            isTriggeringFollowUp={followUpMut.isPending}
-            onTriggerFollowUp={(payload) => followUpMut.mutate(payload)}
+            isTriggeringFollowUp={review.isTriggeringFollowUp}
+            onTriggerFollowUp={review.triggerFollowUp}
           />
 
-          {displayArtifact ? (
+          {review.displayArtifact ? (
             <ArtifactViewer
-              artifact={displayArtifact}
-              editable={isViewingPending}
-              onChange={(updated) => {
-                setEditedArtifact(updated);
-                setHasArtifactEdited(true);
-              }}
+              artifact={review.displayArtifact}
+              editable={review.isViewingPending}
+              onChange={review.updateDraftArtifact}
             />
           ) : (
             <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-sm text-slate-500">
