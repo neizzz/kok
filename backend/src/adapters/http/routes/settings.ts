@@ -40,6 +40,18 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRoute
     return workflows.map((wf) => presentExternalWorkflow(wf, settings));
   });
 
+  app.post('/api/settings/n8n/workflows/:workflowId/activate', async (request) => {
+    const { workflowId } = request.params as { workflowId: string };
+    const { workflow, settings } = await deps.settings.setExternalWorkflowActive(workflowId, true);
+    return presentExternalWorkflow(workflow, settings);
+  });
+
+  app.post('/api/settings/n8n/workflows/:workflowId/deactivate', async (request) => {
+    const { workflowId } = request.params as { workflowId: string };
+    const { workflow, settings } = await deps.settings.setExternalWorkflowActive(workflowId, false);
+    return presentExternalWorkflow(workflow, settings);
+  });
+
   app.post('/api/settings/n8n/import-templates', async () => {
     const outcome = await deps.settings.importStarterTemplates();
     return presentImportTemplates(outcome);

@@ -10,6 +10,8 @@ export interface AppConfig {
   mongodbDb: string;
   corsOrigins: string[];
   n8nTemplatesDir: string;
+  schedulerEnabled: boolean;
+  schedulerPollIntervalMs: number;
   settingsDefaults: RuntimeSettingsDefaults;
 }
 
@@ -32,6 +34,8 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     mongodbDb: env.MONGODB_DB || 'kok_content',
     corsOrigins,
     n8nTemplatesDir: env.N8N_TEMPLATES_DIR || defaultTemplatesDir,
+    schedulerEnabled: env.SCHEDULER_ENABLED !== 'false',
+    schedulerPollIntervalMs: Math.max(1000, Number(env.SCHEDULER_POLL_INTERVAL_MS || 15_000)),
     settingsDefaults: {
       n8nBaseUrl: env.N8N_BASE_URL || 'http://localhost:24300',
       n8nPublicUrl: env.N8N_PUBLIC_URL || 'http://localhost:24300',

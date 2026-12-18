@@ -4,6 +4,8 @@ import type {
   CheckpointRepository,
   JobRepository,
   ListJobsFilter,
+  ListSchedulesFilter,
+  ScheduleRepository,
   SettingsRepository,
 } from '../../application/ports/repositories.js';
 import type { Artifact, MediaItem } from '../../domain/entities/artifact.js';
@@ -19,6 +21,11 @@ import {
   type DecisionAction,
 } from '../../domain/entities/checkpoint.js';
 import { Job, type JobStats, type JobStatus } from '../../domain/entities/job.js';
+import {
+  Schedule,
+  type ScheduleStatus,
+  type ScheduleType,
+} from '../../domain/entities/schedule.js';
 import type { RuntimeSettings } from '../../domain/entities/settings.js';
 
 interface ArtifactDoc {
@@ -491,5 +498,130 @@ export class MongoSettingsRepository implements SettingsRepository {
       },
       { upsert: true },
     );
+  }
+}
+
+interface ScheduleDoc {
+  _id: string;
+  blueprint_id: string;
+  blueprint_name: string;
+  title: string | null;
+  inputs: Record<string, unknown>;
+  schedule_type: ScheduleType;
+  run_at: Date | null;
+  cron_expr: string | null;
+  timezone: string;
+  status: ScheduleStatus;
+  next_run_at: Date | null;
+  last_run_at: Date | null;
+  last_job_id: string | null;
+  run_count: number;
+  last_error: string | null;
+  locked_until: Date | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+function toScheduleDoc(schedule: Schedule): ScheduleDoc {
+  return {
+    _id: schedule.id,
+    blueprint_id: schedule.blueprintId,
+    blueprint_name: schedule.blueprintName,
+    title: schedule.title,
+    inputs: schedule.inputs,
+    schedule_type: schedule.scheduleType,
+    run_at: schedule.runAt,
+    cron_expr: schedule.cronExpr,
+    timezone: schedule.timezone,
+    status: schedule.status,
+    next_run_at: schedule.nextRunAt,
+    last_run_at: schedule.lastRunAt,
+    last_job_id: schedule.lastJobId,
+    run_count: schedule.runCount,
+    last_error: schedule.lastError,
+    locked_until: schedule.lockedUntil,
+    created_at: schedule.createdAt,
+    updated_at: schedule.updatedAt,
+  };
+}
+
+function fromScheduleDoc(doc: ScheduleDoc): Schedule {
+  return new Schedule({
+    id: String(doc._id),
+    blueprintId: doc.blueprint_id,
+    blueprintName: doc.blueprint_name,
+    title: doc.title ?? null,
+    inputs: doc.inputs ?? {},
+    scheduleType: doc.schedule_type,
+    runAt: doc.run_at ? new Date(doc.run_at) : null,
+    cronExpr: doc.cron_expr ?? null,
+    timezone: doc.timezone ?? 'Asia/Seoul',
+    status: doc.status,
+    nextRunAt: doc.next_run_at ? new Date(doc.next_run_at) : null,
+    lastRunAt: doc.last_run_at ? new Date(doc.last_run_at) : null,
+    lastJobId: doc.last_job_id ?? null,
+    runCount: doc.run_count ?? 0,
+    lastError: doc.last_error ?? null,
+    lockedUntil: doc.locked_until ? new Date(doc.locked_until) : null,
+    createdAt: new Date(doc.created_at),
+    updatedAt: new Date(doc.updated_at),
+  });
+}
+
+export class MongoScheduleRepository implements ScheduleRepository {
+  private readonly col: Collection<ScheduleDoc>;
+
+  constructor(db: Db) {
+    this.col = db.collection<ScheduleDoc>('schedules');
+  }
+
+  async list(filter: ListSchedulesFilter): Promise<Schedule[]> {
+    const query: Record<string, unknown> = {};
+    if (filter.status) query.status = filter.status;
+    if (filter.blueprintId) query.blueprint_id = filter.blueprintId;
+
+    const docs = await this.col
+      .find(query)
+      .sort({ created_at: -1 })
+      .limit(filter.limit)
+      .toArray();
+    return docs.map(fromScheduleDoc);
+  }
+
+  async findById(id: string): Promise<Schedule | null> {
+    const doc = await this.col.findOne({ _id: id });
+    return doc ? fromScheduleDoc(doc) : null;
+  }
+
+  async insert(schedule: Schedule): Promise<void> {
+    await this.col.insertOne(toScheduleDoc(schedule));
+  }
+
+  async update(schedule: Schedule): Promise<void> {
+    const { _id, ...rest } = toScheduleDoc(schedule);
+    await this.col.updateOne({ _id }, { $set: rest });
+  }
+
+  async delete(id: string): Promise<boolean> {
+    const res = await this.col.deleteOne({ _id: id });
+    return res.deletedCount > 0;
+  }
+
+  async claimNextDue(now: Date, lockUntil: Date): Promise<Schedule | null> {
+    const doc = await this.col.findOneAndUpdate(
+      {
+        status: 'active',
+        next_run_at: { $lte: now },
+        $or: [{ locked_until: null }, { locked_until: { $lte: now } }],
+      },
+      {
+        $set: { locked_until: lockUntil },
+      },
+      {
+        sort: { next_run_at: 1 },
+        returnDocument: 'after',
+      },
+    );
+    return doc ? fromScheduleDoc(doc) : null;
   }
 }

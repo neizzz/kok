@@ -47,6 +47,7 @@ export function BlueprintFormModal({ initial, onClose }: BlueprintFormModalProps
     queryKey: ['n8n-workflows'],
     queryFn: api.listN8nWorkflows,
     retry: false,
+    meta: { silentError: true },
   });
 
   const saveMut = useMutation({

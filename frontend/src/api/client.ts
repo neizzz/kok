@@ -9,29 +9,55 @@ import type {
   N8nTestResult,
   N8nWorkflowSummary,
   RuntimeSettings,
+  Schedule,
+  ScheduleCreateInput,
 } from '../types/domain';
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:24200').replace(/\/$/, '');
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly path: string;
+
+  constructor(status: number, message: string, path: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.path = path;
+  }
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers || {}),
-    },
-  });
+  let res: Response;
+  try {
+    const headers: Record<string, string> = {};
+    if (init?.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+    }
+    res = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers: {
+        ...headers,
+        ...(init?.headers || {}),
+      },
+    });
+  } catch {
+    throw new ApiError(0, '서버에 연결할 수 없습니다. 네트워크 상태를 확인해주세요.', path);
+  }
 
   if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
+    let detail = `서버 응답 오류 (HTTP ${res.status})`;
     try {
       const data = await res.json();
-      detail = data.detail || JSON.stringify(data);
+      detail = data.detail || data.message || JSON.stringify(data);
     } catch {
-      const text = await res.text();
-      if (text) detail = text;
+      const text = await res.text().catch(() => '');
+      const trimmed = text.trim();
+      if (trimmed && !trimmed.startsWith('<')) {
+        detail = trimmed;
+      }
     }
-    throw new Error(detail);
+    throw new ApiError(res.status, detail, path);
   }
 
   if (res.status === 204) {
@@ -89,10 +115,37 @@ export const api = {
     request<RuntimeSettings>('/api/settings', { method: 'PUT', body: JSON.stringify(data) }),
   testN8n: () => request<N8nTestResult>('/api/settings/test-n8n', { method: 'POST' }),
   listN8nWorkflows: () => request<N8nWorkflowSummary[]>('/api/settings/n8n/workflows'),
+  activateN8nWorkflow: (workflowId: string) =>
+    request<N8nWorkflowSummary>(`/api/settings/n8n/workflows/${workflowId}/activate`, {
+      method: 'POST',
+    }),
+  deactivateN8nWorkflow: (workflowId: string) =>
+    request<N8nWorkflowSummary>(`/api/settings/n8n/workflows/${workflowId}/deactivate`, {
+      method: 'POST',
+    }),
   importStarterTemplates: () =>
     request<ImportTemplatesResult>('/api/settings/n8n/import-templates', { method: 'POST' }),
   seedStarterBlueprint: () =>
     request<{ seeded_blueprints: number }>('/api/settings/seed-starter-blueprint', {
       method: 'POST',
     }),
+
+  // Schedules
+  listSchedules: (params?: { status?: string; blueprint_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.blueprint_id) qs.set('blueprint_id', params.blueprint_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<Schedule[]>(`/api/schedules${suffix}`);
+  },
+  createSchedule: (data: ScheduleCreateInput) =>
+    request<Schedule>('/api/schedules', { method: 'POST', body: JSON.stringify(data) }),
+  pauseSchedule: (id: string) =>
+    request<Schedule>(`/api/schedules/${id}/pause`, { method: 'POST' }),
+  resumeSchedule: (id: string) =>
+    request<Schedule>(`/api/schedules/${id}/resume`, { method: 'POST' }),
+  deleteSchedule: (id: string) =>
+    request<void>(`/api/schedules/${id}`, { method: 'DELETE' }),
+  runScheduleNow: (id: string) =>
+    request<Job>(`/api/schedules/${id}/run-now`, { method: 'POST' }),
 };

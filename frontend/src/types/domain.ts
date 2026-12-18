@@ -157,3 +157,36 @@ export interface ImportTemplatesResult {
   }>;
   seeded_blueprints: number;
 }
+
+export type ScheduleType = 'once' | 'cron';
+export type ScheduleStatus = 'active' | 'paused' | 'completed';
+
+export interface Schedule {
+  id: string;
+  blueprint_id: string;
+  blueprint_name: string;
+  title?: string | null;
+  inputs: Record<string, unknown>;
+  schedule_type: ScheduleType;
+  run_at?: string | null;
+  cron_expr?: string | null;
+  timezone: string;
+  status: ScheduleStatus;
+  next_run_at?: string | null;
+  last_run_at?: string | null;
+  last_job_id?: string | null;
+  run_count: number;
+  last_error?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ScheduleCreateInput {
+  blueprint_id: string;
+  title?: string;
+  inputs: Record<string, unknown>;
+  schedule_type: ScheduleType;
+  run_at?: string | null;
+  cron_expr?: string | null;
+  timezone?: string;
+}

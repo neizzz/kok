@@ -6,10 +6,12 @@ import type {
   JobHitlUseCases,
   JobQueryUseCases,
 } from '../../application/useCases/jobs.js';
+import type { ScheduleUseCases } from '../../application/useCases/schedules.js';
 import type { SettingsUseCases } from '../../application/useCases/settings.js';
 import { httpErrorHandler } from './errorHandler.js';
 import { registerBlueprintRoutes } from './routes/blueprints.js';
 import { registerJobRoutes } from './routes/jobs.js';
+import { registerScheduleRoutes } from './routes/schedules.js';
 import { registerSettingsRoutes } from './routes/settings.js';
 import { registerWebhookRoutes } from './routes/webhooks.js';
 
@@ -20,10 +22,26 @@ export interface HttpServerDeps {
   jobExecution: JobExecutionUseCases;
   jobHitl: JobHitlUseCases;
   settings: SettingsUseCases;
+  schedules: ScheduleUseCases;
 }
 
 export async function createHttpServer(deps: HttpServerDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
+
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+    const raw = typeof body === 'string' ? body.trim() : body.toString('utf8').trim();
+    if (!raw) {
+      done(null, undefined);
+      return;
+    }
+    try {
+      done(null, JSON.parse(raw));
+    } catch (err) {
+      const parseErr = err instanceof Error ? err : new Error('Invalid JSON payload');
+      (parseErr as Error & { statusCode?: number }).statusCode = 400;
+      done(parseErr, undefined);
+    }
+  });
 
   await app.register(cors, {
     origin: deps.corsOrigins,
@@ -51,6 +69,9 @@ export async function createHttpServer(deps: HttpServerDeps): Promise<FastifyIns
   });
   registerSettingsRoutes(app, {
     settings: deps.settings,
+  });
+  registerScheduleRoutes(app, {
+    schedules: deps.schedules,
   });
 
   return app;

@@ -45,6 +45,12 @@ export interface WorkflowEngineGateway {
     activate: boolean,
   ): Promise<ExternalWorkflowRecord>;
 
+  setWorkflowActive(
+    settings: RuntimeSettings,
+    workflowId: string,
+    active: boolean,
+  ): Promise<ExternalWorkflowRecord>;
+
   getExecution(
     settings: RuntimeSettings,
     executionId: string,

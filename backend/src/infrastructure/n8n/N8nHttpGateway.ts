@@ -20,11 +20,13 @@ export class N8nHttpGateway implements WorkflowEngineGateway {
     private readonly timeoutMs: number = 20_000,
   ) {}
 
-  private apiHeaders(settings: RuntimeSettings): Record<string, string> {
+  private apiHeaders(settings: RuntimeSettings, withJsonBody = false): Record<string, string> {
     const headers: Record<string, string> = {
       Accept: 'application/json',
-      'Content-Type': 'application/json',
     };
+    if (withJsonBody) {
+      headers['Content-Type'] = 'application/json';
+    }
     if (settings.n8nApiKey) {
       headers['X-N8N-API-KEY'] = settings.n8nApiKey;
     }
@@ -172,7 +174,7 @@ export class N8nHttpGateway implements WorkflowEngineGateway {
       url,
       {
         method: 'POST',
-        headers: this.apiHeaders(settings),
+        headers: this.apiHeaders(settings, true),
         body: JSON.stringify(payload),
       },
       'Cannot create workflow in n8n',
@@ -181,15 +183,17 @@ export class N8nHttpGateway implements WorkflowEngineGateway {
     return (await resp.json()) as Record<string, unknown>;
   }
 
-  private async activateWorkflowRaw(
+  private async setWorkflowActiveRaw(
     settings: RuntimeSettings,
     workflowId: string,
+    active: boolean,
   ): Promise<Record<string, unknown>> {
-    const url = `${settings.n8nBaseUrl}/api/v1/workflows/${workflowId}/activate`;
+    const action = active ? 'activate' : 'deactivate';
+    const url = `${settings.n8nBaseUrl}/api/v1/workflows/${workflowId}/${action}`;
     const resp = await this.request(
       url,
       { method: 'POST', headers: this.apiHeaders(settings) },
-      `Cannot activate workflow ${workflowId}`,
+      `Cannot ${action} workflow ${workflowId}`,
       'n8n API error',
     );
     return (await resp.json()) as Record<string, unknown>;
@@ -213,9 +217,18 @@ export class N8nHttpGateway implements WorkflowEngineGateway {
     const source = await this.getWorkflowRaw(settings, sourceWorkflowId);
     let cloned = await this.createWorkflowRaw(settings, source, newName);
     if (activate && cloned.id) {
-      cloned = await this.activateWorkflowRaw(settings, String(cloned.id));
+      cloned = await this.setWorkflowActiveRaw(settings, String(cloned.id), true);
     }
     return this.mapWorkflow(cloned);
+  }
+
+  async setWorkflowActive(
+    settings: RuntimeSettings,
+    workflowId: string,
+    active: boolean,
+  ): Promise<ExternalWorkflowRecord> {
+    const updated = await this.setWorkflowActiveRaw(settings, workflowId, active);
+    return this.mapWorkflow(updated);
   }
 
   async getExecution(

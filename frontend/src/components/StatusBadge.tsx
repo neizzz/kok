@@ -1,4 +1,4 @@
-import type { CheckpointStatus, JobStatus } from '../types/domain';
+import type { CheckpointStatus, JobStatus, ScheduleStatus } from '../types/domain';
 
 const JOB_STATUS_CONFIG: Record<JobStatus, { label: string; className: string }> = {
   queued: { label: '대기 중', className: 'bg-slate-100 text-slate-700 border-slate-200' },
@@ -41,6 +41,22 @@ export function CheckpointStatusBadge({ status }: { status: CheckpointStatus }) 
   const cfg = CP_STATUS_CONFIG[status] ?? CP_STATUS_CONFIG.pending;
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs border ${cfg.className}`}>
+      {cfg.label}
+    </span>
+  );
+}
+
+const SCHEDULE_STATUS_CONFIG: Record<ScheduleStatus, { label: string; className: string }> = {
+  active: { label: '활성', className: 'bg-emerald-50 text-emerald-700 border-emerald-200 font-medium' },
+  paused: { label: '일시정지', className: 'bg-amber-50 text-amber-800 border-amber-200' },
+  completed: { label: '완료됨', className: 'bg-slate-100 text-slate-600 border-slate-200' },
+};
+
+export function ScheduleStatusBadge({ status }: { status: ScheduleStatus }) {
+  const cfg = SCHEDULE_STATUS_CONFIG[status] ?? SCHEDULE_STATUS_CONFIG.active;
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs border ${cfg.className}`}>
+      {status === 'active' && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />}
       {cfg.label}
     </span>
   );

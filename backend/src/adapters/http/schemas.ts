@@ -132,6 +132,34 @@ export const settingsUpdateSchema = z.object({
   callback_base_url: z.string().nullable().optional(),
 });
 
+export const scheduleTypeSchema = z.enum(['once', 'cron']);
+export const scheduleStatusSchema = z.enum(['active', 'paused', 'completed']);
+
+export const listSchedulesQuerySchema = z.object({
+  status: scheduleStatusSchema.optional(),
+  blueprint_id: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+});
+
+export const scheduleCreateSchema = z.object({
+  blueprint_id: z.string().min(1),
+  title: z.string().nullable().optional().default(null),
+  inputs: z.record(z.unknown()).default({}),
+  schedule_type: scheduleTypeSchema,
+  run_at: z.string().datetime({ offset: true }).nullable().optional().default(null),
+  cron_expr: z.string().nullable().optional().default(null),
+  timezone: z.string().min(1).default('Asia/Seoul'),
+});
+
+export const scheduleUpdateSchema = z.object({
+  title: z.string().nullable().optional(),
+  inputs: z.record(z.unknown()).optional(),
+  schedule_type: scheduleTypeSchema.optional(),
+  run_at: z.string().datetime({ offset: true }).nullable().optional(),
+  cron_expr: z.string().nullable().optional(),
+  timezone: z.string().min(1).optional(),
+});
+
 export function toDomainInputField(raw: z.infer<typeof inputFieldSchema>): InputFieldDef {
   return {
     key: raw.key,

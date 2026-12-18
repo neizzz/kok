@@ -12,6 +12,7 @@ import type {
 } from '../../domain/entities/blueprint.js';
 import type { Checkpoint, Decision } from '../../domain/entities/checkpoint.js';
 import type { Job, JobStats } from '../../domain/entities/job.js';
+import type { Schedule } from '../../domain/entities/schedule.js';
 import type { RuntimeSettings } from '../../domain/entities/settings.js';
 
 export function presentArtifact(artifact: Artifact) {
@@ -185,5 +186,27 @@ export function presentImportTemplates(outcome: ImportTemplatesOutcome) {
       error: item.error,
     })),
     seeded_blueprints: outcome.seededBlueprints,
+  };
+}
+
+export function presentSchedule(schedule: Schedule) {
+  return {
+    id: schedule.id,
+    blueprint_id: schedule.blueprintId,
+    blueprint_name: schedule.blueprintName,
+    title: schedule.title,
+    inputs: schedule.inputs,
+    schedule_type: schedule.scheduleType,
+    run_at: schedule.runAt ? schedule.runAt.toISOString() : null,
+    cron_expr: schedule.cronExpr,
+    timezone: schedule.timezone,
+    status: schedule.status,
+    next_run_at: schedule.nextRunAt ? schedule.nextRunAt.toISOString() : null,
+    last_run_at: schedule.lastRunAt ? schedule.lastRunAt.toISOString() : null,
+    last_job_id: schedule.lastJobId,
+    run_count: schedule.runCount,
+    last_error: schedule.lastError,
+    created_at: schedule.createdAt.toISOString(),
+    updated_at: schedule.updatedAt.toISOString(),
   };
 }

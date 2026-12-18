@@ -42,7 +42,7 @@ export function DecisionPanel({
   if (jobStatus === 'waiting_review' && pendingCheckpoint) {
     const allowed = new Set(pendingCheckpoint.available_actions);
     return (
-      <div className="bg-white rounded-xl border-2 border-amber-300 shadow-sm p-5 space-y-4">
+      <div className="bg-white rounded-xl border-2 border-amber-300 shadow-sm p-4 sm:p-5 space-y-4">
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="text-xs font-bold uppercase tracking-wider text-amber-700">
@@ -75,13 +75,13 @@ export function DecisionPanel({
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 pt-1">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 pt-1">
           {allowed.has('approve') && (
             <button
               type="button"
               disabled={isSubmittingDecision}
               onClick={() => onDecision('approve', feedback)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-semibold shadow-xs transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-semibold shadow-xs transition-colors"
             >
               <CheckCircle2 className="w-4 h-4" />
               승인하고 다음 단계 진행
@@ -93,7 +93,7 @@ export function DecisionPanel({
               type="button"
               disabled={isSubmittingDecision}
               onClick={() => onDecision('revise', feedback)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-semibold shadow-xs transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-semibold shadow-xs transition-colors"
             >
               <RefreshCw className="w-4 h-4" />
               피드백 전달 후 재생성
@@ -109,7 +109,7 @@ export function DecisionPanel({
                   onDecision('discard', feedback);
                 }
               }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-white hover:bg-rose-50 disabled:opacity-50 text-rose-700 border border-rose-300 text-sm font-semibold transition-colors ml-auto"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-white hover:bg-rose-50 disabled:opacity-50 text-rose-700 border border-rose-300 text-sm font-semibold transition-colors sm:ml-auto"
             >
               <Trash2 className="w-4 h-4" />
               버리기 (폐기)
@@ -122,7 +122,7 @@ export function DecisionPanel({
 
   if (jobStatus === 'completed') {
     return (
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-4">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-4 sm:p-5 space-y-4">
         <div>
           <div className="text-xs font-bold uppercase tracking-wider text-emerald-700">
             후속 작업 실행 (Follow-up Workflows)

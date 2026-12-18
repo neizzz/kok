@@ -87,6 +87,15 @@ export class SettingsUseCases {
     return { workflows, settings };
   }
 
+  async setExternalWorkflowActive(
+    workflowId: string,
+    active: boolean,
+  ): Promise<{ workflow: ExternalWorkflowRecord; settings: RuntimeSettings }> {
+    const settings = await this.getRuntimeSettings();
+    const workflow = await this.workflowEngine.setWorkflowActive(settings, workflowId, active);
+    return { workflow, settings };
+  }
+
   async importStarterTemplates(): Promise<ImportTemplatesOutcome> {
     const settings = await this.getRuntimeSettings();
     const templates = await this.templateSource.loadTemplates();

@@ -33,6 +33,17 @@
 .markdown-body pre {
   @apply bg-slate-900 text-slate-100 p-4 rounded-lg overflow-x-auto my-3 text-sm;
 }
+.markdown-body {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.markdown-body table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 0.75rem 0;
+}
 .markdown-body pre code {
   @apply bg-transparent text-inherit p-0;
 }

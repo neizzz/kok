@@ -11,6 +11,7 @@ import {
   Workflow,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { resolveBrowserUrl } from '../lib/externalUrl';
 import type { Blueprint } from '../types/domain';
 import { BlueprintFormModal } from './BlueprintFormModal';
 import { RunJobModal } from './RunJobModal';
@@ -54,14 +55,14 @@ export function BlueprintsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">컨텐츠 워크플로 (Blueprints)</h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">컨텐츠 워크플로 (Blueprints)</h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
             컨텐츠 유형마다 커스텀 n8n 워크플로, 입력 폼 스키마, 후속 작업(Follow-up)을 매핑해 관리합니다.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => seedMut.mutate()}
@@ -110,7 +111,7 @@ export function BlueprintsPage() {
           {blueprints.map((bp) => (
             <div
               key={bp.id}
-              className="bg-white rounded-xl border border-slate-200 shadow-xs p-5 flex flex-col justify-between gap-4"
+              className="bg-white rounded-xl border border-slate-200 shadow-xs p-4 sm:p-5 flex flex-col justify-between gap-4"
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-3">
@@ -149,12 +150,12 @@ export function BlueprintsPage() {
                 )}
 
                 <div className="rounded-lg bg-slate-50 border border-slate-200/80 p-3 space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-500">Trigger Webhook</span>
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <span className="text-slate-500 shrink-0">Trigger Webhook</span>
                     <span className="font-mono text-slate-800 truncate">{bp.trigger_webhook_url}</span>
                   </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-500">연결된 n8n 워크플로</span>
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <span className="text-slate-500 shrink-0">연결된 n8n 워크플로</span>
                     <span className="font-medium text-slate-800 truncate">
                       {bp.n8n_workflow_name || bp.n8n_workflow_id || '미연결 (Webhook 직접 호출)'}
                     </span>
@@ -180,7 +181,7 @@ export function BlueprintsPage() {
 
                 {bp.n8n_editor_url && (
                   <a
-                    href={bp.n8n_editor_url}
+                    href={resolveBrowserUrl(bp.n8n_editor_url)}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition-colors"
@@ -203,7 +204,7 @@ export function BlueprintsPage() {
                         cloneMut.mutate({ id: bp.id, name: customName.trim() || undefined });
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-medium transition-colors ml-auto"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-medium transition-colors sm:ml-auto"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     워크플로 복제

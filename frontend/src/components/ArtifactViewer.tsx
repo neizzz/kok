@@ -39,14 +39,14 @@ export function ArtifactViewer({ artifact, editable = false, onChange }: Artifac
             {artifact.title || '(제목 없음)'}
           </h3>
         </div>
-        <div className="flex items-center gap-1 bg-white p-1 rounded-lg border border-slate-200">
+        <div className="flex flex-wrap items-center gap-1 bg-white p-1 rounded-lg border border-slate-200">
           {tabBtn('preview', '미리보기', <Eye className="w-3.5 h-3.5" />)}
           {editable && tabBtn('edit', '인라인 수정', <Pencil className="w-3.5 h-3.5" />)}
           {tabBtn('json', 'Raw JSON', <Code2 className="w-3.5 h-3.5" />)}
         </div>
       </div>
 
-      <div className="p-5">
+      <div className="p-4 sm:p-5">
         {tab === 'preview' && (
           <div className="space-y-5">
             {artifact.media && artifact.media.length > 0 && (

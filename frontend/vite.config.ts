@@ -7,5 +7,15 @@ export default defineConfig({
   server: {
     port: 24100,
     host: true,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:24200',
+        changeOrigin: true,
+      },
+      '/health': {
+        target: 'http://localhost:24200',
+        changeOrigin: true,
+      },
+    },
   },
 });

@@ -74,16 +74,16 @@ export function InboxPage() {
 
   return (
     <div className="space-y-7">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">검토 대기함 & 작업 현황</h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">검토 대기함 & 작업 현황</h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
             n8n 워크플로에서 생성된 컨텐츠를 검토하여 승인·재생성·폐기하고 후속 작업을 이어갑니다.
           </p>
         </div>
         <Link
           to="/blueprints"
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-xs transition-colors"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-xs transition-colors"
         >
           <Layers className="w-4 h-4" />
           새 컨텐츠 생성 실행
@@ -151,7 +151,7 @@ export function InboxPage() {
 
       {/* All Jobs Table */}
       <section className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-bold text-slate-900">전체 작업 목록</h2>
           <div className="flex flex-wrap items-center gap-1">
             {FILTER_TABS.map((t) => (
@@ -187,7 +187,7 @@ export function InboxPage() {
               <Link
                 key={job.id}
                 to={`/jobs/${job.id}`}
-                className="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 hover:bg-slate-50 transition-colors"
+                className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-slate-50 transition-colors"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
@@ -195,18 +195,18 @@ export function InboxPage() {
                       {job.title}
                     </span>
                     {job.parent_job_id && (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full">
+                      <span className="shrink-0 inline-flex items-center gap-1 text-[11px] text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full">
                         <GitBranch className="w-3 h-3" />
                         후속 작업
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-3 text-xs text-slate-500 mt-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 mt-1">
                     <span>{job.blueprint_name}</span>
                     <span>•</span>
                     <span>{new Date(job.created_at).toLocaleString('ko-KR')}</span>
                     {job.error_message && (
-                      <span className="text-rose-600 truncate max-w-md">{job.error_message}</span>
+                      <span className="text-rose-600 truncate max-w-full sm:max-w-md">{job.error_message}</span>
                     )}
                   </div>
                 </div>

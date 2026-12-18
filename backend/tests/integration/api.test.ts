@@ -8,6 +8,7 @@ import {
   InMemoryBlueprintRepository,
   InMemoryCheckpointRepository,
   InMemoryJobRepository,
+  InMemoryScheduleRepository,
   InMemorySettingsRepository,
 } from '../fakes/inMemoryRepositories.js';
 
@@ -100,6 +101,22 @@ class MockN8nServer {
       );
     }
 
+    if (pathname.endsWith('/activate') && method === 'POST') {
+      const id = pathname.split('/')[4] ?? 'wf-1';
+      return Response.json(
+        { id, name: 'Activated Workflow', active: true, nodes: [] },
+        { status: 200 },
+      );
+    }
+
+    if (pathname.endsWith('/deactivate') && method === 'POST') {
+      const id = pathname.split('/')[4] ?? 'wf-1';
+      return Response.json(
+        { id, name: 'Deactivated Workflow', active: false, nodes: [] },
+        { status: 200 },
+      );
+    }
+
     if (pathname.startsWith('/api/v1/executions/')) {
       return Response.json({ id: 'exec-101', status: 'error' }, { status: 200 });
     }
@@ -114,9 +131,11 @@ const repoTemplatesDir = path.resolve(currentDir, '../../../n8n/templates');
 describe('Kok Studio API Integration (Fastify inject + In-Memory Repositories)', () => {
   let app: ApplicationContainer;
   let mockN8n: MockN8nServer;
+  let fakeNow: Date;
 
   beforeEach(async () => {
     mockN8n = new MockN8nServer();
+    fakeNow = new Date('2026-12-15T00:00:00.000Z');
     app = await buildApplication({
       corsOrigins: ['http://localhost:24100'],
       settingsDefaults: {
@@ -130,8 +149,10 @@ describe('Kok Studio API Integration (Fastify inject + In-Memory Repositories)',
       jobRepo: new InMemoryJobRepository(),
       checkpointRepo: new InMemoryCheckpointRepository(),
       settingsRepo: new InMemorySettingsRepository(),
+      scheduleRepo: new InMemoryScheduleRepository(),
       workflowEngine: new N8nHttpGateway(mockN8n.fetchFn),
       templateSource: new FileStarterTemplateSource(repoTemplatesDir),
+      clock: { now: () => new Date(fakeNow.getTime()) },
     });
   });
 
@@ -433,5 +454,131 @@ describe('Kok Studio API Integration (Fastify inject + In-Memory Repositories)',
     const body = syncResp.json() as { status: string; error_message: string | null };
     expect(body.status).toBe('failed');
     expect(body.error_message).toContain('exec-101');
+  });
+
+  it('creates, pauses, resumes, and triggers once & cron schedules', async () => {
+    const bpId = await createSampleBlueprint();
+
+    // Past run_at is rejected with 400
+    const badOnce = await app.server.inject({
+      method: 'POST',
+      url: '/api/schedules',
+      payload: {
+        blueprint_id: bpId,
+        schedule_type: 'once',
+        run_at: '2026-12-14T23:00:00.000Z',
+        inputs: { topic: '과거 예약' },
+      },
+    });
+    expect(badOnce.statusCode).toBe(400);
+
+    // Valid one-time schedule 30 minutes in the future
+    const onceResp = await app.server.inject({
+      method: 'POST',
+      url: '/api/schedules',
+      payload: {
+        blueprint_id: bpId,
+        title: '1회 예약 블로그',
+        schedule_type: 'once',
+        run_at: '2026-12-15T00:30:00.000Z',
+        inputs: { topic: '예약 실행 테스트' },
+      },
+    });
+    expect(onceResp.statusCode).toBe(201);
+    const onceSched = onceResp.json() as { id: string; status: string; next_run_at: string };
+    expect(onceSched.status).toBe('active');
+    expect(onceSched.next_run_at).toBe('2026-12-15T00:30:00.000Z');
+
+    // Valid cron schedule: every day at 10:00 KST (= 01:00 UTC)
+    const cronResp = await app.server.inject({
+      method: 'POST',
+      url: '/api/schedules',
+      payload: {
+        blueprint_id: bpId,
+        title: '매일 오전 10시 블로그',
+        schedule_type: 'cron',
+        cron_expr: '0 10 * * *',
+        timezone: 'Asia/Seoul',
+        inputs: { topic: '데일리 기술 요약' },
+      },
+    });
+    expect(cronResp.statusCode).toBe(201);
+    const cronSched = cronResp.json() as { id: string; next_run_at: string };
+    expect(cronSched.next_run_at).toBe('2026-12-15T01:00:00.000Z');
+
+    // Pause cron schedule -> should NOT fire even when time passes 01:00 UTC
+    const pauseResp = await app.server.inject({
+      method: 'POST',
+      url: `/api/schedules/${cronSched.id}/pause`,
+    });
+    expect(pauseResp.statusCode).toBe(200);
+    expect((pauseResp.json() as { status: string }).status).toBe('paused');
+
+    // Advance time to 01:05 UTC -> only the once schedule should trigger
+    fakeNow = new Date('2026-12-15T01:05:00.000Z');
+    const dueResult = await app.useCases.runDueSchedules.execute();
+    expect(dueResult.triggeredCount).toBe(1);
+    expect(mockN8n.requests.at(-1)?.url).toBe('http://n8n:5678/webhook/content-blog-hitl');
+
+    const onceAfter = (
+      await app.server.inject({ method: 'GET', url: `/api/schedules/${onceSched.id}` })
+    ).json() as { status: string; run_count: number; last_job_id: string | null };
+    expect(onceAfter.status).toBe('completed');
+    expect(onceAfter.run_count).toBe(1);
+    expect(onceAfter.last_job_id).toBe(dueResult.jobIds[0]);
+
+    // Resume cron schedule -> next_run_at jumps to next day 10:00 KST (2026-12-16 01:00 UTC)
+    const resumeResp = await app.server.inject({
+      method: 'POST',
+      url: `/api/schedules/${cronSched.id}/resume`,
+    });
+    expect(resumeResp.statusCode).toBe(200);
+    const resumed = resumeResp.json() as { status: string; next_run_at: string };
+    expect(resumed.status).toBe('active');
+    expect(resumed.next_run_at).toBe('2026-12-16T01:00:00.000Z');
+
+    // Trigger cron schedule immediately via run-now
+    const runNowResp = await app.server.inject({
+      method: 'POST',
+      url: `/api/schedules/${cronSched.id}/run-now`,
+    });
+    expect(runNowResp.statusCode).toBe(201);
+
+    // Delete schedule
+    const delResp = await app.server.inject({
+      method: 'DELETE',
+      url: `/api/schedules/${cronSched.id}`,
+    });
+    expect(delResp.statusCode).toBe(204);
+  });
+
+  it('accepts bodyless POST requests even with application/json content-type', async () => {
+    const resp = await app.server.inject({
+      method: 'POST',
+      url: '/api/settings/seed-starter-blueprint',
+      headers: { 'content-type': 'application/json' },
+    });
+    expect(resp.statusCode).toBe(200);
+    expect((resp.json() as { seeded_blueprints: number }).seeded_blueprints).toBeGreaterThanOrEqual(
+      1,
+    );
+  });
+
+  it('activates and deactivates n8n workflows through backend API', async () => {
+    const activateResp = await app.server.inject({
+      method: 'POST',
+      url: '/api/settings/n8n/workflows/wf-1/activate',
+    });
+    expect(activateResp.statusCode).toBe(200);
+    expect((activateResp.json() as { active: boolean }).active).toBe(true);
+    expect(mockN8n.requests.at(-1)?.url).toBe('http://n8n:5678/api/v1/workflows/wf-1/activate');
+
+    const deactivateResp = await app.server.inject({
+      method: 'POST',
+      url: '/api/settings/n8n/workflows/wf-1/deactivate',
+    });
+    expect(deactivateResp.statusCode).toBe(200);
+    expect((deactivateResp.json() as { active: boolean }).active).toBe(false);
+    expect(mockN8n.requests.at(-1)?.url).toBe('http://n8n:5678/api/v1/workflows/wf-1/deactivate');
   });
 });

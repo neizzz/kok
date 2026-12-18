@@ -11,6 +11,7 @@ import { ArtifactViewer } from '../components/ArtifactViewer';
 import { DecisionPanel } from '../components/DecisionPanel';
 import { CheckpointStatusBadge, JobStatusBadge } from '../components/StatusBadge';
 import { useJobReview } from '../features/jobs/hooks/useJobReview';
+import { resolveBrowserUrl } from '../lib/externalUrl';
 
 export function JobDetailPage() {
   const { jobId } = useParams<{ jobId: string }>();
@@ -58,8 +59,8 @@ export function JobDetailPage() {
               </>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-bold text-slate-900">{job.title}</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 break-words">{job.title}</h1>
             <JobStatusBadge status={job.status} />
           </div>
           <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
@@ -75,7 +76,7 @@ export function JobDetailPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {job.n8n_execution_id && (
             <button
               type="button"
@@ -91,7 +92,7 @@ export function JobDetailPage() {
           )}
           {job.n8n_execution_url && (
             <a
-              href={job.n8n_execution_url}
+              href={resolveBrowserUrl(job.n8n_execution_url)}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium"
@@ -125,7 +126,7 @@ export function JobDetailPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left column: Revision Timeline, Inputs, Lineage */}
-        <div className="lg:col-span-4 space-y-5">
+        <div className="order-2 lg:order-1 lg:col-span-4 space-y-5">
           {/* Checkpoint Revisions */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-4 space-y-3">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -228,7 +229,7 @@ export function JobDetailPage() {
         </div>
 
         {/* Right column: Decision Panel + Artifact Viewer */}
-        <div className="lg:col-span-8 space-y-5">
+        <div className="order-1 lg:order-2 lg:col-span-8 space-y-5">
           <DecisionPanel
             jobStatus={job.status}
             pendingCheckpoint={review.pendingCp}
