@@ -37,8 +37,8 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     schedulerEnabled: env.SCHEDULER_ENABLED !== 'false',
     schedulerPollIntervalMs: Math.max(1000, Number(env.SCHEDULER_POLL_INTERVAL_MS || 15_000)),
     settingsDefaults: {
-      n8nBaseUrl: env.N8N_BASE_URL || 'http://localhost:24300',
-      n8nPublicUrl: env.N8N_PUBLIC_URL || 'http://localhost:24300',
+      n8nBaseUrl: env.N8N_BASE_URL || 'http://localhost:5678',
+      n8nPublicUrl: env.N8N_PUBLIC_URL || 'http://localhost:5678',
       n8nApiKey: env.N8N_API_KEY || '',
       webhookSecret: env.WEBHOOK_SECRET || 'kok-dev-secret-change-me',
       callbackBaseUrl: env.CALLBACK_BASE_URL || 'http://localhost:24200',

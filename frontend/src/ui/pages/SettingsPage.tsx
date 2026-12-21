@@ -22,7 +22,7 @@ export function SettingsPage() {
   });
 
   const [n8nApiKey, setN8nApiKey] = useState('');
-  const [n8nPublicUrl, setN8nPublicUrl] = useState('http://localhost:24300');
+  const [n8nPublicUrl, setN8nPublicUrl] = useState('');
   const [testResult, setTestResult] = useState<N8nTestResult | null>(null);
   const [importResult, setImportResult] = useState<ImportTemplatesResult | null>(null);
 
@@ -119,11 +119,11 @@ export function SettingsPage() {
               type="text"
               value={n8nPublicUrl}
               onChange={(e) => setN8nPublicUrl(e.target.value)}
-              placeholder="http://localhost:24300"
+              placeholder="https://n8n.example.com 또는 http://localhost:5678"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono focus:border-indigo-500 focus:outline-none"
             />
             <p className="text-[11px] text-slate-400 mt-1">
-              &lsquo;n8n 에디터 열기&rsquo; 버튼에 사용됩니다. 모바일에서도 열려면 LAN IP 주소(예: <code>http://10.x.x.x:24300</code>)를 입력하세요.
+              &lsquo;n8n 에디터 열기&rsquo; 버튼에 사용됩니다. 외부 도메인(예: <code>https://n8n.example.com</code>) 또는 LAN IP 주소(예: <code>http://10.x.x.x:5678</code>)를 입력하세요.
             </p>
           </div>
         </div>

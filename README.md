@@ -6,31 +6,34 @@ n8n을 워크플로 엔진으로 사용하여 **컨텐츠 유형(Blueprint)마�
 
 - **Frontend**: React 19 + Vite + TypeScript + Tailwind CSS + TanStack Query (`http://localhost:24100` → 내부 `5173`)
 - **Backend**: Node.js 22 + TypeScript + Fastify + MongoDB Driver + Zod (Clean Architecture, `http://localhost:24200` → 내부 `8000`)
-- **Workflow Engine**: n8n (`http://localhost:24300` → 내부 `5678`, 자체 SQLite 볼륨 또는 외부 n8n 연동)
+- **Workflow Engine**: 외부 n8n 인스턴스 연동 (본 프로젝트의 `docker-compose.yml`에 포함되지 않으며, 별도 운영 중인 n8n에 API/Webhook으로 연결)
 - **Database**: MongoDB 7 (`127.0.0.1:24400` 로컬 전용 바인딩 → 내부 `27017`, 앱 도메인 데이터 전용)
 
 ## 빠른 시작 (Docker Compose)
 
+사전에 별도 n8n 인스턴스가 실행 중이어야 합니다.
+
 ```bash
 cp .env.example .env
+# .env에서 외부 n8n 주소(N8N_BASE_URL, N8N_PUBLIC_URL, N8N_API_KEY)와 CALLBACK_BASE_URL을 환경에 맞게 설정
 docker compose up --build -d
 ```
 
-1. **n8n 초기 설정**: `http://localhost:24300` 접속 → 계정 생성 → **Settings → n8n API**에서 API Key 발급
-2. **Web UI 연동**: `http://localhost:24100/settings` 접속 → API Key 저장 → **n8n 연결 테스트**
-3. **스타터 워크플로 임포트**: 같은 화면에서 **스타터 워크플로 n8n 자동 임포트** 클릭 → 생성된 2개 워크플로를 n8n 에디터에서 **Active** 전환
+1. **n8n API Key 발급**: 운영 중인 n8n의 **Settings → n8n API**에서 API Key 발급
+2. **Web UI 연동**: `http://localhost:24100/settings` 접속 → API Key 및 Public URL 저장 → **n8n 연결 테스트**
+3. **스타터 워크플로 임포트**: 같은 화면에서 **스타터 워크플로 n8n 자동 임포트** 클릭 → 생성된 2개 워크플로를 활성화
 4. **컨텐츠 생성 & HITL 검토**: **컨텐츠 워크플로** 메뉴에서 `기술 블로그 포스트 (HITL)` 실행 → 검토 대기함에서 초안 확인 → 재생성(Revise) / 인라인 수정 후 승인(Approve) / 폐기(Discard) / 후속 워크플로 실행
 
-> **개인 서버 외부 접속 시 팁**: 다른 기기에서 서버 IP(예: `192.168.0.10`)나 도메인으로 접속할 경우 `.env`의 `N8N_PUBLIC_URL`, `VITE_API_BASE_URL`, `CORS_ORIGINS`에서 `localhost`만 서버 IP/도메인으로 바꿔서 `docker compose up --build -d`로 기동하면 됩니다. MongoDB는 보안을 위해 호스트 `127.0.0.1:24400`에만 바인딩됩니다.
+> **개인 서버 외부 접속 시 팁**: 다른 기기에서 서버 IP(예: `192.168.0.10`)나 도메인으로 접속할 경우 `.env`의 `N8N_PUBLIC_URL`, `CALLBACK_BASE_URL`, `VITE_API_BASE_URL`, `CORS_ORIGINS`를 서버 IP/도메인에 맞게 설정한 뒤 `docker compose up --build -d`로 기동하면 됩니다. MongoDB는 보안을 위해 호스트 `127.0.0.1:24400`에만 바인딩됩니다.
 
-## 외부 n8n 인스턴스 연동
+## 외부 n8n 연동 환경변수
 
-`.env` 또는 Web UI의 **n8n 연동 설정**에서 아래 값을 외부 인스턴스에 맞게 설정하면 됩니다.
+`.env`에서 아래 값을 운영 중인 n8n 환경에 맞게 설정합니다.
 
-- `N8N_BASE_URL`: 외부 n8n 주소 (예: `https://n8n.example.com`)
-- `N8N_PUBLIC_URL`: 외부 n8n 주소 (동일)
-- `N8N_API_KEY`: 외부 n8n API Key
-- `CALLBACK_BASE_URL`: 외부 n8n에서 접근 가능한 본 백엔드 주소
+- `N8N_BASE_URL`: 백엔드 컨테이너에서 접근 가능한 n8n 주소 (같은 호스트면 `http://host.docker.internal:5678`, 원격이면 `https://n8n.example.com`)
+- `N8N_PUBLIC_URL`: 브라우저에서 n8n 에디터를 열 때 사용하는 주소 (예: `https://n8n.example.com` 또는 `http://localhost:5678`)
+- `N8N_API_KEY`: n8n API Key (Web UI `/settings`에서도 저장 가능)
+- `CALLBACK_BASE_URL`: n8n에서 본 백엔드로 콜백을 보낼 수 있는 주소 (같은 호스트 Docker n8n이면 `http://host.docker.internal:24200`, 원격 n8n이면 외부에서 접근 가능한 백엔드 주소)
 
 ## n8n Human-in-the-Loop 콜백 규약
 
