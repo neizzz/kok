@@ -5,8 +5,9 @@ import type {
   JobStats,
   JobStatus,
   SwipeDecisionAction,
+  TriggerNextStepsResult,
 } from '../../domain/entities/job.ts';
-import type { CreateJobInput, JobGateway, TriggerFollowUpInput } from '../ports/gateways.ts';
+import type { JobGateway, TriggerNextStepsInput } from '../ports/gateways.ts';
 import type { NotifierPort } from '../ports/notifier.ts';
 
 export class JobUseCases {
@@ -22,20 +23,12 @@ export class JobUseCases {
     return this.jobGateway.getJobStats();
   }
 
-  listJobs(params?: { status?: JobStatus; blueprint_id?: string }): Promise<Job[]> {
+  listJobs(params?: { status?: JobStatus }): Promise<Job[]> {
     return this.jobGateway.listJobs(params);
   }
 
   getJobDetail(jobId: string): Promise<JobDetail> {
     return this.jobGateway.getJobDetail(jobId);
-  }
-
-  createJob(input: CreateJobInput): Promise<Job> {
-    return this.jobGateway.createJob({
-      blueprint_id: input.blueprint_id,
-      title: input.title?.trim() || undefined,
-      inputs: input.inputs,
-    });
   }
 
   async submitSwipeDecision(params: {
@@ -50,7 +43,7 @@ export class JobUseCases {
     });
 
     if (params.action === 'approve') {
-      this.notifier.success('저장됨 목록에 반영되었습니다.');
+      this.notifier.success('저장함에 보관했습니다.');
     } else {
       this.notifier.info('컨텐츠를 버렸습니다.');
     }
@@ -58,16 +51,47 @@ export class JobUseCases {
     return updated;
   }
 
-  submitReviewDecision(params: {
+  async submitReviewDecision(params: {
     jobId: string;
     checkpointId: string;
     decision: DecisionPayload;
   }): Promise<JobDetail> {
-    return this.jobGateway.submitDecision(params.jobId, params.checkpointId, params.decision);
+    const updated = await this.jobGateway.submitDecision(
+      params.jobId,
+      params.checkpointId,
+      params.decision,
+    );
+
+    if (params.decision.action === 'approve') {
+      this.notifier.success('컨텐츠를 저장했습니다.');
+    } else if (params.decision.action === 'discard') {
+      this.notifier.info('컨텐츠를 버렸습니다.');
+    } else {
+      this.notifier.info('결정을 전송했습니다.');
+    }
+
+    return updated;
   }
 
-  triggerFollowUp(jobId: string, payload: TriggerFollowUpInput): Promise<Job> {
-    return this.jobGateway.triggerFollowUp(jobId, payload);
+  async discardJob(jobId: string): Promise<JobDetail> {
+    const updated = await this.jobGateway.discardJob(jobId);
+    this.notifier.info('컨텐츠를 버렸습니다.');
+    return updated;
+  }
+
+  async triggerNextSteps(
+    jobId: string,
+    payload: TriggerNextStepsInput,
+  ): Promise<TriggerNextStepsResult> {
+    const res = await this.jobGateway.triggerNextSteps(jobId, payload);
+    const count = res.child_jobs.length;
+    if (count === 1) {
+      const label = res.child_jobs[0]?.trigger_action_label ?? '다음 단계';
+      this.notifier.success(`'${label}' 단계를 실행했습니다.`);
+    } else if (count > 1) {
+      this.notifier.success(`선택한 다음 단계 ${count}건을 실행했습니다.`);
+    }
+    return res;
   }
 
   syncJobStatus(jobId: string): Promise<JobDetail> {

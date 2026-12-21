@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import {
   MutationCache,
   QueryCache,
@@ -12,11 +12,9 @@ import {
 } from '../../application/useCases/errorHandling.ts';
 import { Layout } from '../components/Layout.tsx';
 import { ToastViewport } from '../components/ToastViewport.tsx';
-import { BlueprintsPage } from '../pages/BlueprintsPage.tsx';
 import { InboxPage } from '../pages/InboxPage.tsx';
 import { JobDetailPage } from '../pages/JobDetailPage.tsx';
 import { SavedPage } from '../pages/SavedPage.tsx';
-import { SchedulesPage } from '../pages/SchedulesPage.tsx';
 import { SettingsPage } from '../pages/SettingsPage.tsx';
 import { AppServicesProvider, type AppServices } from './AppServicesContext.tsx';
 
@@ -55,10 +53,9 @@ export function App({ services }: { services: AppServices }) {
             <Route element={<Layout />}>
               <Route path="/" element={<InboxPage />} />
               <Route path="/saved" element={<SavedPage />} />
-              <Route path="/blueprints" element={<BlueprintsPage />} />
-              <Route path="/schedules" element={<SchedulesPage />} />
               <Route path="/jobs/:jobId" element={<JobDetailPage />} />
               <Route path="/settings" element={<SettingsPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>
         </BrowserRouter>

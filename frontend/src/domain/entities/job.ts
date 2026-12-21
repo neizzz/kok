@@ -1,5 +1,4 @@
 import { buildCardPreview, type ArtifactPayload, type CardPreviewData } from './artifact.ts';
-import type { FollowUpActionDef } from './blueprint.ts';
 
 export type JobStatus =
   | 'queued'
@@ -12,6 +11,14 @@ export type JobStatus =
 export type DecisionAction = 'approve' | 'revise' | 'discard';
 export type SwipeDecisionAction = Extract<DecisionAction, 'approve' | 'discard'>;
 export type CheckpointStatus = 'pending' | 'approved' | 'revised' | 'discarded' | 'expired';
+
+export interface NextStepAction {
+  id: string;
+  label: string;
+  description: string;
+  n8n_workflow_id?: string | null;
+  webhook_url: string;
+}
 
 export interface DecisionPayload {
   action: DecisionAction;
@@ -38,13 +45,14 @@ export interface Checkpoint {
 
 export interface Job {
   id: string;
-  blueprint_id: string;
-  blueprint_name: string;
+  source_name: string;
+  n8n_workflow_id?: string | null;
   parent_job_id?: string | null;
   trigger_action_label?: string | null;
   title: string;
   status: JobStatus;
   inputs: Record<string, unknown>;
+  next_steps: NextStepAction[];
   n8n_execution_id?: string | null;
   current_checkpoint_id?: string | null;
   final_artifact?: ArtifactPayload | null;
@@ -57,7 +65,11 @@ export interface JobDetail extends Job {
   checkpoints: Checkpoint[];
   child_jobs: Job[];
   n8n_execution_url?: string | null;
-  follow_up_actions: FollowUpActionDef[];
+}
+
+export interface TriggerNextStepsResult {
+  parent: JobDetail;
+  child_jobs: Job[];
 }
 
 export interface JobStats {
@@ -171,7 +183,7 @@ export function filterAndSortJobs(params: {
       return false;
     }
     if (!q) return true;
-    const haystack = [preview.title, preview.category, job.blueprint_name, ...preview.bullets]
+    const haystack = [preview.title, preview.category, job.source_name, ...preview.bullets]
       .join(' ')
       .toLowerCase();
     return haystack.includes(q);

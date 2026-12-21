@@ -1,28 +1,22 @@
 import cors from '@fastify/cors';
 import Fastify, { type FastifyInstance } from 'fastify';
-import type { BlueprintUseCases } from '../../application/useCases/blueprints.js';
 import type {
   JobExecutionUseCases,
   JobHitlUseCases,
   JobQueryUseCases,
 } from '../../application/useCases/jobs.js';
-import type { ScheduleUseCases } from '../../application/useCases/schedules.js';
 import type { SettingsUseCases } from '../../application/useCases/settings.js';
 import { httpErrorHandler } from './errorHandler.js';
-import { registerBlueprintRoutes } from './routes/blueprints.js';
 import { registerJobRoutes } from './routes/jobs.js';
-import { registerScheduleRoutes } from './routes/schedules.js';
 import { registerSettingsRoutes } from './routes/settings.js';
 import { registerWebhookRoutes } from './routes/webhooks.js';
 
 export interface HttpServerDeps {
   corsOrigins: string[];
-  blueprints: BlueprintUseCases;
   jobQueries: JobQueryUseCases;
   jobExecution: JobExecutionUseCases;
   jobHitl: JobHitlUseCases;
   settings: SettingsUseCases;
-  schedules: ScheduleUseCases;
 }
 
 export async function createHttpServer(deps: HttpServerDeps): Promise<FastifyInstance> {
@@ -53,10 +47,6 @@ export async function createHttpServer(deps: HttpServerDeps): Promise<FastifyIns
 
   app.get('/health', async () => ({ status: 'ok' }));
 
-  registerBlueprintRoutes(app, {
-    blueprints: deps.blueprints,
-    settings: deps.settings,
-  });
   registerJobRoutes(app, {
     jobQueries: deps.jobQueries,
     jobExecution: deps.jobExecution,
@@ -69,9 +59,6 @@ export async function createHttpServer(deps: HttpServerDeps): Promise<FastifyIns
   });
   registerSettingsRoutes(app, {
     settings: deps.settings,
-  });
-  registerScheduleRoutes(app, {
-    schedules: deps.schedules,
   });
 
   return app;

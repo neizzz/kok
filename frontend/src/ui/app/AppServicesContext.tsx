@@ -1,9 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { NotifierPort } from '../../application/ports/notifier.ts';
 import type { Clock } from '../../application/ports/system.ts';
-import type { BlueprintUseCases } from '../../application/useCases/blueprints.ts';
 import type { JobUseCases } from '../../application/useCases/jobs.ts';
-import type { ScheduleUseCases } from '../../application/useCases/schedules.ts';
 import type { SettingsUseCases } from '../../application/useCases/settings.ts';
 
 export interface AppServices {
@@ -11,8 +9,6 @@ export interface AppServices {
   clock: Clock;
   useCases: {
     jobs: JobUseCases;
-    blueprints: BlueprintUseCases;
-    schedules: ScheduleUseCases;
     settings: SettingsUseCases;
   };
 }

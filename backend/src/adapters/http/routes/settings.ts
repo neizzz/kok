@@ -1,11 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { SettingsUseCases } from '../../../application/useCases/settings.js';
-import {
-  presentConnectionTest,
-  presentExternalWorkflow,
-  presentImportTemplates,
-  presentSettings,
-} from '../presenters.js';
+import { presentConnectionTest, presentSettings } from '../presenters.js';
 import { settingsUpdateSchema } from '../schemas.js';
 
 export interface SettingsRoutesDeps {
@@ -33,32 +28,5 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRoute
   app.post('/api/settings/test-n8n', async () => {
     const result = await deps.settings.testWorkflowEngineConnection();
     return presentConnectionTest(result);
-  });
-
-  app.get('/api/settings/n8n/workflows', async () => {
-    const { workflows, settings } = await deps.settings.listExternalWorkflows();
-    return workflows.map((wf) => presentExternalWorkflow(wf, settings));
-  });
-
-  app.post('/api/settings/n8n/workflows/:workflowId/activate', async (request) => {
-    const { workflowId } = request.params as { workflowId: string };
-    const { workflow, settings } = await deps.settings.setExternalWorkflowActive(workflowId, true);
-    return presentExternalWorkflow(workflow, settings);
-  });
-
-  app.post('/api/settings/n8n/workflows/:workflowId/deactivate', async (request) => {
-    const { workflowId } = request.params as { workflowId: string };
-    const { workflow, settings } = await deps.settings.setExternalWorkflowActive(workflowId, false);
-    return presentExternalWorkflow(workflow, settings);
-  });
-
-  app.post('/api/settings/n8n/import-templates', async () => {
-    const outcome = await deps.settings.importStarterTemplates();
-    return presentImportTemplates(outcome);
-  });
-
-  app.post('/api/settings/seed-starter-blueprint', async () => {
-    const seededBlueprints = await deps.settings.seedStarterBlueprint();
-    return { seeded_blueprints: seededBlueprints };
   });
 }

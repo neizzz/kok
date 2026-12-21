@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDown,
   ArrowLeft,
@@ -8,8 +8,10 @@ import {
   Bookmark,
   Check,
   GitBranch,
+  Play,
   Search,
   SquarePen,
+  Trash2,
   X,
 } from 'lucide-react';
 import { formatRelativeTime, formatSavedDateLabel } from '../../domain/entities/artifact.ts';
@@ -32,6 +34,7 @@ const STATUS_OPTIONS: Array<{ key: '' | JobStatus; label: string }> = [
 ];
 
 export function SavedPage() {
+  const qc = useQueryClient();
   const navigate = useNavigate();
   const { useCases, clock } = useAppServices();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -53,6 +56,20 @@ export function SavedPage() {
     queryFn: () =>
       useCases.jobs.listJobs(activeStatusFilter ? { status: activeStatusFilter } : undefined),
     refetchInterval: 5000,
+  });
+
+  const batchDiscardMut = useMutation({
+    mutationFn: async (ids: string[]) => {
+      for (const id of ids) {
+        await useCases.jobs.discardJob(id);
+      }
+    },
+    onSuccess: () => {
+      setSelectedIds([]);
+      setSelectMode(false);
+      qc.invalidateQueries({ queryKey: ['jobs'] });
+      qc.invalidateQueries({ queryKey: ['job-stats'] });
+    },
   });
 
   const enrichedJobs = useMemo(() => enrichJobsForList(jobs, 2), [jobs]);
@@ -120,14 +137,14 @@ export function SavedPage() {
           type="button"
           onClick={() => navigate('/')}
           className="p-2 -ml-2 rounded-lg text-slate-600 hover:bg-slate-200/70 transition-colors"
-          aria-label="홈으로 돌아가기"
+          aria-label="피드로 돌아가기"
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
 
         <div className="flex items-center gap-2 min-w-0">
           <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate">
-            {viewMode === 'saved' ? '저장된 컨텐츠' : '전체 작업 기록'}
+            {viewMode === 'saved' ? '저장함' : '전체 컨텐츠 기록'}
           </h1>
           <span className="inline-flex items-center justify-center min-w-[24px] h-6 px-2 rounded-full bg-slate-900 text-white text-xs font-bold">
             {filteredJobs.length}
@@ -268,6 +285,21 @@ export function SavedPage() {
         </button>
 
         <div className="flex items-center gap-3">
+          {selectMode && selectedIds.length > 0 && (
+            <button
+              type="button"
+              disabled={batchDiscardMut.isPending}
+              onClick={() => {
+                if (window.confirm(`선택한 ${selectedIds.length}건을 버리시겠습니까?`)) {
+                  batchDiscardMut.mutate(selectedIds);
+                }
+              }}
+              className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:underline disabled:opacity-50"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              선택 버리기 ({selectedIds.length})
+            </button>
+          )}
           {selectMode && filteredJobs.length > 0 && (
             <button
               type="button"
@@ -298,12 +330,12 @@ export function SavedPage() {
               ? '검색 결과가 없습니다.'
               : viewMode === 'saved'
                 ? '저장된 컨텐츠가 아직 없습니다.'
-                : '표시할 작업이 없습니다.'}
+                : '표시할 컨텐츠가 없습니다.'}
           </div>
           <p className="text-xs text-slate-500">
             {viewMode === 'saved'
-              ? '홈 피드에서 카드를 오른쪽으로 스와이프하면 이곳에 저장됩니다.'
-              : '워크플로를 실행해 새 컨텐츠를 생성해보세요.'}
+              ? '컨텐츠 피드에서 카드를 오른쪽으로 스와이프하거나 저장하기를 누르면 이곳에 보관됩니다.'
+              : 'n8n 워크플로에서 새 컨텐츠가 전달되면 이곳에서 상태를 확인할 수 있습니다.'}
           </p>
         </div>
       ) : (
@@ -372,7 +404,7 @@ export function SavedPage() {
                   )}
                 </div>
 
-                <div className="pt-1 flex items-center justify-between">
+                <div className="pt-1 flex items-center justify-between gap-2">
                   {job.status === 'completed' ? (
                     <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
                       <Bookmark className="w-3.5 h-3.5 fill-current" />
@@ -380,6 +412,13 @@ export function SavedPage() {
                     </span>
                   ) : (
                     <JobStatusBadge status={job.status} />
+                  )}
+
+                  {job.next_steps.length > 0 && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full">
+                      <Play className="w-3 h-3" />
+                      다음 단계 {job.next_steps.length}개
+                    </span>
                   )}
                 </div>
               </div>

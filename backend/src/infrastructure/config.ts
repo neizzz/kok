@@ -1,5 +1,3 @@
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import type { RuntimeSettingsDefaults } from '../domain/entities/settings.js';
 
@@ -9,14 +7,8 @@ export interface AppConfig {
   mongodbUri: string;
   mongodbDb: string;
   corsOrigins: string[];
-  n8nTemplatesDir: string;
-  schedulerEnabled: boolean;
-  schedulerPollIntervalMs: number;
   settingsDefaults: RuntimeSettingsDefaults;
 }
-
-const currentDir = path.dirname(fileURLToPath(import.meta.url));
-const defaultTemplatesDir = path.resolve(currentDir, '../../../n8n/templates');
 
 export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   dotenv.config();
@@ -33,9 +25,6 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     mongodbUri: env.MONGODB_URI || 'mongodb://localhost:24400',
     mongodbDb: env.MONGODB_DB || 'kok_content',
     corsOrigins,
-    n8nTemplatesDir: env.N8N_TEMPLATES_DIR || defaultTemplatesDir,
-    schedulerEnabled: env.SCHEDULER_ENABLED !== 'false',
-    schedulerPollIntervalMs: Math.max(1000, Number(env.SCHEDULER_POLL_INTERVAL_MS || 15_000)),
     settingsDefaults: {
       n8nBaseUrl: env.N8N_BASE_URL || 'http://localhost:5678',
       n8nPublicUrl: env.N8N_PUBLIC_URL || 'http://localhost:5678',

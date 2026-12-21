@@ -9,6 +9,7 @@ import {
   completeWebhookSchema,
   errorWebhookSchema,
   toDomainArtifact,
+  toDomainNextStep,
 } from '../schemas.js';
 
 export interface WebhookRoutesDeps {
@@ -43,28 +44,49 @@ async function verifyWebhookSecret(
 }
 
 export function registerWebhookRoutes(app: FastifyInstance, deps: WebhookRoutesDeps): void {
-  app.post('/api/webhooks/n8n/checkpoint', async (request, reply) => {
+  const handleFeedOrCheckpoint = async (request: FastifyRequest) => {
     await verifyWebhookSecret(request, deps.settings);
     const body = checkpointWebhookSchema.parse(request.body);
+    const rawNextSteps = body.next_steps.length > 0 ? body.next_steps : body.follow_up_actions;
     const checkpoint = await deps.jobHitl.ingestCheckpointWebhook({
       jobId: body.job_id,
+      title: body.title,
+      sourceName: body.source_name ?? body.workflow_name,
+      n8nWorkflowId: body.n8n_workflow_id,
+      inputs: body.inputs,
       stepKey: body.step_key,
       stepName: body.step_name,
       resumeUrl: body.resume_url,
       n8nExecutionId: body.n8n_execution_id,
       artifact: toDomainArtifact(body.artifact),
       availableActions: body.available_actions,
+      nextSteps: rawNextSteps.map(toDomainNextStep),
     });
-    return reply.status(201).send(presentCheckpoint(checkpoint));
+    return presentCheckpoint(checkpoint);
+  };
+
+  app.post('/api/webhooks/n8n/feed', async (request, reply) => {
+    const result = await handleFeedOrCheckpoint(request);
+    return reply.status(201).send(result);
+  });
+
+  app.post('/api/webhooks/n8n/checkpoint', async (request, reply) => {
+    const result = await handleFeedOrCheckpoint(request);
+    return reply.status(201).send(result);
   });
 
   app.post('/api/webhooks/n8n/complete', async (request) => {
     await verifyWebhookSecret(request, deps.settings);
     const body = completeWebhookSchema.parse(request.body);
+    const rawNextSteps = body.next_steps.length > 0 ? body.next_steps : body.follow_up_actions;
     const job = await deps.jobHitl.completeFromWebhook({
       jobId: body.job_id,
+      title: body.title,
+      sourceName: body.source_name ?? body.workflow_name,
+      n8nWorkflowId: body.n8n_workflow_id,
       n8nExecutionId: body.n8n_execution_id,
       finalArtifact: toDomainArtifact(body.final_artifact),
+      nextSteps: rawNextSteps.map(toDomainNextStep),
     });
     return presentJob(job);
   });

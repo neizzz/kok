@@ -137,7 +137,7 @@ export function extractThumbnailUrl(artifact: ArtifactPayload | null | undefined
 }
 
 export function buildCardPreview(
-  source: { title: string; blueprint_name: string; inputs: Record<string, unknown> },
+  source: { title: string; source_name: string; inputs: Record<string, unknown> },
   artifact: ArtifactPayload | null | undefined,
   maxBullets = 4,
 ): CardPreviewData {
@@ -146,7 +146,7 @@ export function buildCardPreview(
       ? artifact.metadata.category.trim()
       : '';
 
-  const category = metaCategory || source.blueprint_name || '컨텐츠';
+  const category = metaCategory || source.source_name || '컨텐츠';
   const title = artifact?.title?.trim() || source.title;
   const thumbnailUrl = extractThumbnailUrl(artifact);
   const bullets = extractBullets(artifact?.body, maxBullets);

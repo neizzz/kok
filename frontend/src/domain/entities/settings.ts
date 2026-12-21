@@ -13,26 +13,6 @@ export interface N8nTestResult {
   workflow_count?: number | null;
 }
 
-export interface N8nWorkflowSummary {
-  id: string;
-  name: string;
-  active: boolean;
-  webhook_paths: string[];
-  editor_url: string;
-}
-
-export interface ImportTemplatesResult {
-  imported: Array<{
-    filename: string;
-    workflow_id?: string | null;
-    workflow_name: string;
-    status: string;
-    editor_url?: string | null;
-    error?: string | null;
-  }>;
-  seeded_blueprints: number;
-}
-
 export function resolveExternalBrowserUrl(rawUrl: string, currentHost: string): string {
   try {
     const parsed = new URL(rawUrl);

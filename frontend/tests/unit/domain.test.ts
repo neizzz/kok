@@ -7,30 +7,22 @@ import {
   formatSavedDateLabel,
 } from '../../src/domain/entities/artifact.ts';
 import {
-  buildInitialInputsFromSchema,
-  normalizeBlueprintInput,
-} from '../../src/domain/entities/blueprint.ts';
-import {
   buildCategoryTabs,
   computeSwipeQueue,
   enrichJobsForList,
   filterAndSortJobs,
   type Job,
 } from '../../src/domain/entities/job.ts';
-import {
-  buildCronScheduleInput,
-  buildOnceScheduleInput,
-} from '../../src/domain/entities/schedule.ts';
 import { resolveExternalBrowserUrl } from '../../src/domain/entities/settings.ts';
 
 function makeJob(overrides: Partial<Job> = {}): Job {
   return {
     id: 'job-1',
-    blueprint_id: 'bp-1',
-    blueprint_name: '테크 뉴스',
+    source_name: '테크 뉴스',
     title: 'AI 에이전트 시장 급성장',
     status: 'completed',
     inputs: { tags: ['AI에이전트', '자동화'] },
+    next_steps: [],
     final_artifact: {
       content_type: 'markdown',
       title: '글로벌 AI 에이전트 시장 폭발',
@@ -87,7 +79,7 @@ describe('Domain Entities & Business Rules', () => {
       makeJob({ id: 'a', updated_at: '2026-12-17T09:00:00.000Z' }),
       makeJob({
         id: 'b',
-        blueprint_name: '경제',
+        source_name: '경제',
         title: '금리 동결 여파',
         final_artifact: {
           content_type: 'markdown',
@@ -113,62 +105,14 @@ describe('Domain Entities & Business Rules', () => {
     assert.deepEqual(filtered.map((x) => x.job.id), ['b']);
   });
 
-  it('normalizes blueprint drafts and builds schema defaults', () => {
-    const normalized = normalizeBlueprintInput({
-      name: '  블로그 생성  ',
-      category: '  ',
-      description: ' 설명 ',
-      n8n_workflow_id: '  ',
-      n8n_workflow_name: null,
-      trigger_webhook_url: ' /webhook/test ',
-      input_schema: [
-        { key: 'topic', label: '주제', type: 'text', required: true, placeholder: '', default_value: 'AI', options: [] },
-        { key: '   ', label: '빈필드', type: 'text', required: false, placeholder: '', options: [] },
-      ],
-      follow_up_actions: [
-        { id: 'f1', label: 'SNS', description: '', webhook_url: '/webhook/sns' },
-        { id: 'f2', label: '빈액션', description: '', webhook_url: '  ' },
-      ],
-    });
-
-    assert.equal(normalized.name, '블로그 생성');
-    assert.equal(normalized.category, 'general');
-    assert.equal(normalized.n8n_workflow_id, null);
-    assert.equal(normalized.input_schema.length, 1);
-    assert.equal(normalized.follow_up_actions.length, 1);
-    assert.deepEqual(buildInitialInputsFromSchema(normalized.input_schema), { topic: 'AI' });
-  });
-
-  it('validates schedule creation inputs', () => {
-    assert.throws(() =>
-      buildOnceScheduleInput({
-        blueprintId: 'bp-1',
-        title: '',
-        inputs: {},
-        runAtLocal: 'invalid-date',
-        timezone: 'Asia/Seoul',
-      }),
-    );
-
-    const cron = buildCronScheduleInput({
-      blueprintId: 'bp-1',
-      title: '  아침 뉴스  ',
-      inputs: { topic: 'tech' },
-      cronExpr: ' 0 9 * * * ',
-      timezone: 'Asia/Seoul',
-    });
-    assert.equal(cron.cron_expr, '0 9 * * *');
-    assert.equal(cron.title, '아침 뉴스');
-  });
-
   it('rewrites localhost URLs to viewer hostname only when accessed remotely', () => {
     assert.equal(
-      resolveExternalBrowserUrl('http://localhost:24300/workflow/1', '192.168.0.10'),
-      'http://192.168.0.10:24300/workflow/1',
+      resolveExternalBrowserUrl('http://localhost:5678/workflow/1', '192.168.0.10'),
+      'http://192.168.0.10:5678/workflow/1',
     );
     assert.equal(
-      resolveExternalBrowserUrl('http://localhost:24300/workflow/1', 'localhost'),
-      'http://localhost:24300/workflow/1',
+      resolveExternalBrowserUrl('http://localhost:5678/workflow/1', 'localhost'),
+      'http://localhost:5678/workflow/1',
     );
   });
 });

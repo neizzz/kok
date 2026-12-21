@@ -1,5 +1,4 @@
 import type { Artifact } from '../../domain/entities/artifact.js';
-import type { Blueprint } from '../../domain/entities/blueprint.js';
 import {
   Checkpoint,
   type Decision,
@@ -10,6 +9,7 @@ import {
   Job,
   type JobStats,
   type JobStatus,
+  type NextStepAction,
 } from '../../domain/entities/job.js';
 import type { RuntimeSettings } from '../../domain/entities/settings.js';
 import {
@@ -17,11 +17,7 @@ import {
   NotFoundError,
   ValidationError,
 } from '../../domain/errors.js';
-import type {
-  BlueprintRepository,
-  CheckpointRepository,
-  JobRepository,
-} from '../ports/repositories.js';
+import type { CheckpointRepository, JobRepository } from '../ports/repositories.js';
 import type { Clock, IdGenerator } from '../ports/system.js';
 import type { WorkflowEngineGateway } from '../ports/workflowEngine.js';
 
@@ -29,24 +25,17 @@ export interface JobDetailResult {
   job: Job;
   checkpoints: Checkpoint[];
   childJobs: Job[];
-  blueprint: Blueprint | null;
 }
 
 export class JobQueryUseCases {
   constructor(
     private readonly jobRepo: JobRepository,
     private readonly checkpointRepo: CheckpointRepository,
-    private readonly blueprintRepo: BlueprintRepository,
   ) {}
 
-  async listJobs(params: {
-    status?: JobStatus;
-    blueprintId?: string;
-    limit?: number;
-  }): Promise<Job[]> {
+  async listJobs(params: { status?: JobStatus; limit?: number }): Promise<Job[]> {
     return this.jobRepo.list({
       status: params.status,
-      blueprintId: params.blueprintId,
       limit: params.limit ?? 100,
     });
   }
@@ -61,178 +50,201 @@ export class JobQueryUseCases {
       throw new NotFoundError(`Job '${jobId}' not found`);
     }
 
-    const [checkpoints, childJobs, blueprint] = await Promise.all([
+    const [checkpoints, childJobs] = await Promise.all([
       this.checkpointRepo.findByJobId(jobId, 100),
       this.jobRepo.findByParentJobId(jobId, 50),
-      this.blueprintRepo.findById(job.blueprintId),
     ]);
 
-    return { job, checkpoints, childJobs, blueprint };
+    return { job, checkpoints, childJobs };
   }
 }
 
-export interface StartJobInput {
-  blueprintId: string;
-  title?: string | null;
-  inputs: Record<string, unknown>;
-  settings: RuntimeSettings;
-}
-
-export interface TriggerFollowUpInput {
+export interface TriggerNextStepsInput {
   parentJobId: string;
+  actionIds?: string[];
   actionId?: string | null;
   label?: string | null;
   webhookUrl?: string | null;
   inputs: Record<string, unknown>;
+  editedArtifact?: Artifact | null;
+  saveBeforeRun?: boolean;
   settings: RuntimeSettings;
+}
+
+export interface TriggerNextStepsResult {
+  parent: JobDetailResult;
+  childJobs: Job[];
 }
 
 export class JobExecutionUseCases {
   constructor(
     private readonly jobRepo: JobRepository,
     private readonly checkpointRepo: CheckpointRepository,
-    private readonly blueprintRepo: BlueprintRepository,
     private readonly workflowEngine: WorkflowEngineGateway,
     private readonly clock: Clock,
     private readonly idGen: IdGenerator,
     private readonly jobQueries: JobQueryUseCases,
+    private readonly jobHitl: JobHitlUseCases,
   ) {}
 
-  async startJob(input: StartJobInput): Promise<Job> {
-    const blueprint = await this.blueprintRepo.findById(input.blueprintId);
-    if (!blueprint) {
-      throw new NotFoundError(`Blueprint '${input.blueprintId}' not found`);
-    }
-
-    const now = this.clock.now();
-    const jobId = this.idGen.nextId();
-    const title = inferJobTitle({
-      explicitTitle: input.title,
-      inputs: input.inputs,
-      blueprintName: blueprint.name,
-      jobId,
-    });
-
-    let job = Job.start({
-      id: jobId,
-      blueprintId: blueprint.id,
-      blueprintName: blueprint.name,
-      title,
-      inputs: input.inputs,
-      now,
-    });
-    await this.jobRepo.insert(job);
-
-    const webhookPayload = {
-      job_id: jobId,
-      blueprint_id: blueprint.id,
-      blueprint_slug: blueprint.slug,
-      title,
-      inputs: input.inputs,
-      callback_base_url: input.settings.callbackBaseUrl,
-      callback_token: input.settings.webhookSecret,
-    };
-
-    try {
-      const triggered = await this.workflowEngine.triggerWebhook(
-        input.settings,
-        blueprint.triggerWebhookUrl,
-        webhookPayload,
-      );
-      if (triggered.executionId) {
-        job = job.attachExecutionId(triggered.executionId, this.clock.now());
-        await this.jobRepo.update(job);
-      }
-    } catch (err) {
-      if (err instanceof ExternalEngineError) {
-        job = job.markFailed(err.message, null, this.clock.now());
-        await this.jobRepo.update(job);
-      } else {
-        throw err;
-      }
-    }
-
-    return job;
-  }
-
-  async triggerFollowUp(input: TriggerFollowUpInput): Promise<Job> {
-    const parent = await this.jobRepo.findById(input.parentJobId);
+  async triggerNextSteps(input: TriggerNextStepsInput): Promise<TriggerNextStepsResult> {
+    let parent = await this.jobRepo.findById(input.parentJobId);
     if (!parent) {
       throw new NotFoundError(`Parent job '${input.parentJobId}' not found`);
     }
 
-    const blueprint = await this.blueprintRepo.findById(parent.blueprintId);
-    let webhookUrl = input.webhookUrl ?? null;
-    let actionLabel = input.label || '후속 워크플로';
+    const targets: Array<{
+      actionId: string | null;
+      label: string;
+      webhookUrl: string;
+      n8nWorkflowId: string | null;
+    }> = [];
 
-    if (input.actionId && blueprint) {
-      const matched = blueprint.findFollowUpAction(input.actionId);
-      webhookUrl = matched.webhookUrl;
-      actionLabel = input.label || matched.label;
+    const requestedIds = Array.from(
+      new Set([
+        ...(input.actionIds ?? []).filter(Boolean),
+        ...(input.actionId ? [input.actionId] : []),
+      ]),
+    );
+
+    for (const actionId of requestedIds) {
+      const matched = parent.findNextStep(actionId);
+      targets.push({
+        actionId: matched.id,
+        label: requestedIds.length === 1 && input.label ? input.label : matched.label,
+        webhookUrl: matched.webhookUrl,
+        n8nWorkflowId: matched.n8nWorkflowId,
+      });
     }
 
-    if (!webhookUrl) {
-      throw new ValidationError('Either a valid action_id or webhook_url must be provided.');
+    if (targets.length === 0 && input.webhookUrl?.trim()) {
+      targets.push({
+        actionId: null,
+        label: input.label?.trim() || '다음 단계',
+        webhookUrl: input.webhookUrl.trim(),
+        n8nWorkflowId: null,
+      });
+    }
+
+    if (targets.length === 0) {
+      throw new ValidationError('실행할 다음 단계를 하나 이상 선택하거나 Webhook URL을 입력하세요.');
+    }
+
+    if (input.saveBeforeRun !== false && parent.status === 'waiting_review') {
+      const latestCp = await this.checkpointRepo.findLatestByJobId(parent.id);
+      if (latestCp && latestCp.status === 'pending') {
+        await this.jobHitl.submitDecision({
+          jobId: parent.id,
+          checkpointId: latestCp.id,
+          decision: {
+            action: 'approve',
+            feedback: '',
+            editedArtifact: input.editedArtifact ?? null,
+            extraParams: {
+              triggered_next_step_ids: targets.map((t) => t.actionId).filter(Boolean),
+            },
+          },
+          settings: input.settings,
+        });
+        parent = (await this.jobRepo.findById(parent.id)) ?? parent;
+      }
     }
 
     const latestCheckpoint = parent.finalArtifact
       ? null
       : await this.checkpointRepo.findLatestByJobId(parent.id);
-    const sourceArtifact = parent.resolveSourceArtifact(latestCheckpoint);
+    const sourceArtifact = input.editedArtifact ?? parent.resolveSourceArtifact(latestCheckpoint);
 
-    const now = this.clock.now();
-    const childId = this.idGen.nextId();
-    const childTitle = `[${actionLabel}] ${parent.title}`;
+    const childJobs: Job[] = [];
 
-    let childJob = Job.start({
-      id: childId,
-      blueprintId: parent.blueprintId,
-      blueprintName: parent.blueprintName,
-      parentJobId: parent.id,
-      triggerActionLabel: actionLabel,
-      title: childTitle,
-      inputs: input.inputs,
-      now,
-    });
-    await this.jobRepo.insert(childJob);
+    for (const target of targets) {
+      const now = this.clock.now();
+      const childId = this.idGen.nextId();
+      const childTitle = `[${target.label}] ${parent.title}`;
 
-    const webhookPayload = {
-      job_id: childId,
-      parent_job_id: parent.id,
-      action_id: input.actionId ?? null,
-      action_label: actionLabel,
-      parent_artifact: {
-        content_type: sourceArtifact.contentType,
-        title: sourceArtifact.title,
-        body: sourceArtifact.body,
-        media: sourceArtifact.media,
-        metadata: sourceArtifact.metadata,
-      },
-      inputs: input.inputs,
-      callback_base_url: input.settings.callbackBaseUrl,
-      callback_token: input.settings.webhookSecret,
-    };
+      let childJob = Job.start({
+        id: childId,
+        sourceName: parent.sourceName,
+        n8nWorkflowId: target.n8nWorkflowId,
+        parentJobId: parent.id,
+        triggerActionLabel: target.label,
+        title: childTitle,
+        inputs: input.inputs,
+        now,
+      });
+      await this.jobRepo.insert(childJob);
 
-    try {
-      const triggered = await this.workflowEngine.triggerWebhook(
-        input.settings,
-        webhookUrl,
-        webhookPayload,
-      );
-      if (triggered.executionId) {
-        childJob = childJob.attachExecutionId(triggered.executionId, this.clock.now());
-        await this.jobRepo.update(childJob);
+      const webhookPayload = {
+        job_id: childId,
+        parent_job_id: parent.id,
+        action_id: target.actionId,
+        action_label: target.label,
+        parent_artifact: {
+          content_type: sourceArtifact.contentType,
+          title: sourceArtifact.title,
+          body: sourceArtifact.body,
+          media: sourceArtifact.media,
+          metadata: sourceArtifact.metadata,
+        },
+        inputs: input.inputs,
+        callback_base_url: input.settings.callbackBaseUrl,
+        callback_token: input.settings.webhookSecret,
+      };
+
+      try {
+        const triggered = await this.workflowEngine.triggerWebhook(
+          input.settings,
+          target.webhookUrl,
+          webhookPayload,
+        );
+        if (triggered.executionId) {
+          childJob = childJob.attachExecutionId(triggered.executionId, this.clock.now());
+          await this.jobRepo.update(childJob);
+        }
+      } catch (err) {
+        if (err instanceof ExternalEngineError) {
+          childJob = childJob.markFailed(err.message, null, this.clock.now());
+          await this.jobRepo.update(childJob);
+        } else {
+          throw err;
+        }
       }
-    } catch (err) {
-      if (err instanceof ExternalEngineError) {
-        childJob = childJob.markFailed(err.message, null, this.clock.now());
-        await this.jobRepo.update(childJob);
-      } else {
-        throw err;
+
+      childJobs.push(childJob);
+    }
+
+    const parentDetail = await this.jobQueries.getJobDetail(parent.id);
+    return { parent: parentDetail, childJobs };
+  }
+
+  async discardJob(jobId: string, settings: RuntimeSettings): Promise<JobDetailResult> {
+    const job = await this.jobRepo.findById(jobId);
+    if (!job) {
+      throw new NotFoundError(`Job '${jobId}' not found`);
+    }
+
+    if (job.status === 'waiting_review') {
+      const latestCp = await this.checkpointRepo.findLatestByJobId(job.id);
+      if (latestCp && latestCp.status === 'pending') {
+        return this.jobHitl.submitDecision({
+          jobId: job.id,
+          checkpointId: latestCp.id,
+          decision: {
+            action: 'discard',
+            feedback: '',
+            editedArtifact: null,
+            extraParams: {},
+          },
+          settings,
+        });
       }
     }
 
-    return childJob;
+    const now = this.clock.now();
+    await this.checkpointRepo.expirePendingByJobId(job.id, now);
+    const discarded = job.markDiscarded(now);
+    await this.jobRepo.update(discarded);
+    return this.jobQueries.getJobDetail(job.id);
   }
 
   async syncJobStatus(jobId: string, settings: RuntimeSettings): Promise<JobDetailResult> {
@@ -255,13 +267,18 @@ export class JobExecutionUseCases {
 }
 
 export interface IngestCheckpointInput {
-  jobId: string;
+  jobId?: string | null;
+  title?: string | null;
+  sourceName?: string | null;
+  n8nWorkflowId?: string | null;
+  inputs?: Record<string, unknown>;
   stepKey: string;
   stepName: string;
   resumeUrl: string;
   n8nExecutionId: string | null;
   artifact: Artifact;
   availableActions: DecisionAction[];
+  nextSteps: NextStepAction[];
 }
 
 export interface SubmitDecisionInput {
@@ -282,12 +299,33 @@ export class JobHitlUseCases {
   ) {}
 
   async ingestCheckpointWebhook(input: IngestCheckpointInput): Promise<Checkpoint> {
-    const job = await this.jobRepo.findById(input.jobId);
+    const now = this.clock.now();
+    let job = input.jobId ? await this.jobRepo.findById(input.jobId) : null;
+
     if (!job) {
-      throw new NotFoundError(`Job '${input.jobId}' not found`);
+      const jobId = input.jobId?.trim() || this.idGen.nextId();
+      const sourceName = input.sourceName?.trim() || 'n8n';
+      const title = inferJobTitle({
+        explicitTitle: input.title,
+        artifactTitle: input.artifact.title,
+        inputs: input.inputs,
+        sourceName,
+        jobId,
+      });
+
+      job = Job.start({
+        id: jobId,
+        sourceName,
+        n8nWorkflowId: input.n8nWorkflowId ?? null,
+        title,
+        inputs: input.inputs ?? {},
+        nextSteps: input.nextSteps,
+        n8nExecutionId: input.n8nExecutionId,
+        now,
+      });
+      await this.jobRepo.insert(job);
     }
 
-    const now = this.clock.now();
     await this.checkpointRepo.expirePendingByJobId(job.id, now);
     const existingCount = await this.checkpointRepo.countByJobId(job.id);
 
@@ -308,7 +346,12 @@ export class JobHitlUseCases {
     });
     await this.checkpointRepo.insert(checkpoint);
 
-    const updatedJob = job.enterWaitingReview(checkpoint.id, input.n8nExecutionId, now);
+    const updatedJob = job.enterWaitingReview(
+      checkpoint.id,
+      input.n8nExecutionId,
+      now,
+      input.nextSteps,
+    );
     await this.jobRepo.update(updatedJob);
 
     return checkpoint;
@@ -322,40 +365,47 @@ export class JobHitlUseCases {
       );
     }
 
-    // Validate domain invariants BEFORE making external network call
     checkpoint.validateDecision(input.decision.action);
 
-    const resumePayload = {
-      job_id: input.jobId,
-      checkpoint_id: input.checkpointId,
-      action: input.decision.action,
-      feedback: input.decision.feedback,
-      edited_artifact: input.decision.editedArtifact
-        ? {
-            content_type: input.decision.editedArtifact.contentType,
-            title: input.decision.editedArtifact.title,
-            body: input.decision.editedArtifact.body,
-            media: input.decision.editedArtifact.media,
-            metadata: input.decision.editedArtifact.metadata,
-          }
-        : null,
-      extra_params: input.decision.extraParams,
-    };
-
     let resumeWarning: string | null = null;
-    try {
-      await this.workflowEngine.resumeWaitNode(input.settings, checkpoint.resumeUrl, resumePayload);
-    } catch (err) {
-      if (err instanceof ExternalEngineError) {
-        if (input.decision.action !== 'discard') {
-          throw new ExternalEngineError(
-            `n8n Wait 노드를 재개하지 못했습니다: ${err.message}`,
-            err.statusCode,
-          );
+    const hasResumeUrl = Boolean(checkpoint.resumeUrl.trim());
+
+    if (hasResumeUrl) {
+      const resumePayload = {
+        job_id: input.jobId,
+        checkpoint_id: input.checkpointId,
+        action: input.decision.action,
+        feedback: input.decision.feedback,
+        edited_artifact: input.decision.editedArtifact
+          ? {
+              content_type: input.decision.editedArtifact.contentType,
+              title: input.decision.editedArtifact.title,
+              body: input.decision.editedArtifact.body,
+              media: input.decision.editedArtifact.media,
+              metadata: input.decision.editedArtifact.metadata,
+            }
+          : null,
+        extra_params: input.decision.extraParams,
+      };
+
+      try {
+        await this.workflowEngine.resumeWaitNode(
+          input.settings,
+          checkpoint.resumeUrl,
+          resumePayload,
+        );
+      } catch (err) {
+        if (err instanceof ExternalEngineError) {
+          if (input.decision.action !== 'discard') {
+            throw new ExternalEngineError(
+              `n8n Wait 노드를 재개하지 못했습니다: ${err.message}`,
+              err.statusCode,
+            );
+          }
+          resumeWarning = `컨텐츠는 폐기되었으나 n8n Wait 노드 통지에 실패했습니다: ${err.message}`;
+        } else {
+          throw err;
         }
-        resumeWarning = `작업은 폐기되었으나 n8n Wait 노드 통지에 실패했습니다: ${err.message}`;
-      } else {
-        throw err;
       }
     }
 
@@ -365,7 +415,16 @@ export class JobHitlUseCases {
 
     const job = await this.jobRepo.findById(input.jobId);
     if (job) {
-      const updatedJob = job.applyDecisionOutcome(input.decision.action, resumeWarning, now);
+      const completedArtifact =
+        !hasResumeUrl && input.decision.action === 'approve'
+          ? decidedCheckpoint.resolveEffectiveArtifact()
+          : null;
+      const updatedJob = job.applyDecisionOutcome(
+        input.decision.action,
+        resumeWarning,
+        now,
+        completedArtifact,
+      );
       await this.jobRepo.update(updatedJob);
     }
 
@@ -373,19 +432,45 @@ export class JobHitlUseCases {
   }
 
   async completeFromWebhook(params: {
-    jobId: string;
+    jobId?: string | null;
+    title?: string | null;
+    sourceName?: string | null;
+    n8nWorkflowId?: string | null;
     n8nExecutionId: string | null;
     finalArtifact: Artifact;
+    nextSteps: NextStepAction[];
   }): Promise<Job> {
-    const job = await this.jobRepo.findById(params.jobId);
+    const now = this.clock.now();
+    let job = params.jobId ? await this.jobRepo.findById(params.jobId) : null;
+
     if (!job) {
-      throw new NotFoundError(`Job '${params.jobId}' not found`);
+      const jobId = params.jobId?.trim() || this.idGen.nextId();
+      const sourceName = params.sourceName?.trim() || 'n8n';
+      const title = inferJobTitle({
+        explicitTitle: params.title,
+        artifactTitle: params.finalArtifact.title,
+        sourceName,
+        jobId,
+      });
+
+      job = Job.start({
+        id: jobId,
+        sourceName,
+        n8nWorkflowId: params.n8nWorkflowId ?? null,
+        title,
+        inputs: {},
+        nextSteps: params.nextSteps,
+        n8nExecutionId: params.n8nExecutionId,
+        now,
+      });
+      await this.jobRepo.insert(job);
     }
 
     const completed = job.markCompleted(
       params.finalArtifact,
       params.n8nExecutionId,
-      this.clock.now(),
+      now,
+      params.nextSteps,
     );
     await this.jobRepo.update(completed);
     return completed;

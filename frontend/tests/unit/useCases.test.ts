@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ToastStore } from '../../src/adapters/notifications/toastStore.ts';
-import type {
-  BlueprintGateway,
-  JobGateway,
-  ScheduleGateway,
-  SettingsGateway,
-} from '../../src/application/ports/gateways.ts';
+import type { JobGateway, SettingsGateway } from '../../src/application/ports/gateways.ts';
 import {
   notifyApplicationError,
   shouldRetryQueryError,
@@ -25,16 +20,18 @@ describe('Application Use Cases (Framework- & Network-Free)', () => {
 
     const fakeJobDetail: JobDetail = {
       id: 'job-1',
-      blueprint_id: 'bp-1',
-      blueprint_name: '뉴스 요약',
+      source_name: '뉴스 요약',
       title: '테스트 카드',
       status: 'completed',
       inputs: {},
+      next_steps: [
+        { id: 'step-a', label: '블로그 발행', description: '', webhook_url: '/webhook/blog' },
+        { id: 'step-b', label: 'SNS 요약', description: '', webhook_url: '/webhook/sns' },
+      ],
       created_at: '2026-12-18T09:00:00.000Z',
       updated_at: '2026-12-18T09:30:00.000Z',
       checkpoints: [],
       child_jobs: [],
-      follow_up_actions: [],
     };
 
     const jobGateway: JobGateway = {
@@ -48,87 +45,35 @@ describe('Application Use Cases (Framework- & Network-Free)', () => {
         failed: 0,
       }),
       listJobs: async () => [fakeJobDetail],
-      createJob: async (input) => {
-        calls.push(`createJob:${input.blueprint_id}:${input.title ?? ''}`);
-        return fakeJobDetail;
-      },
       getJobDetail: async () => fakeJobDetail,
       submitDecision: async (jobId, cpId, decision) => {
         calls.push(`decision:${jobId}:${cpId}:${decision.action}`);
         return fakeJobDetail;
       },
-      triggerFollowUp: async () => fakeJobDetail,
+      discardJob: async (jobId) => {
+        calls.push(`discard:${jobId}`);
+        return { ...fakeJobDetail, status: 'discarded' };
+      },
+      triggerNextSteps: async (jobId, payload) => {
+        const ids = payload.action_ids ?? (payload.action_id ? [payload.action_id] : []);
+        calls.push(`nextSteps:${jobId}:${ids.join(',')}`);
+        return {
+          parent: fakeJobDetail,
+          child_jobs: ids.map((id) => ({
+            ...fakeJobDetail,
+            id: `child-${id}`,
+            parent_job_id: jobId,
+            trigger_action_label: id === 'step-a' ? '블로그 발행' : 'SNS 요약',
+          })),
+        };
+      },
       syncJobStatus: async () => fakeJobDetail,
-    };
-
-    const blueprintGateway: BlueprintGateway = {
-      listBlueprints: async () => [],
-      createBlueprint: async (data) => {
-        calls.push(`createBlueprint:${data.name}:${data.category}`);
-        return {
-          ...data,
-          id: 'bp-new',
-          slug: 'bp-new',
-          created_at: '2026-12-18T09:00:00.000Z',
-          updated_at: '2026-12-18T09:00:00.000Z',
-        };
-      },
-      updateBlueprint: async (id, data) => {
-        calls.push(`updateBlueprint:${id}:${data.name}`);
-        return {
-          id,
-          slug: id,
-          name: data.name ?? '',
-          description: data.description ?? '',
-          category: data.category ?? 'general',
-          trigger_webhook_url: data.trigger_webhook_url ?? '',
-          input_schema: data.input_schema ?? [],
-          follow_up_actions: data.follow_up_actions ?? [],
-          created_at: '2026-12-18T09:00:00.000Z',
-          updated_at: '2026-12-18T09:00:00.000Z',
-        };
-      },
-      deleteBlueprint: async () => undefined,
-      cloneBlueprintWorkflow: async () => {
-        throw new Error('not used');
-      },
-      seedStarterBlueprint: async () => ({ seeded_blueprints: 1 }),
-    };
-
-    const scheduleGateway: ScheduleGateway = {
-      listSchedules: async () => [],
-      createSchedule: async (data) => {
-        calls.push(`createSchedule:${data.schedule_type}:${data.cron_expr ?? data.run_at}`);
-        return {
-          id: 'sch-1',
-          blueprint_id: data.blueprint_id,
-          blueprint_name: '뉴스 요약',
-          title: data.title ?? null,
-          inputs: data.inputs,
-          schedule_type: data.schedule_type,
-          run_at: data.run_at ?? null,
-          cron_expr: data.cron_expr ?? null,
-          timezone: data.timezone ?? 'Asia/Seoul',
-          status: 'active',
-          run_count: 0,
-          created_at: '2026-12-18T09:00:00.000Z',
-          updated_at: '2026-12-18T09:00:00.000Z',
-        };
-      },
-      pauseSchedule: async () => {
-        throw new Error('not used');
-      },
-      resumeSchedule: async () => {
-        throw new Error('not used');
-      },
-      deleteSchedule: async () => undefined,
-      runScheduleNow: async () => fakeJobDetail,
     };
 
     const settingsGateway: SettingsGateway = {
       getSettings: async () => ({
         n8n_base_url: 'http://n8n:5678',
-        n8n_public_url: 'http://localhost:24300',
+        n8n_public_url: 'http://localhost:5678',
         n8n_api_key: 'key',
         webhook_secret: '',
         callback_base_url: 'http://backend:8000',
@@ -141,28 +86,10 @@ describe('Application Use Cases (Framework- & Network-Free)', () => {
         callback_base_url: 'http://backend:8000',
       }),
       testN8n: async () => ({ ok: true, message: '연결 성공', workflow_count: 3 }),
-      listN8nWorkflows: async () => [],
-      activateN8nWorkflow: async (id) => ({
-        id,
-        name: 'Blog HITL',
-        active: true,
-        webhook_paths: [],
-        editor_url: 'http://localhost:24300/workflow/1',
-      }),
-      deactivateN8nWorkflow: async (id) => ({
-        id,
-        name: 'Blog HITL',
-        active: false,
-        webhook_paths: [],
-        editor_url: 'http://localhost:24300/workflow/1',
-      }),
-      importStarterTemplates: async () => ({ imported: [], seeded_blueprints: 1 }),
     };
 
     const container = buildFrontendContainer({
       jobGateway,
-      blueprintGateway,
-      scheduleGateway,
       settingsGateway,
       notifier,
       clock: fixedClock,
@@ -192,18 +119,33 @@ describe('Application Use Cases (Framework- & Network-Free)', () => {
 
     unsubscribe();
     notifier.clear();
-    for (const id of ['approve', 'discard']) {
-      assert.ok(calls.some((c) => c.endsWith(id)));
-    }
-    assert.ok(received.includes('success:저장됨 목록에 반영되었습니다.'));
+    assert.deepEqual(calls, ['decision:job-1:cp-1:approve', 'decision:job-1:cp-2:discard']);
+    assert.ok(received.includes('success:저장함에 보관했습니다.'));
     assert.ok(received.includes('info:컨텐츠를 버렸습니다.'));
+  });
+
+  it('triggers single or multiple selected next steps and notifies user', async () => {
+    const { container, calls, notifier } = createTestContainer();
+    const received: string[] = [];
+    const unsubscribe = notifier.subscribe((items) => {
+      if (items[0]) received.push(`${items[0].variant}:${items[0].message}`);
+    });
+
+    await container.useCases.jobs.triggerNextSteps('job-1', { action_ids: ['step-a'] });
+    await container.useCases.jobs.triggerNextSteps('job-1', { action_ids: ['step-a', 'step-b'] });
+
+    unsubscribe();
+    notifier.clear();
+    assert.deepEqual(calls, ['nextSteps:job-1:step-a', 'nextSteps:job-1:step-a,step-b']);
+    assert.ok(received.includes("success:'블로그 발행' 단계를 실행했습니다."));
+    assert.ok(received.includes('success:선택한 다음 단계 2건을 실행했습니다.'));
   });
 
   it('resolves external URLs through HostEnvironment port and handles errors via AppError', () => {
     const { container, notifier } = createTestContainer();
     assert.equal(
-      container.useCases.settings.resolveExternalUrl('http://localhost:24300/workflow/7'),
-      'http://10.0.0.5:24300/workflow/7',
+      container.useCases.settings.resolveExternalUrl('http://localhost:5678/workflow/7'),
+      'http://10.0.0.5:5678/workflow/7',
     );
 
     const err404 = new AppError(404, '찾을 수 없음', '/api/jobs/x');
@@ -218,19 +160,5 @@ describe('Application Use Cases (Framework- & Network-Free)', () => {
     unsub();
     notifier.clear();
     assert.equal(lastTitle, '네트워크 오류');
-  });
-
-  it('normalizes blueprint input when saving through BlueprintUseCases', async () => {
-    const { container, calls } = createTestContainer();
-    await container.useCases.blueprints.save(null, {
-      name: '  데일리 요약  ',
-      category: ' ',
-      description: '설명',
-      trigger_webhook_url: '/webhook/daily',
-      input_schema: [],
-      follow_up_actions: [],
-    });
-
-    assert.deepEqual(calls, ['createBlueprint:데일리 요약:general']);
   });
 });

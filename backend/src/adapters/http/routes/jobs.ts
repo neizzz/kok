@@ -8,10 +8,10 @@ import type { SettingsUseCases } from '../../../application/useCases/settings.js
 import { presentJob, presentJobDetail, presentJobStats } from '../presenters.js';
 import {
   decisionPayloadSchema,
-  jobCreateSchema,
-  jobFollowUpSchema,
   listJobsQuerySchema,
+  toDomainArtifact,
   toDomainDecision,
+  triggerNextStepsSchema,
 } from '../schemas.js';
 
 export interface JobRoutesDeps {
@@ -31,22 +31,9 @@ export function registerJobRoutes(app: FastifyInstance, deps: JobRoutesDeps): vo
     const query = listJobsQuerySchema.parse(request.query);
     const jobs = await deps.jobQueries.listJobs({
       status: query.status,
-      blueprintId: query.blueprint_id,
       limit: query.limit,
     });
     return jobs.map(presentJob);
-  });
-
-  app.post('/api/jobs', async (request, reply) => {
-    const body = jobCreateSchema.parse(request.body);
-    const settings = await deps.settings.getRuntimeSettings();
-    const job = await deps.jobExecution.startJob({
-      blueprintId: body.blueprint_id,
-      title: body.title,
-      inputs: body.inputs,
-      settings,
-    });
-    return reply.status(201).send(presentJob(job));
   });
 
   app.get<{ Params: { jobId: string } }>('/api/jobs/:jobId', async (request) => {
@@ -72,20 +59,56 @@ export function registerJobRoutes(app: FastifyInstance, deps: JobRoutesDeps): vo
     },
   );
 
+  app.post<{ Params: { jobId: string } }>('/api/jobs/:jobId/discard', async (request) => {
+    const settings = await deps.settings.getRuntimeSettings();
+    const detail = await deps.jobExecution.discardJob(request.params.jobId, settings);
+    return presentJobDetail(detail, settings);
+  });
+
   app.post<{ Params: { jobId: string } }>(
-    '/api/jobs/:jobId/follow-up',
+    '/api/jobs/:jobId/next-steps',
     async (request, reply) => {
-      const body = jobFollowUpSchema.parse(request.body);
+      const body = triggerNextStepsSchema.parse(request.body);
       const settings = await deps.settings.getRuntimeSettings();
-      const child = await deps.jobExecution.triggerFollowUp({
+      const result = await deps.jobExecution.triggerNextSteps({
         parentJobId: request.params.jobId,
+        actionIds: body.action_ids,
         actionId: body.action_id,
         label: body.label,
         webhookUrl: body.webhook_url,
         inputs: body.inputs,
+        editedArtifact: body.edited_artifact ? toDomainArtifact(body.edited_artifact) : null,
+        saveBeforeRun: body.save_before_run,
         settings,
       });
-      return reply.status(201).send(presentJob(child));
+      return reply.status(201).send({
+        parent: presentJobDetail(result.parent, settings),
+        child_jobs: result.childJobs.map(presentJob),
+      });
+    },
+  );
+
+  app.post<{ Params: { jobId: string } }>(
+    '/api/jobs/:jobId/follow-up',
+    async (request, reply) => {
+      const body = triggerNextStepsSchema.parse(request.body);
+      const settings = await deps.settings.getRuntimeSettings();
+      const result = await deps.jobExecution.triggerNextSteps({
+        parentJobId: request.params.jobId,
+        actionIds: body.action_ids,
+        actionId: body.action_id,
+        label: body.label,
+        webhookUrl: body.webhook_url,
+        inputs: body.inputs,
+        editedArtifact: body.edited_artifact ? toDomainArtifact(body.edited_artifact) : null,
+        saveBeforeRun: body.save_before_run,
+        settings,
+      });
+      const firstChild = result.childJobs[0];
+      if (!firstChild) {
+        return reply.status(500).send({ detail: 'No child job created' });
+      }
+      return reply.status(201).send(presentJob(firstChild));
     },
   );
 

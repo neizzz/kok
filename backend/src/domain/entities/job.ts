@@ -1,3 +1,4 @@
+import { NotFoundError } from '../errors.js';
 import { createEmptyArtifact, type Artifact } from './artifact.js';
 import type { Checkpoint, DecisionAction } from './checkpoint.js';
 
@@ -9,15 +10,24 @@ export type JobStatus =
   | 'discarded'
   | 'failed';
 
+export interface NextStepAction {
+  id: string;
+  label: string;
+  description: string;
+  webhookUrl: string;
+  n8nWorkflowId: string | null;
+}
+
 export interface JobProps {
   id: string;
-  blueprintId: string;
-  blueprintName: string;
+  sourceName: string;
+  n8nWorkflowId: string | null;
   parentJobId: string | null;
   triggerActionLabel: string | null;
   title: string;
   status: JobStatus;
   inputs: Record<string, unknown>;
+  nextSteps: NextStepAction[];
   n8nExecutionId: string | null;
   currentCheckpointId: string | null;
   finalArtifact: Artifact | null;
@@ -38,47 +48,57 @@ export interface JobStats {
 
 export function inferJobTitle(params: {
   explicitTitle?: string | null;
-  inputs: Record<string, unknown>;
-  blueprintName: string;
+  artifactTitle?: string | null;
+  inputs?: Record<string, unknown>;
+  sourceName: string;
   jobId: string;
 }): string {
   if (params.explicitTitle && params.explicitTitle.trim()) {
-    return params.explicitTitle;
+    return params.explicitTitle.trim();
   }
-  const topicOrTitle = String(params.inputs.topic ?? params.inputs.title ?? '').trim();
+  if (params.artifactTitle && params.artifactTitle.trim()) {
+    return params.artifactTitle.trim();
+  }
+  const topicOrTitle = String(params.inputs?.topic ?? params.inputs?.title ?? '').trim();
   if (topicOrTitle) {
     return topicOrTitle;
   }
-  return `${params.blueprintName} #${params.jobId.slice(0, 6)}`;
+  return `${params.sourceName} #${params.jobId.slice(0, 6)}`;
 }
 
 export class Job {
   private readonly props: JobProps;
 
   constructor(props: JobProps) {
-    this.props = { ...props };
+    this.props = {
+      ...props,
+      nextSteps: props.nextSteps.map((step) => ({ ...step })),
+    };
   }
 
   static start(params: {
     id: string;
-    blueprintId: string;
-    blueprintName: string;
+    sourceName: string;
+    n8nWorkflowId?: string | null;
     title: string;
     inputs: Record<string, unknown>;
+    nextSteps?: NextStepAction[];
     now: Date;
     parentJobId?: string | null;
     triggerActionLabel?: string | null;
+    n8nExecutionId?: string | null;
   }): Job {
     return new Job({
       id: params.id,
-      blueprintId: params.blueprintId,
-      blueprintName: params.blueprintName,
+      sourceName: params.sourceName.trim() || 'n8n',
+      n8nWorkflowId: params.n8nWorkflowId ?? null,
       parentJobId: params.parentJobId ?? null,
       triggerActionLabel: params.triggerActionLabel ?? null,
       title: params.title,
       status: 'running',
       inputs: params.inputs,
-      n8nExecutionId: null,
+      nextSteps: params.nextSteps ?? [],
+      n8nExecutionId: params.n8nExecutionId ?? null,
       currentCheckpointId: null,
       finalArtifact: null,
       errorMessage: null,
@@ -90,11 +110,11 @@ export class Job {
   get id(): string {
     return this.props.id;
   }
-  get blueprintId(): string {
-    return this.props.blueprintId;
+  get sourceName(): string {
+    return this.props.sourceName;
   }
-  get blueprintName(): string {
-    return this.props.blueprintName;
+  get n8nWorkflowId(): string | null {
+    return this.props.n8nWorkflowId;
   }
   get parentJobId(): string | null {
     return this.props.parentJobId;
@@ -110,6 +130,9 @@ export class Job {
   }
   get inputs(): Record<string, unknown> {
     return this.props.inputs;
+  }
+  get nextSteps(): NextStepAction[] {
+    return this.props.nextSteps;
   }
   get n8nExecutionId(): string | null {
     return this.props.n8nExecutionId;
@@ -131,53 +154,111 @@ export class Job {
   }
 
   toProps(): JobProps {
-    return { ...this.props };
+    return {
+      ...this.props,
+      nextSteps: this.props.nextSteps.map((step) => ({ ...step })),
+    };
+  }
+
+  findNextStep(actionId: string): NextStepAction {
+    const matched = this.props.nextSteps.find((step) => step.id === actionId);
+    if (!matched) {
+      throw new NotFoundError(`Next step '${actionId}' not found on job '${this.props.id}'`);
+    }
+    return matched;
   }
 
   attachExecutionId(executionId: string, now: Date): Job {
     return new Job({
-      ...this.props,
+      ...this.toProps(),
       n8nExecutionId: executionId,
       updatedAt: now,
     });
   }
 
-  enterWaitingReview(checkpointId: string, executionId: string | null, now: Date): Job {
+  enterWaitingReview(
+    checkpointId: string,
+    executionId: string | null,
+    now: Date,
+    nextSteps?: NextStepAction[],
+  ): Job {
     return new Job({
-      ...this.props,
+      ...this.toProps(),
       status: 'waiting_review',
       currentCheckpointId: checkpointId,
       errorMessage: null,
       n8nExecutionId: executionId ?? this.props.n8nExecutionId,
+      nextSteps: nextSteps && nextSteps.length > 0 ? nextSteps : this.props.nextSteps,
       updatedAt: now,
     });
   }
 
-  applyDecisionOutcome(action: DecisionAction, warning: string | null, now: Date): Job {
+  applyDecisionOutcome(
+    action: DecisionAction,
+    warning: string | null,
+    now: Date,
+    completedArtifact?: Artifact | null,
+  ): Job {
+    if (action === 'discard') {
+      return new Job({
+        ...this.toProps(),
+        status: 'discarded',
+        currentCheckpointId: null,
+        errorMessage: warning ?? this.props.errorMessage,
+        updatedAt: now,
+      });
+    }
+
+    if (action === 'approve' && completedArtifact) {
+      return new Job({
+        ...this.toProps(),
+        status: 'completed',
+        currentCheckpointId: null,
+        finalArtifact: completedArtifact,
+        errorMessage: warning ?? null,
+        updatedAt: now,
+      });
+    }
+
     return new Job({
-      ...this.props,
-      status: action === 'discard' ? 'discarded' : 'running',
+      ...this.toProps(),
+      status: 'running',
       currentCheckpointId: null,
       errorMessage: warning ?? this.props.errorMessage,
       updatedAt: now,
     });
   }
 
-  markCompleted(finalArtifact: Artifact, executionId: string | null, now: Date): Job {
+  markCompleted(
+    finalArtifact: Artifact,
+    executionId: string | null,
+    now: Date,
+    nextSteps?: NextStepAction[],
+  ): Job {
     return new Job({
-      ...this.props,
+      ...this.toProps(),
       status: 'completed',
       currentCheckpointId: null,
       finalArtifact,
       errorMessage: null,
       n8nExecutionId: executionId ?? this.props.n8nExecutionId,
+      nextSteps: nextSteps && nextSteps.length > 0 ? nextSteps : this.props.nextSteps,
+      updatedAt: now,
+    });
+  }
+
+  markDiscarded(now: Date): Job {
+    return new Job({
+      ...this.toProps(),
+      status: 'discarded',
+      currentCheckpointId: null,
       updatedAt: now,
     });
   }
 
   markFailed(errorMessage: string, executionId: string | null, now: Date): Job {
     return new Job({
-      ...this.props,
+      ...this.toProps(),
       status: 'failed',
       currentCheckpointId: null,
       errorMessage,
@@ -193,7 +274,7 @@ export class Job {
     }
     if (normalized === 'error' || normalized === 'crashed') {
       return new Job({
-        ...this.props,
+        ...this.toProps(),
         status: 'failed',
         errorMessage: `n8n execution ${this.props.n8nExecutionId} ended with status '${normalized}'`,
         updatedAt: now,
@@ -201,7 +282,7 @@ export class Job {
     }
     if (normalized === 'canceled') {
       return new Job({
-        ...this.props,
+        ...this.toProps(),
         status: 'discarded',
         updatedAt: now,
       });

@@ -1,14 +1,11 @@
-import type {
-  CreateJobInput,
-  JobGateway,
-  TriggerFollowUpInput,
-} from '../../application/ports/gateways.ts';
+import type { JobGateway, TriggerNextStepsInput } from '../../application/ports/gateways.ts';
 import type {
   DecisionPayload,
   Job,
   JobDetail,
   JobStats,
   JobStatus,
+  TriggerNextStepsResult,
 } from '../../domain/entities/job.ts';
 import type { HttpTransport } from './httpTransport.ts';
 
@@ -23,16 +20,11 @@ export class HttpJobGateway implements JobGateway {
     return this.http.request<JobStats>('/api/jobs/stats');
   }
 
-  listJobs(params?: { status?: JobStatus; blueprint_id?: string }): Promise<Job[]> {
+  listJobs(params?: { status?: JobStatus }): Promise<Job[]> {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);
-    if (params?.blueprint_id) qs.set('blueprint_id', params.blueprint_id);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return this.http.request<Job[]>(`/api/jobs${suffix}`);
-  }
-
-  createJob(data: CreateJobInput): Promise<Job> {
-    return this.http.request<Job>('/api/jobs', { method: 'POST', body: data });
   }
 
   getJobDetail(id: string): Promise<JobDetail> {
@@ -50,8 +42,14 @@ export class HttpJobGateway implements JobGateway {
     );
   }
 
-  triggerFollowUp(jobId: string, payload: TriggerFollowUpInput): Promise<Job> {
-    return this.http.request<Job>(`/api/jobs/${jobId}/follow-up`, {
+  discardJob(jobId: string): Promise<JobDetail> {
+    return this.http.request<JobDetail>(`/api/jobs/${jobId}/discard`, {
+      method: 'POST',
+    });
+  }
+
+  triggerNextSteps(jobId: string, payload: TriggerNextStepsInput): Promise<TriggerNextStepsResult> {
+    return this.http.request<TriggerNextStepsResult>(`/api/jobs/${jobId}/next-steps`, {
       method: 'POST',
       body: payload,
     });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { TriggerFollowUpInput } from '../../application/ports/gateways.ts';
+import type { TriggerNextStepsInput } from '../../application/ports/gateways.ts';
 import type { ArtifactPayload } from '../../domain/entities/artifact.ts';
 import {
   findPendingCheckpoint,
@@ -14,7 +14,7 @@ import { useAppServices } from '../app/AppServicesContext.tsx';
 
 export function useJobReview(
   jobId: string | undefined,
-  onFollowUpCreated: (childJobId: string) => void,
+  onNextStepCreated: (childJobId: string) => void,
 ) {
   const qc = useQueryClient();
   const { useCases } = useAppServices();
@@ -75,20 +75,40 @@ export function useJobReview(
       qc.invalidateQueries({ queryKey: ['jobs'] });
       qc.invalidateQueries({ queryKey: ['job-stats'] });
       setHasArtifactEdited(false);
-      setNotice('결정이 n8n Wait 노드로 전송되었습니다.');
+      setNotice('결정이 반영되었습니다.');
     },
     onError: (err: Error) => setNotice(`오류: ${err.message}`),
   });
 
-  const followUpMut = useMutation({
-    mutationFn: (payload: TriggerFollowUpInput) => useCases.jobs.triggerFollowUp(jobId!, payload),
-    onSuccess: (childJob) => {
-      qc.invalidateQueries({ queryKey: ['job', jobId] });
+  const discardMut = useMutation({
+    mutationFn: () => useCases.jobs.discardJob(jobId!),
+    onSuccess: (updated) => {
+      qc.setQueryData(['job', jobId], updated);
       qc.invalidateQueries({ queryKey: ['jobs'] });
       qc.invalidateQueries({ queryKey: ['job-stats'] });
-      onFollowUpCreated(childJob.id);
+      setNotice('컨텐츠를 버렸습니다.');
     },
-    onError: (err: Error) => setNotice(`후속 작업 실행 오류: ${err.message}`),
+    onError: (err: Error) => setNotice(`폐기 오류: ${err.message}`),
+  });
+
+  const nextStepsMut = useMutation({
+    mutationFn: (payload: TriggerNextStepsInput) =>
+      useCases.jobs.triggerNextSteps(jobId!, {
+        ...payload,
+        edited_artifact: hasArtifactEdited ? editedArtifact : payload.edited_artifact,
+      }),
+    onSuccess: (res) => {
+      qc.setQueryData(['job', jobId], res.parent);
+      qc.invalidateQueries({ queryKey: ['jobs'] });
+      qc.invalidateQueries({ queryKey: ['job-stats'] });
+      setHasArtifactEdited(false);
+      if (res.child_jobs.length === 1 && res.child_jobs[0]) {
+        onNextStepCreated(res.child_jobs[0].id);
+      } else if (res.child_jobs.length > 1) {
+        setNotice(`선택한 다음 단계 ${res.child_jobs.length}건이 실행되었습니다. 아래 파생 컨텐츠 목록에서 확인할 수 있습니다.`);
+      }
+    },
+    onError: (err: Error) => setNotice(`다음 단계 실행 오류: ${err.message}`),
   });
 
   const syncMut = useMutation({
@@ -133,13 +153,15 @@ export function useJobReview(
     dismissNotice: () => setNotice(null),
     selectCheckpoint,
     updateDraftArtifact,
-    submitDecision: (action: DecisionAction, feedback: string) => {
+    submitDecision: (action: DecisionAction, feedback = '') => {
       if (!pendingCp) return;
       decisionMut.mutate({ cpId: pendingCp.id, action, feedback });
     },
     isSubmittingDecision: decisionMut.isPending,
-    triggerFollowUp: (payload: TriggerFollowUpInput) => followUpMut.mutate(payload),
-    isTriggeringFollowUp: followUpMut.isPending,
+    discardJob: () => discardMut.mutate(),
+    isDiscarding: discardMut.isPending,
+    triggerNextSteps: (payload: TriggerNextStepsInput) => nextStepsMut.mutate(payload),
+    isTriggeringNextSteps: nextStepsMut.isPending,
     syncStatus: () => syncMut.mutate(),
     isSyncingStatus: syncMut.isPending,
   };

@@ -21,15 +21,15 @@ export function JobDetailPage() {
   const review = useJobReview(jobId, (childJobId) => navigate(`/jobs/${childJobId}`));
 
   if (review.isLoading) {
-    return <div className="p-12 text-center text-sm text-slate-500">작업을 불러오는 중...</div>;
+    return <div className="p-12 text-center text-sm text-slate-500">컨텐츠를 불러오는 중...</div>;
   }
 
   if (review.error || !review.job) {
     return (
       <div className="p-12 text-center space-y-3">
-        <div className="text-sm text-rose-600">작업을 찾을 수 없습니다.</div>
+        <div className="text-sm text-rose-600">컨텐츠를 찾을 수 없습니다.</div>
         <Link to="/" className="text-xs font-semibold text-indigo-600 hover:underline">
-          목록으로 돌아가기
+          피드로 돌아가기
         </Link>
       </div>
     );
@@ -47,7 +47,7 @@ export function JobDetailPage() {
               className="inline-flex items-center gap-1 hover:text-slate-800"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              {job.status === 'completed' ? '저장됨' : '홈 피드'}
+              {job.status === 'completed' ? '저장함' : '컨텐츠 피드'}
             </Link>
             {job.parent_job_id && (
               <>
@@ -57,17 +57,19 @@ export function JobDetailPage() {
                   className="inline-flex items-center gap-1 text-purple-700 hover:underline"
                 >
                   <GitBranch className="w-3 h-3" />
-                  원본 작업으로 이동
+                  원본 컨텐츠로 이동
                 </Link>
               </>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 break-words">{job.title}</h1>
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 break-words">
+              {job.title}
+            </h1>
             <JobStatusBadge status={job.status} />
           </div>
           <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
-            <span className="font-medium text-indigo-700">{job.blueprint_name}</span>
+            <span className="font-medium text-indigo-700">{job.source_name}</span>
             <span>•</span>
             <span>생성: {new Date(job.created_at).toLocaleString('ko-KR')}</span>
             {job.n8n_execution_id && (
@@ -129,18 +131,38 @@ export function JobDetailPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="order-2 lg:order-1 lg:col-span-4 space-y-5">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-4 space-y-3">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              검토 체크포인트 히스토리 ({job.checkpoints.length})
-            </div>
-            {job.checkpoints.length === 0 ? (
-              <div className="text-xs text-slate-500 py-3 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-slate-400" />
-                {job.status === 'running'
-                  ? 'n8n 워크플로가 초안을 생성 중입니다...'
-                  : '기록된 체크포인트가 없습니다.'}
+          {job.child_jobs.length > 0 && (
+            <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-4 space-y-2.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                실행된 다음 단계 ({job.child_jobs.length})
               </div>
-            ) : (
+              <div className="space-y-2">
+                {job.child_jobs.map((child) => (
+                  <Link
+                    key={child.id}
+                    to={`/jobs/${child.id}`}
+                    className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-slate-50 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-900 truncate">
+                        {child.title}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {new Date(child.created_at).toLocaleString('ko-KR')}
+                      </div>
+                    </div>
+                    <JobStatusBadge status={child.status} />
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {job.checkpoints.length > 0 && (
+            <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-4 space-y-3">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                검토 이력 ({job.checkpoints.length})
+              </div>
               <div className="space-y-2">
                 {job.checkpoints.map((cp) => {
                   const active = review.selectedCp?.id === cp.id;
@@ -164,65 +186,17 @@ export function JobDetailPage() {
                       <div className="text-[11px] text-slate-500 mt-1">
                         {new Date(cp.created_at).toLocaleString('ko-KR')}
                       </div>
-                      {cp.decision?.feedback && (
-                        <div className="mt-2 text-xs text-slate-700 bg-white/80 border border-slate-200/80 rounded px-2 py-1">
-                          피드백: {cp.decision.feedback}
-                        </div>
-                      )}
                     </button>
                   );
                 })}
               </div>
-            )}
-          </div>
-
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-4 space-y-2.5">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              입력 파라미터
             </div>
-            {Object.keys(job.inputs).length === 0 ? (
-              <div className="text-xs text-slate-400">입력값 없음</div>
-            ) : (
-              <dl className="space-y-1.5 text-xs">
-                {Object.entries(job.inputs).map(([k, v]) => (
-                  <div
-                    key={k}
-                    className="flex justify-between gap-3 py-1 border-b border-slate-100 last:border-0"
-                  >
-                    <dt className="font-mono text-slate-500">{k}</dt>
-                    <dd className="text-slate-800 text-right break-all">
-                      {typeof v === 'object' ? JSON.stringify(v) : String(v)}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-          </div>
+          )}
 
-          {job.child_jobs.length > 0 && (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-4 space-y-2.5">
-              <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                파생된 후속 작업 ({job.child_jobs.length})
-              </div>
-              <div className="space-y-2">
-                {job.child_jobs.map((child) => (
-                  <Link
-                    key={child.id}
-                    to={`/jobs/${child.id}`}
-                    className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-slate-50 transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-slate-900 truncate">
-                        {child.title}
-                      </div>
-                      <div className="text-[11px] text-slate-500">
-                        {new Date(child.created_at).toLocaleString('ko-KR')}
-                      </div>
-                    </div>
-                    <JobStatusBadge status={child.status} />
-                  </Link>
-                ))}
-              </div>
+          {job.checkpoints.length === 0 && job.status === 'running' && (
+            <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-4 text-xs text-slate-500 flex items-center gap-2">
+              <Clock className="w-4 h-4 text-slate-400" />
+              n8n에서 컨텐츠를 처리 중입니다...
             </div>
           )}
         </div>
@@ -231,13 +205,14 @@ export function JobDetailPage() {
           <DecisionPanel
             jobStatus={job.status}
             pendingCheckpoint={review.pendingCp}
-            editedArtifact={review.editedArtifact}
             hasArtifactEdited={review.hasArtifactEdited}
             isSubmittingDecision={review.isSubmittingDecision}
+            isDiscarding={review.isDiscarding}
             onDecision={review.submitDecision}
-            followUpActions={job.follow_up_actions}
-            isTriggeringFollowUp={review.isTriggeringFollowUp}
-            onTriggerFollowUp={review.triggerFollowUp}
+            onDiscardJob={review.discardJob}
+            nextSteps={job.next_steps}
+            isTriggeringNextSteps={review.isTriggeringNextSteps}
+            onTriggerNextSteps={review.triggerNextSteps}
           />
 
           {review.displayArtifact ? (
@@ -249,8 +224,8 @@ export function JobDetailPage() {
           ) : (
             <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-sm text-slate-500">
               {job.status === 'running'
-                ? 'n8n 워크플로가 컨텐츠를 생성하고 있습니다. 완료 또는 체크포인트 도착 시 자동으로 표시됩니다.'
-                : '표시할 산출물이 아직 없습니다.'}
+                ? 'n8n에서 컨텐츠를 생성하고 있습니다. 완료되면 자동으로 표시됩니다.'
+                : '표시할 컨텐츠가 아직 없습니다.'}
             </div>
           )}
         </div>

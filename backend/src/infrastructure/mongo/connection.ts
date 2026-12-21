@@ -2,14 +2,10 @@ import { MongoClient, type Db } from 'mongodb';
 
 export async function ensureMongoIndexes(db: Db): Promise<void> {
   await Promise.all([
-    db.collection('blueprints').createIndex({ slug: 1 }, { unique: true }),
     db.collection('jobs').createIndex({ created_at: -1 }),
     db.collection('jobs').createIndex({ status: 1 }),
-    db.collection('jobs').createIndex({ blueprint_id: 1 }),
     db.collection('jobs').createIndex({ parent_job_id: 1 }),
     db.collection('checkpoints').createIndex({ job_id: 1, version: -1 }),
-    db.collection('schedules').createIndex({ status: 1, next_run_at: 1 }),
-    db.collection('schedules').createIndex({ blueprint_id: 1 }),
   ]);
 }
 

@@ -1,52 +1,14 @@
 import { z } from 'zod';
 import type { Artifact } from '../../domain/entities/artifact.js';
-import type { FollowUpActionDef, InputFieldDef } from '../../domain/entities/blueprint.js';
 import type { Decision } from '../../domain/entities/checkpoint.js';
+import type { NextStepAction } from '../../domain/entities/job.js';
 
-export const inputFieldSchema = z.object({
-  key: z.string().min(1).max(64),
-  label: z.string().min(1).max(120),
-  type: z.enum(['text', 'textarea', 'select', 'number', 'tags']).default('text'),
-  required: z.boolean().default(true),
-  placeholder: z.string().default(''),
-  default_value: z.unknown().optional().default(null),
-  options: z.array(z.string()).default([]),
-});
-
-export const followUpActionSchema = z.object({
+export const nextStepActionSchema = z.object({
   id: z.string().min(1).max(64),
   label: z.string().min(1).max(120),
   description: z.string().default(''),
   n8n_workflow_id: z.string().nullable().optional().default(null),
   webhook_url: z.string().min(1),
-});
-
-export const blueprintCreateSchema = z.object({
-  name: z.string().min(1).max(120),
-  slug: z.string().max(120).nullable().optional().default(null),
-  description: z.string().default(''),
-  category: z.string().default('general'),
-  n8n_workflow_id: z.string().nullable().optional().default(null),
-  n8n_workflow_name: z.string().nullable().optional().default(null),
-  trigger_webhook_url: z.string().min(1),
-  input_schema: z.array(inputFieldSchema).default([]),
-  follow_up_actions: z.array(followUpActionSchema).default([]),
-});
-
-export const blueprintUpdateSchema = z.object({
-  name: z.string().min(1).max(120).optional(),
-  description: z.string().optional(),
-  category: z.string().optional(),
-  n8n_workflow_id: z.string().nullable().optional(),
-  n8n_workflow_name: z.string().nullable().optional(),
-  trigger_webhook_url: z.string().optional(),
-  input_schema: z.array(inputFieldSchema).optional(),
-  follow_up_actions: z.array(followUpActionSchema).optional(),
-});
-
-export const cloneWorkflowSchema = z.object({
-  new_workflow_name: z.string().nullable().optional().default(null),
-  activate: z.boolean().default(false),
 });
 
 export const mediaItemSchema = z.object({
@@ -74,21 +36,17 @@ export const jobStatusSchema = z.enum([
 
 export const listJobsQuerySchema = z.object({
   status: jobStatusSchema.optional(),
-  blueprint_id: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(500).default(100),
 });
 
-export const jobCreateSchema = z.object({
-  blueprint_id: z.string().min(1),
-  title: z.string().nullable().optional().default(null),
-  inputs: z.record(z.unknown()).default({}),
-});
-
-export const jobFollowUpSchema = z.object({
+export const triggerNextStepsSchema = z.object({
+  action_ids: z.array(z.string().min(1)).optional().default([]),
   action_id: z.string().nullable().optional().default(null),
   label: z.string().nullable().optional().default(null),
   webhook_url: z.string().nullable().optional().default(null),
   inputs: z.record(z.unknown()).default({}),
+  edited_artifact: artifactPayloadSchema.nullable().optional().default(null),
+  save_before_run: z.boolean().optional().default(true),
 });
 
 export const decisionActionSchema = z.enum(['approve', 'revise', 'discard']);
@@ -101,21 +59,32 @@ export const decisionPayloadSchema = z.object({
 });
 
 export const checkpointWebhookSchema = z.object({
-  job_id: z.string().min(1),
+  job_id: z.string().nullable().optional().default(null),
+  title: z.string().nullable().optional().default(null),
+  source_name: z.string().nullable().optional().default(null),
+  workflow_name: z.string().nullable().optional().default(null),
+  n8n_workflow_id: z.string().nullable().optional().default(null),
+  inputs: z.record(z.unknown()).optional().default({}),
   step_key: z.string().default('review'),
-  step_name: z.string().default('검토 대기'),
-  resume_url: z.string().min(1),
+  step_name: z.string().default('피드 검토'),
+  resume_url: z.string().optional().default(''),
   n8n_execution_id: z.string().nullable().optional().default(null),
   artifact: artifactPayloadSchema,
-  available_actions: z
-    .array(decisionActionSchema)
-    .default(['approve', 'revise', 'discard']),
+  available_actions: z.array(decisionActionSchema).default(['approve', 'discard']),
+  next_steps: z.array(nextStepActionSchema).optional().default([]),
+  follow_up_actions: z.array(nextStepActionSchema).optional().default([]),
 });
 
 export const completeWebhookSchema = z.object({
-  job_id: z.string().min(1),
+  job_id: z.string().nullable().optional().default(null),
+  title: z.string().nullable().optional().default(null),
+  source_name: z.string().nullable().optional().default(null),
+  workflow_name: z.string().nullable().optional().default(null),
+  n8n_workflow_id: z.string().nullable().optional().default(null),
   n8n_execution_id: z.string().nullable().optional().default(null),
   final_artifact: artifactPayloadSchema,
+  next_steps: z.array(nextStepActionSchema).optional().default([]),
+  follow_up_actions: z.array(nextStepActionSchema).optional().default([]),
 });
 
 export const errorWebhookSchema = z.object({
@@ -132,49 +101,7 @@ export const settingsUpdateSchema = z.object({
   callback_base_url: z.string().nullable().optional(),
 });
 
-export const scheduleTypeSchema = z.enum(['once', 'cron']);
-export const scheduleStatusSchema = z.enum(['active', 'paused', 'completed']);
-
-export const listSchedulesQuerySchema = z.object({
-  status: scheduleStatusSchema.optional(),
-  blueprint_id: z.string().optional(),
-  limit: z.coerce.number().int().min(1).max(500).default(200),
-});
-
-export const scheduleCreateSchema = z.object({
-  blueprint_id: z.string().min(1),
-  title: z.string().nullable().optional().default(null),
-  inputs: z.record(z.unknown()).default({}),
-  schedule_type: scheduleTypeSchema,
-  run_at: z.string().datetime({ offset: true }).nullable().optional().default(null),
-  cron_expr: z.string().nullable().optional().default(null),
-  timezone: z.string().min(1).default('Asia/Seoul'),
-});
-
-export const scheduleUpdateSchema = z.object({
-  title: z.string().nullable().optional(),
-  inputs: z.record(z.unknown()).optional(),
-  schedule_type: scheduleTypeSchema.optional(),
-  run_at: z.string().datetime({ offset: true }).nullable().optional(),
-  cron_expr: z.string().nullable().optional(),
-  timezone: z.string().min(1).optional(),
-});
-
-export function toDomainInputField(raw: z.infer<typeof inputFieldSchema>): InputFieldDef {
-  return {
-    key: raw.key,
-    label: raw.label,
-    type: raw.type,
-    required: raw.required,
-    placeholder: raw.placeholder,
-    defaultValue: raw.default_value ?? null,
-    options: raw.options,
-  };
-}
-
-export function toDomainFollowUpAction(
-  raw: z.infer<typeof followUpActionSchema>,
-): FollowUpActionDef {
+export function toDomainNextStep(raw: z.infer<typeof nextStepActionSchema>): NextStepAction {
   return {
     id: raw.id,
     label: raw.label,

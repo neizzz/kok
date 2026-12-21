@@ -4,7 +4,7 @@ import type { Artifact } from './artifact.js';
 export type CheckpointStatus = 'pending' | 'approved' | 'revised' | 'discarded' | 'expired';
 export type DecisionAction = 'approve' | 'revise' | 'discard';
 
-export const DEFAULT_AVAILABLE_ACTIONS: DecisionAction[] = ['approve', 'revise', 'discard'];
+export const DEFAULT_AVAILABLE_ACTIONS: DecisionAction[] = ['approve', 'discard'];
 
 export interface Decision {
   action: DecisionAction;

@@ -1,31 +1,18 @@
 import type { Collection, Db } from 'mongodb';
 import type {
-  BlueprintRepository,
   CheckpointRepository,
   JobRepository,
   ListJobsFilter,
-  ListSchedulesFilter,
-  ScheduleRepository,
   SettingsRepository,
 } from '../../application/ports/repositories.js';
 import type { Artifact, MediaItem } from '../../domain/entities/artifact.js';
-import {
-  Blueprint,
-  type FollowUpActionDef,
-  type InputFieldDef,
-} from '../../domain/entities/blueprint.js';
 import {
   Checkpoint,
   type CheckpointStatus,
   type Decision,
   type DecisionAction,
 } from '../../domain/entities/checkpoint.js';
-import { Job, type JobStats, type JobStatus } from '../../domain/entities/job.js';
-import {
-  Schedule,
-  type ScheduleStatus,
-  type ScheduleType,
-} from '../../domain/entities/schedule.js';
+import { Job, type JobStats, type JobStatus, type NextStepAction } from '../../domain/entities/job.js';
 import type { RuntimeSettings } from '../../domain/entities/settings.js';
 
 interface ArtifactDoc {
@@ -43,17 +30,7 @@ interface DecisionDoc {
   extra_params: Record<string, unknown>;
 }
 
-interface InputFieldDoc {
-  key: string;
-  label: string;
-  type: InputFieldDef['type'];
-  required: boolean;
-  placeholder: string;
-  default_value: unknown;
-  options: string[];
-}
-
-interface FollowUpActionDoc {
+interface NextStepDoc {
   id: string;
   label: string;
   description: string;
@@ -61,30 +38,17 @@ interface FollowUpActionDoc {
   webhook_url: string;
 }
 
-interface BlueprintDoc {
-  _id: string;
-  name: string;
-  slug: string;
-  description: string;
-  category: string;
-  n8n_workflow_id: string | null;
-  n8n_workflow_name: string | null;
-  trigger_webhook_url: string;
-  input_schema: InputFieldDoc[];
-  follow_up_actions: FollowUpActionDoc[];
-  created_at: Date;
-  updated_at: Date;
-}
-
 interface JobDoc {
   _id: string;
-  blueprint_id: string;
-  blueprint_name: string;
+  source_name?: string;
+  blueprint_name?: string;
+  n8n_workflow_id?: string | null;
   parent_job_id: string | null;
   trigger_action_label: string | null;
   title: string;
   status: JobStatus;
   inputs: Record<string, unknown>;
+  next_steps?: NextStepDoc[];
   n8n_execution_id: string | null;
   current_checkpoint_id: string | null;
   final_artifact: ArtifactDoc | null;
@@ -157,78 +121,37 @@ function fromDecisionDoc(doc: DecisionDoc): Decision {
   };
 }
 
-function toBlueprintDoc(bp: Blueprint): BlueprintDoc {
+function toNextStepDoc(action: NextStepAction): NextStepDoc {
   return {
-    _id: bp.id,
-    name: bp.name,
-    slug: bp.slug,
-    description: bp.description,
-    category: bp.category,
-    n8n_workflow_id: bp.n8nWorkflowId,
-    n8n_workflow_name: bp.n8nWorkflowName,
-    trigger_webhook_url: bp.triggerWebhookUrl,
-    input_schema: bp.inputSchema.map((f) => ({
-      key: f.key,
-      label: f.label,
-      type: f.type,
-      required: f.required,
-      placeholder: f.placeholder,
-      default_value: f.defaultValue,
-      options: f.options,
-    })),
-    follow_up_actions: bp.followUpActions.map((a) => ({
-      id: a.id,
-      label: a.label,
-      description: a.description,
-      n8n_workflow_id: a.n8nWorkflowId,
-      webhook_url: a.webhookUrl,
-    })),
-    created_at: bp.createdAt,
-    updated_at: bp.updatedAt,
+    id: action.id,
+    label: action.label,
+    description: action.description,
+    n8n_workflow_id: action.n8nWorkflowId,
+    webhook_url: action.webhookUrl,
   };
 }
 
-function fromBlueprintDoc(doc: BlueprintDoc): Blueprint {
-  return new Blueprint({
-    id: String(doc._id),
-    name: doc.name,
-    slug: doc.slug,
+function fromNextStepDoc(doc: NextStepDoc): NextStepAction {
+  return {
+    id: doc.id,
+    label: doc.label,
     description: doc.description ?? '',
-    category: doc.category ?? 'general',
     n8nWorkflowId: doc.n8n_workflow_id ?? null,
-    n8nWorkflowName: doc.n8n_workflow_name ?? null,
-    triggerWebhookUrl: doc.trigger_webhook_url,
-    inputSchema: (doc.input_schema ?? []).map((f) => ({
-      key: f.key,
-      label: f.label,
-      type: f.type ?? 'text',
-      required: f.required ?? true,
-      placeholder: f.placeholder ?? '',
-      defaultValue: f.default_value ?? null,
-      options: f.options ?? [],
-    })),
-    followUpActions: (doc.follow_up_actions ?? []).map((a) => ({
-      id: a.id,
-      label: a.label,
-      description: a.description ?? '',
-      n8nWorkflowId: a.n8n_workflow_id ?? null,
-      webhookUrl: a.webhook_url,
-    })),
-    createdAt: new Date(doc.created_at),
-    updatedAt: new Date(doc.updated_at),
-  });
+    webhookUrl: doc.webhook_url,
+  };
 }
 
 function toJobDoc(job: Job): JobDoc {
   return {
     _id: job.id,
-    blueprint_id: job.blueprintId,
-    blueprint_name: job.blueprintName,
+    source_name: job.sourceName,
+    n8n_workflow_id: job.n8nWorkflowId,
     parent_job_id: job.parentJobId,
     trigger_action_label: job.triggerActionLabel,
     title: job.title,
     status: job.status,
     inputs: job.inputs,
+    next_steps: job.nextSteps.map(toNextStepDoc),
     n8n_execution_id: job.n8nExecutionId,
     current_checkpoint_id: job.currentCheckpointId,
     final_artifact: job.finalArtifact ? toArtifactDoc(job.finalArtifact) : null,
@@ -241,13 +164,14 @@ function toJobDoc(job: Job): JobDoc {
 function fromJobDoc(doc: JobDoc): Job {
   return new Job({
     id: String(doc._id),
-    blueprintId: doc.blueprint_id,
-    blueprintName: doc.blueprint_name,
+    sourceName: doc.source_name ?? doc.blueprint_name ?? 'n8n',
+    n8nWorkflowId: doc.n8n_workflow_id ?? null,
     parentJobId: doc.parent_job_id ?? null,
     triggerActionLabel: doc.trigger_action_label ?? null,
     title: doc.title,
     status: doc.status,
     inputs: doc.inputs ?? {},
+    nextSteps: (doc.next_steps ?? []).map(fromNextStepDoc),
     n8nExecutionId: doc.n8n_execution_id ?? null,
     currentCheckpointId: doc.current_checkpoint_id ?? null,
     finalArtifact: doc.final_artifact ? fromArtifactDoc(doc.final_artifact) : null,
@@ -282,52 +206,15 @@ function fromCheckpointDoc(doc: CheckpointDoc): Checkpoint {
     version: doc.version,
     stepKey: doc.step_key,
     stepName: doc.step_name,
-    resumeUrl: doc.resume_url,
+    resumeUrl: doc.resume_url ?? '',
     n8nExecutionId: doc.n8n_execution_id ?? null,
     status: doc.status,
     artifact: fromArtifactDoc(doc.artifact),
-    availableActions: doc.available_actions ?? ['approve', 'revise', 'discard'],
+    availableActions: doc.available_actions ?? ['approve', 'discard'],
     decision: doc.decision ? fromDecisionDoc(doc.decision) : null,
     createdAt: new Date(doc.created_at),
     decidedAt: doc.decided_at ? new Date(doc.decided_at) : null,
   });
-}
-
-export class MongoBlueprintRepository implements BlueprintRepository {
-  private readonly col: Collection<BlueprintDoc>;
-
-  constructor(db: Db) {
-    this.col = db.collection<BlueprintDoc>('blueprints');
-  }
-
-  async list(limit = 200): Promise<Blueprint[]> {
-    const docs = await this.col.find({}).sort({ created_at: -1 }).limit(limit).toArray();
-    return docs.map(fromBlueprintDoc);
-  }
-
-  async findById(id: string): Promise<Blueprint | null> {
-    const doc = await this.col.findOne({ _id: id });
-    return doc ? fromBlueprintDoc(doc) : null;
-  }
-
-  async findBySlug(slug: string): Promise<Blueprint | null> {
-    const doc = await this.col.findOne({ slug });
-    return doc ? fromBlueprintDoc(doc) : null;
-  }
-
-  async insert(blueprint: Blueprint): Promise<void> {
-    await this.col.insertOne(toBlueprintDoc(blueprint));
-  }
-
-  async update(blueprint: Blueprint): Promise<void> {
-    const { _id, ...rest } = toBlueprintDoc(blueprint);
-    await this.col.updateOne({ _id }, { $set: rest });
-  }
-
-  async delete(id: string): Promise<boolean> {
-    const res = await this.col.deleteOne({ _id: id });
-    return res.deletedCount > 0;
-  }
 }
 
 export class MongoJobRepository implements JobRepository {
@@ -340,7 +227,6 @@ export class MongoJobRepository implements JobRepository {
   async list(filter: ListJobsFilter): Promise<Job[]> {
     const query: Record<string, unknown> = {};
     if (filter.status) query.status = filter.status;
-    if (filter.blueprintId) query.blueprint_id = filter.blueprintId;
 
     const docs = await this.col.find(query).sort({ created_at: -1 }).limit(filter.limit).toArray();
     return docs.map(fromJobDoc);
@@ -498,130 +384,5 @@ export class MongoSettingsRepository implements SettingsRepository {
       },
       { upsert: true },
     );
-  }
-}
-
-interface ScheduleDoc {
-  _id: string;
-  blueprint_id: string;
-  blueprint_name: string;
-  title: string | null;
-  inputs: Record<string, unknown>;
-  schedule_type: ScheduleType;
-  run_at: Date | null;
-  cron_expr: string | null;
-  timezone: string;
-  status: ScheduleStatus;
-  next_run_at: Date | null;
-  last_run_at: Date | null;
-  last_job_id: string | null;
-  run_count: number;
-  last_error: string | null;
-  locked_until: Date | null;
-  created_at: Date;
-  updated_at: Date;
-}
-
-function toScheduleDoc(schedule: Schedule): ScheduleDoc {
-  return {
-    _id: schedule.id,
-    blueprint_id: schedule.blueprintId,
-    blueprint_name: schedule.blueprintName,
-    title: schedule.title,
-    inputs: schedule.inputs,
-    schedule_type: schedule.scheduleType,
-    run_at: schedule.runAt,
-    cron_expr: schedule.cronExpr,
-    timezone: schedule.timezone,
-    status: schedule.status,
-    next_run_at: schedule.nextRunAt,
-    last_run_at: schedule.lastRunAt,
-    last_job_id: schedule.lastJobId,
-    run_count: schedule.runCount,
-    last_error: schedule.lastError,
-    locked_until: schedule.lockedUntil,
-    created_at: schedule.createdAt,
-    updated_at: schedule.updatedAt,
-  };
-}
-
-function fromScheduleDoc(doc: ScheduleDoc): Schedule {
-  return new Schedule({
-    id: String(doc._id),
-    blueprintId: doc.blueprint_id,
-    blueprintName: doc.blueprint_name,
-    title: doc.title ?? null,
-    inputs: doc.inputs ?? {},
-    scheduleType: doc.schedule_type,
-    runAt: doc.run_at ? new Date(doc.run_at) : null,
-    cronExpr: doc.cron_expr ?? null,
-    timezone: doc.timezone ?? 'Asia/Seoul',
-    status: doc.status,
-    nextRunAt: doc.next_run_at ? new Date(doc.next_run_at) : null,
-    lastRunAt: doc.last_run_at ? new Date(doc.last_run_at) : null,
-    lastJobId: doc.last_job_id ?? null,
-    runCount: doc.run_count ?? 0,
-    lastError: doc.last_error ?? null,
-    lockedUntil: doc.locked_until ? new Date(doc.locked_until) : null,
-    createdAt: new Date(doc.created_at),
-    updatedAt: new Date(doc.updated_at),
-  });
-}
-
-export class MongoScheduleRepository implements ScheduleRepository {
-  private readonly col: Collection<ScheduleDoc>;
-
-  constructor(db: Db) {
-    this.col = db.collection<ScheduleDoc>('schedules');
-  }
-
-  async list(filter: ListSchedulesFilter): Promise<Schedule[]> {
-    const query: Record<string, unknown> = {};
-    if (filter.status) query.status = filter.status;
-    if (filter.blueprintId) query.blueprint_id = filter.blueprintId;
-
-    const docs = await this.col
-      .find(query)
-      .sort({ created_at: -1 })
-      .limit(filter.limit)
-      .toArray();
-    return docs.map(fromScheduleDoc);
-  }
-
-  async findById(id: string): Promise<Schedule | null> {
-    const doc = await this.col.findOne({ _id: id });
-    return doc ? fromScheduleDoc(doc) : null;
-  }
-
-  async insert(schedule: Schedule): Promise<void> {
-    await this.col.insertOne(toScheduleDoc(schedule));
-  }
-
-  async update(schedule: Schedule): Promise<void> {
-    const { _id, ...rest } = toScheduleDoc(schedule);
-    await this.col.updateOne({ _id }, { $set: rest });
-  }
-
-  async delete(id: string): Promise<boolean> {
-    const res = await this.col.deleteOne({ _id: id });
-    return res.deletedCount > 0;
-  }
-
-  async claimNextDue(now: Date, lockUntil: Date): Promise<Schedule | null> {
-    const doc = await this.col.findOneAndUpdate(
-      {
-        status: 'active',
-        next_run_at: { $lte: now },
-        $or: [{ locked_until: null }, { locked_until: { $lte: now } }],
-      },
-      {
-        $set: { locked_until: lockUntil },
-      },
-      {
-        sort: { next_run_at: 1 },
-        returnDocument: 'after',
-      },
-    );
-    return doc ? fromScheduleDoc(doc) : null;
   }
 }

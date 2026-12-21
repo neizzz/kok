@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bookmark, CheckCircle2, Layers, Loader2 } from 'lucide-react';
+import { Bookmark, CheckCircle2, ExternalLink, Loader2 } from 'lucide-react';
 import {
   computeSwipeQueue,
   findPendingCheckpoint,
@@ -20,6 +20,12 @@ export function InboxPage() {
     queryKey: ['job-stats'],
     queryFn: () => useCases.jobs.getStats(),
     refetchInterval: 5000,
+  });
+
+  const { data: settings } = useQuery({
+    queryKey: ['settings'],
+    queryFn: () => useCases.settings.get(),
+    staleTime: 30_000,
   });
 
   const { data: waitingJobs = [], isLoading } = useQuery({
@@ -72,12 +78,38 @@ export function InboxPage() {
     },
   });
 
+  const nextStepsMut = useMutation({
+    mutationFn: (params: { jobId: string; actionIds: string[] }) =>
+      useCases.jobs.triggerNextSteps(params.jobId, {
+        action_ids: params.actionIds,
+        save_before_run: true,
+      }),
+    onMutate: ({ jobId }) => {
+      setDismissedIds((prev) => (prev.includes(jobId) ? prev : [...prev, jobId]));
+    },
+    onSuccess: (res, { jobId }) => {
+      qc.setQueryData(['job', jobId], res.parent);
+      qc.invalidateQueries({ queryKey: ['jobs'] });
+      qc.invalidateQueries({ queryKey: ['job-stats'] });
+    },
+    onError: (_err, { jobId }) => {
+      setDismissedIds((prev) => prev.filter((id) => id !== jobId));
+    },
+  });
+
   const handleDecide = (item: SwipeDeckItem, action: SwipeDecisionAction) => {
     if (!item.pendingCheckpoint) return;
     decisionMut.mutate({
       jobId: item.job.id,
       checkpointId: item.pendingCheckpoint.id,
       action,
+    });
+  };
+
+  const handleRunNextSteps = (item: SwipeDeckItem, actionIds: string[]) => {
+    nextStepsMut.mutate({
+      jobId: item.job.id,
+      actionIds,
     });
   };
 
@@ -104,22 +136,23 @@ export function InboxPage() {
           className="mb-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-sky-200 bg-sky-50 hover:bg-sky-100 text-xs font-medium text-sky-700 transition-colors"
         >
           <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          컨텐츠 생성 중 {inProgressCount}건
+          진행 중인 작업 {inProgressCount}건
         </Link>
       )}
 
       {isLoading ? (
         <div className="py-20 flex flex-col items-center gap-3 text-sm text-slate-500">
           <Loader2 className="w-6 h-6 animate-spin text-slate-400" />
-          피드를 불러오는 중...
+          컨텐츠 피드를 불러오는 중...
         </div>
       ) : deckItems.length > 0 ? (
         <SwipeCardDeck
           items={deckItems}
           skippedCount={validSkippedIds.length}
           now={clock.now()}
-          isSubmitting={decisionMut.isPending}
+          isSubmitting={decisionMut.isPending || nextStepsMut.isPending}
           onDecide={handleDecide}
+          onRunNextSteps={handleRunNextSteps}
           onSkipNext={handleSkipNext}
           onRestorePrevious={handleRestorePrevious}
         />
@@ -129,9 +162,9 @@ export function InboxPage() {
             <CheckCircle2 className="w-6 h-6 text-slate-500" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-base font-bold text-slate-900">검토 대기 중인 카드가 없습니다</h1>
+            <h1 className="text-base font-bold text-slate-900">검토 대기 중인 피드가 없습니다</h1>
             <p className="text-xs text-slate-500 leading-relaxed">
-              새 워크플로를 실행하거나 저장된 컨텐츠 목록을 확인하세요.
+              n8n 워크플로에서 새 컨텐츠가 생성되면 이곳에 표시됩니다. 저장함에서 보관된 컨텐츠를 확인하거나 다음 단계를 실행할 수 있습니다.
             </p>
           </div>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-2">
@@ -140,15 +173,19 @@ export function InboxPage() {
               className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors"
             >
               <Bookmark className="w-4 h-4" />
-              저장됨 ({savedCount})
+              저장함 ({savedCount})
             </Link>
-            <Link
-              to="/blueprints"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
-            >
-              <Layers className="w-4 h-4" />
-              새 컨텐츠 생성
-            </Link>
+            {settings?.n8n_public_url && (
+              <a
+                href={useCases.settings.resolveExternalUrl(settings.n8n_public_url)}
+                target="_blank"
+                rel="noreferrer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
+              >
+                n8n 에디터 열기
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
           </div>
         </div>
       )}

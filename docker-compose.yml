@@ -32,9 +32,6 @@ services:
       - WEBHOOK_SECRET=${WEBHOOK_SECRET:-kok-dev-secret-change-me}
       - CALLBACK_BASE_URL=${CALLBACK_BASE_URL:-http://host.docker.internal:24200}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:24100,http://127.0.0.1:24100}
-      - N8N_TEMPLATES_DIR=/app/n8n_templates
-    volumes:
-      - ./n8n/templates:/app/n8n_templates:ro
     depends_on:
       mongodb:
         condition: service_healthy

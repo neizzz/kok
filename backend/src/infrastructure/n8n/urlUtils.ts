@@ -39,53 +39,12 @@ export function normalizeN8nUrl(
 
   const samePort = effectivePort(parsedTarget) === effectivePort(parsedPublic);
   if (publicHosts.has(parsedTarget.hostname) && samePort) {
-    const rewritten = new URL(parsedTarget.pathname + parsedTarget.search + parsedTarget.hash, parsedBase);
+    const rewritten = new URL(
+      parsedTarget.pathname + parsedTarget.search + parsedTarget.hash,
+      parsedBase,
+    );
     return rewritten.toString();
   }
 
   return raw;
-}
-
-export function extractWebhookPaths(workflowJson: Record<string, unknown>): string[] {
-  const nodes = Array.isArray(workflowJson.nodes) ? workflowJson.nodes : [];
-  const paths: string[] = [];
-
-  for (const node of nodes) {
-    if (typeof node !== 'object' || node === null) continue;
-    const record = node as Record<string, unknown>;
-    if (record.type === 'n8n-nodes-base.webhook') {
-      const params =
-        typeof record.parameters === 'object' && record.parameters !== null
-          ? (record.parameters as Record<string, unknown>)
-          : {};
-      const pathVal = params.path;
-      if (typeof pathVal === 'string' && pathVal.trim()) {
-        paths.push(pathVal.trim().replace(/^\/+/, ''));
-      }
-    }
-  }
-
-  return paths;
-}
-
-export function sanitizeWorkflowPayload(
-  workflowJson: Record<string, unknown>,
-  nameOverride?: string | null,
-): Record<string, unknown> {
-  return {
-    name:
-      nameOverride ||
-      (typeof workflowJson.name === 'string' && workflowJson.name
-        ? workflowJson.name
-        : 'Untitled Workflow'),
-    nodes: Array.isArray(workflowJson.nodes) ? workflowJson.nodes : [],
-    connections:
-      typeof workflowJson.connections === 'object' && workflowJson.connections !== null
-        ? workflowJson.connections
-        : {},
-    settings:
-      typeof workflowJson.settings === 'object' && workflowJson.settings !== null
-        ? workflowJson.settings
-        : { executionOrder: 'v1' },
-  };
 }

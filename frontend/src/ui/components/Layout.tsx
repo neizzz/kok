@@ -1,14 +1,6 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import {
-  Bookmark,
-  CalendarClock,
-  ExternalLink,
-  Home,
-  Layers,
-  Settings,
-  Sparkles,
-} from 'lucide-react';
+import { Bookmark, ExternalLink, Home, Settings, Sparkles } from 'lucide-react';
 import { useAppServices } from '../app/AppServicesContext.tsx';
 
 export function Layout() {
@@ -24,12 +16,6 @@ export function Layout() {
     queryKey: ['settings'],
     queryFn: () => useCases.settings.get(),
     staleTime: 30_000,
-  });
-
-  const { data: activeSchedules = [] } = useQuery({
-    queryKey: ['schedules', 'active'],
-    queryFn: () => useCases.schedules.listActive(),
-    refetchInterval: 15_000,
   });
 
   const waitingCount = stats?.waiting_review ?? 0;
@@ -77,7 +63,7 @@ export function Layout() {
         aria-label="하단 메뉴"
         className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="max-w-lg mx-auto grid grid-cols-5">
+        <div className="max-w-md mx-auto grid grid-cols-3">
           <NavLink to="/" end className={bottomNavClass}>
             <span className="relative">
               <Home className="w-5 h-5" />
@@ -87,7 +73,7 @@ export function Layout() {
                 </span>
               )}
             </span>
-            <span>홈</span>
+            <span>피드</span>
           </NavLink>
 
           <NavLink to="/saved" className={bottomNavClass}>
@@ -99,24 +85,7 @@ export function Layout() {
                 </span>
               )}
             </span>
-            <span>저장됨</span>
-          </NavLink>
-
-          <NavLink to="/blueprints" className={bottomNavClass}>
-            <Layers className="w-5 h-5" />
-            <span>워크플로</span>
-          </NavLink>
-
-          <NavLink to="/schedules" className={bottomNavClass}>
-            <span className="relative">
-              <CalendarClock className="w-5 h-5" />
-              {activeSchedules.length > 0 && (
-                <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-indigo-600 text-white">
-                  {activeSchedules.length > 99 ? '99+' : activeSchedules.length}
-                </span>
-              )}
-            </span>
-            <span>예약</span>
+            <span>저장함</span>
           </NavLink>
 
           <NavLink to="/settings" className={bottomNavClass}>
