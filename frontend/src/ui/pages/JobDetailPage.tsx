@@ -1,12 +1,15 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowLeft,
   Clock,
   ExternalLink,
+  FolderKanban,
   GitBranch,
   RefreshCw,
 } from 'lucide-react';
+import { getProjectColorOption } from '../../domain/entities/project.ts';
 import { useAppServices } from '../app/AppServicesContext.tsx';
 import { ArtifactViewer } from '../components/ArtifactViewer.tsx';
 import { DecisionPanel } from '../components/DecisionPanel.tsx';
@@ -19,6 +22,12 @@ export function JobDetailPage() {
   const { useCases } = useAppServices();
 
   const review = useJobReview(jobId, (childJobId) => navigate(`/jobs/${childJobId}`));
+
+  const { data: projects = [] } = useQuery({
+    queryKey: ['projects'],
+    queryFn: () => useCases.projects.listProjects(),
+    staleTime: 10_000,
+  });
 
   if (review.isLoading) {
     return <div className="p-12 text-center text-sm text-slate-500">컨텐츠를 불러오는 중...</div>;
@@ -36,6 +45,12 @@ export function JobDetailPage() {
   }
 
   const { job } = review;
+  const currentProject = job.project_id
+    ? projects.find((p) => p.id === job.project_id)
+    : undefined;
+  const currentProjectColor = currentProject
+    ? getProjectColorOption(currentProject.color)
+    : null;
 
   return (
     <div className="space-y-6">
@@ -70,6 +85,34 @@ export function JobDetailPage() {
           </div>
           <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
             <span className="font-medium text-indigo-700">{job.source_name}</span>
+            <span>•</span>
+            <span className="inline-flex items-center gap-1.5">
+              {currentProjectColor ? (
+                <span className={`w-2 h-2 rounded-full ${currentProjectColor.dotClass}`} />
+              ) : (
+                <FolderKanban className="w-3.5 h-3.5 text-slate-400" />
+              )}
+              <select
+                aria-label="컨텐츠 프로젝트 선택"
+                value={currentProject ? currentProject.id : ''}
+                disabled={review.isAssigningProject}
+                onChange={(e) => {
+                  const nextId = e.target.value || null;
+                  const nextName = nextId
+                    ? projects.find((p) => p.id === nextId)?.name
+                    : undefined;
+                  review.assignProject(nextId, nextName);
+                }}
+                className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:border-slate-300 focus:border-indigo-500 focus:outline-none disabled:opacity-50"
+              >
+                <option value="">프로젝트 없음 (미분류)</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </span>
             <span>•</span>
             <span>생성: {new Date(job.created_at).toLocaleString('ko-KR')}</span>
             {job.n8n_execution_id && (

@@ -34,6 +34,14 @@ export function InboxPage() {
     refetchInterval: 5000,
   });
 
+  const { data: projects = [] } = useQuery({
+    queryKey: ['projects'],
+    queryFn: () => useCases.projects.listProjects(),
+    staleTime: 10_000,
+  });
+
+  const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+
   const { visibleJobs, validSkippedIds } = useMemo(
     () => computeSwipeQueue({ waitingJobs, skippedIds, dismissedIds }),
     [waitingJobs, skippedIds, dismissedIds],
@@ -53,6 +61,7 @@ export function InboxPage() {
     const detail = query?.data;
     return {
       job,
+      project: job.project_id ? (projectMap.get(job.project_id) ?? null) : null,
       detail,
       pendingCheckpoint: findPendingCheckpoint(detail),
       isLoadingDetail: Boolean(query?.isLoading && !detail),

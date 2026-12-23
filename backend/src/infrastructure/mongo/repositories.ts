@@ -3,6 +3,7 @@ import type {
   CheckpointRepository,
   JobRepository,
   ListJobsFilter,
+  ProjectRepository,
   SettingsRepository,
 } from '../../application/ports/repositories.js';
 import type { Artifact, MediaItem } from '../../domain/entities/artifact.js';
@@ -13,6 +14,7 @@ import {
   type DecisionAction,
 } from '../../domain/entities/checkpoint.js';
 import { Job, type JobStats, type JobStatus, type NextStepAction } from '../../domain/entities/job.js';
+import { Project } from '../../domain/entities/project.js';
 import type { RuntimeSettings } from '../../domain/entities/settings.js';
 
 interface ArtifactDoc {
@@ -40,6 +42,7 @@ interface NextStepDoc {
 
 interface JobDoc {
   _id: string;
+  project_id?: string | null;
   source_name?: string;
   blueprint_name?: string;
   n8n_workflow_id?: string | null;
@@ -71,6 +74,16 @@ interface CheckpointDoc {
   decision: DecisionDoc | null;
   created_at: Date;
   decided_at: Date | null;
+}
+
+interface ProjectDoc {
+  _id: string;
+  name: string;
+  normalized_name: string;
+  description: string;
+  color: string | null;
+  created_at: Date;
+  updated_at: Date;
 }
 
 interface SettingsDoc {
@@ -144,6 +157,7 @@ function fromNextStepDoc(doc: NextStepDoc): NextStepAction {
 function toJobDoc(job: Job): JobDoc {
   return {
     _id: job.id,
+    project_id: job.projectId,
     source_name: job.sourceName,
     n8n_workflow_id: job.n8nWorkflowId,
     parent_job_id: job.parentJobId,
@@ -164,6 +178,7 @@ function toJobDoc(job: Job): JobDoc {
 function fromJobDoc(doc: JobDoc): Job {
   return new Job({
     id: String(doc._id),
+    projectId: doc.project_id ?? null,
     sourceName: doc.source_name ?? doc.blueprint_name ?? 'n8n',
     n8nWorkflowId: doc.n8n_workflow_id ?? null,
     parentJobId: doc.parent_job_id ?? null,
@@ -176,6 +191,29 @@ function fromJobDoc(doc: JobDoc): Job {
     currentCheckpointId: doc.current_checkpoint_id ?? null,
     finalArtifact: doc.final_artifact ? fromArtifactDoc(doc.final_artifact) : null,
     errorMessage: doc.error_message ?? null,
+    createdAt: new Date(doc.created_at),
+    updatedAt: new Date(doc.updated_at),
+  });
+}
+
+function toProjectDoc(project: Project): ProjectDoc {
+  return {
+    _id: project.id,
+    name: project.name,
+    normalized_name: project.normalizedName,
+    description: project.description,
+    color: project.color,
+    created_at: project.createdAt,
+    updated_at: project.updatedAt,
+  };
+}
+
+function fromProjectDoc(doc: ProjectDoc): Project {
+  return new Project({
+    id: String(doc._id),
+    name: doc.name,
+    description: doc.description ?? '',
+    color: doc.color ?? null,
     createdAt: new Date(doc.created_at),
     updatedAt: new Date(doc.updated_at),
   });
@@ -227,6 +265,11 @@ export class MongoJobRepository implements JobRepository {
   async list(filter: ListJobsFilter): Promise<Job[]> {
     const query: Record<string, unknown> = {};
     if (filter.status) query.status = filter.status;
+    if (filter.unassignedOnly) {
+      query.$or = [{ project_id: null }, { project_id: { $exists: false } }];
+    } else if (filter.projectId) {
+      query.project_id = filter.projectId;
+    }
 
     const docs = await this.col.find(query).sort({ created_at: -1 }).limit(filter.limit).toArray();
     return docs.map(fromJobDoc);
@@ -297,6 +340,62 @@ export class MongoJobRepository implements JobRepository {
   async update(job: Job): Promise<void> {
     const { _id, ...rest } = toJobDoc(job);
     await this.col.updateOne({ _id }, { $set: rest });
+  }
+
+  async clearProjectId(projectId: string, now: Date): Promise<void> {
+    await this.col.updateMany(
+      { project_id: projectId },
+      { $set: { project_id: null, updated_at: now } },
+    );
+  }
+
+  async assignProjectBulk(
+    jobIds: string[],
+    projectId: string | null,
+    now: Date,
+  ): Promise<number> {
+    if (jobIds.length === 0) return 0;
+    const res = await this.col.updateMany(
+      { _id: { $in: jobIds } },
+      { $set: { project_id: projectId, updated_at: now } },
+    );
+    return res.matchedCount;
+  }
+}
+
+export class MongoProjectRepository implements ProjectRepository {
+  private readonly col: Collection<ProjectDoc>;
+
+  constructor(db: Db) {
+    this.col = db.collection<ProjectDoc>('projects');
+  }
+
+  async list(): Promise<Project[]> {
+    const docs = await this.col.find({}).sort({ created_at: -1 }).toArray();
+    return docs.map(fromProjectDoc);
+  }
+
+  async findById(id: string): Promise<Project | null> {
+    const doc = await this.col.findOne({ _id: id });
+    return doc ? fromProjectDoc(doc) : null;
+  }
+
+  async findByNormalizedName(normalizedName: string): Promise<Project | null> {
+    const doc = await this.col.findOne({ normalized_name: normalizedName });
+    return doc ? fromProjectDoc(doc) : null;
+  }
+
+  async insert(project: Project): Promise<void> {
+    await this.col.insertOne(toProjectDoc(project));
+  }
+
+  async update(project: Project): Promise<void> {
+    const { _id, ...rest } = toProjectDoc(project);
+    await this.col.updateOne({ _id }, { $set: rest });
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.col.deleteOne({ _id: id });
   }
 }
 

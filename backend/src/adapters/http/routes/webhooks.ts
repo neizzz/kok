@@ -50,6 +50,8 @@ export function registerWebhookRoutes(app: FastifyInstance, deps: WebhookRoutesD
     const rawNextSteps = body.next_steps.length > 0 ? body.next_steps : body.follow_up_actions;
     const checkpoint = await deps.jobHitl.ingestCheckpointWebhook({
       jobId: body.job_id,
+      projectId: body.project_id,
+      projectName: body.project_name,
       title: body.title,
       sourceName: body.source_name ?? body.workflow_name,
       n8nWorkflowId: body.n8n_workflow_id,
@@ -81,6 +83,8 @@ export function registerWebhookRoutes(app: FastifyInstance, deps: WebhookRoutesD
     const rawNextSteps = body.next_steps.length > 0 ? body.next_steps : body.follow_up_actions;
     const job = await deps.jobHitl.completeFromWebhook({
       jobId: body.job_id,
+      projectId: body.project_id,
+      projectName: body.project_name,
       title: body.title,
       sourceName: body.source_name ?? body.workflow_name,
       n8nWorkflowId: body.n8n_workflow_id,

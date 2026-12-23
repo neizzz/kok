@@ -20,6 +20,7 @@ export interface NextStepAction {
 
 export interface JobProps {
   id: string;
+  projectId: string | null;
   sourceName: string;
   n8nWorkflowId: string | null;
   parentJobId: string | null;
@@ -78,6 +79,7 @@ export class Job {
 
   static start(params: {
     id: string;
+    projectId?: string | null;
     sourceName: string;
     n8nWorkflowId?: string | null;
     title: string;
@@ -90,6 +92,7 @@ export class Job {
   }): Job {
     return new Job({
       id: params.id,
+      projectId: params.projectId ?? null,
       sourceName: params.sourceName.trim() || 'n8n',
       n8nWorkflowId: params.n8nWorkflowId ?? null,
       parentJobId: params.parentJobId ?? null,
@@ -109,6 +112,9 @@ export class Job {
 
   get id(): string {
     return this.props.id;
+  }
+  get projectId(): string | null {
+    return this.props.projectId;
   }
   get sourceName(): string {
     return this.props.sourceName;
@@ -172,6 +178,14 @@ export class Job {
     return new Job({
       ...this.toProps(),
       n8nExecutionId: executionId,
+      updatedAt: now,
+    });
+  }
+
+  assignProject(projectId: string | null, now: Date): Job {
+    return new Job({
+      ...this.toProps(),
+      projectId,
       updatedAt: now,
     });
   }

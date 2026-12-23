@@ -4,8 +4,11 @@ export async function ensureMongoIndexes(db: Db): Promise<void> {
   await Promise.all([
     db.collection('jobs').createIndex({ created_at: -1 }),
     db.collection('jobs').createIndex({ status: 1 }),
+    db.collection('jobs').createIndex({ project_id: 1 }),
     db.collection('jobs').createIndex({ parent_job_id: 1 }),
     db.collection('checkpoints').createIndex({ job_id: 1, version: -1 }),
+    db.collection('projects').createIndex({ normalized_name: 1 }, { unique: true }),
+    db.collection('projects').createIndex({ created_at: -1 }),
   ]);
 }
 

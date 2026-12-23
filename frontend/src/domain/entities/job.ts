@@ -1,4 +1,9 @@
 import { buildCardPreview, type ArtifactPayload, type CardPreviewData } from './artifact.ts';
+import {
+  ALL_PROJECTS_KEY,
+  UNASSIGNED_PROJECT_KEY,
+  type Project,
+} from './project.ts';
 
 export type JobStatus =
   | 'queued'
@@ -45,6 +50,7 @@ export interface Checkpoint {
 
 export interface Job {
   id: string;
+  project_id?: string | null;
   source_name: string;
   n8n_workflow_id?: string | null;
   parent_job_id?: string | null;
@@ -91,6 +97,22 @@ export interface CategoryTab {
   key: string;
   label: string;
   count: number;
+}
+
+export interface ProjectFilterTab {
+  key: string;
+  label: string;
+  count: number;
+  color: string | null;
+  isUnassigned?: boolean;
+}
+
+export interface ProjectGroup {
+  key: string;
+  label: string;
+  project: Project | null;
+  color: string | null;
+  items: EnrichedJobItem[];
 }
 
 export function shouldPollJob(status?: JobStatus): boolean {
@@ -171,19 +193,118 @@ export function buildCategoryTabs(items: EnrichedJobItem[]): CategoryTab[] {
   ];
 }
 
+export function buildProjectFilterTabs(
+  items: EnrichedJobItem[],
+  projects: Project[],
+): ProjectFilterTab[] {
+  const knownIds = new Set(projects.map((p) => p.id));
+  const counts = new Map<string, number>();
+  let unassignedCount = 0;
+
+  for (const { job } of items) {
+    if (job.project_id && knownIds.has(job.project_id)) {
+      counts.set(job.project_id, (counts.get(job.project_id) ?? 0) + 1);
+    } else {
+      unassignedCount += 1;
+    }
+  }
+
+  return [
+    { key: ALL_PROJECTS_KEY, label: '전체', count: items.length, color: null },
+    ...projects.map((project) => ({
+      key: project.id,
+      label: project.name,
+      count: counts.get(project.id) ?? 0,
+      color: project.color,
+    })),
+    {
+      key: UNASSIGNED_PROJECT_KEY,
+      label: '미분류',
+      count: unassignedCount,
+      color: null,
+      isUnassigned: true,
+    },
+  ];
+}
+
+export function groupJobsByProject(
+  items: EnrichedJobItem[],
+  projects: Project[],
+): ProjectGroup[] {
+  const projectMap = new Map(projects.map((p) => [p.id, p]));
+  const grouped = new Map<string, EnrichedJobItem[]>();
+  const unassigned: EnrichedJobItem[] = [];
+
+  for (const item of items) {
+    const pid = item.job.project_id;
+    if (pid && projectMap.has(pid)) {
+      const list = grouped.get(pid) ?? [];
+      list.push(item);
+      grouped.set(pid, list);
+    } else {
+      unassigned.push(item);
+    }
+  }
+
+  const result: ProjectGroup[] = [];
+  for (const project of projects) {
+    const projectItems = grouped.get(project.id);
+    if (projectItems && projectItems.length > 0) {
+      result.push({
+        key: project.id,
+        label: project.name,
+        project,
+        color: project.color,
+        items: projectItems,
+      });
+    }
+  }
+
+  if (unassigned.length > 0) {
+    result.push({
+      key: UNASSIGNED_PROJECT_KEY,
+      label: '미분류',
+      project: null,
+      color: null,
+      items: unassigned,
+    });
+  }
+
+  return result;
+}
+
 export function filterAndSortJobs(params: {
   items: EnrichedJobItem[];
   category: string;
+  projectFilter?: string;
+  projects?: Project[];
   searchQuery: string;
   sortOrder: 'desc' | 'asc';
 }): EnrichedJobItem[] {
+  const projectMap = new Map((params.projects ?? []).map((p) => [p.id, p]));
+  const projectFilter = params.projectFilter ?? ALL_PROJECTS_KEY;
   const q = params.searchQuery.trim().toLowerCase();
+
   const filtered = params.items.filter(({ job, preview }) => {
+    const resolvedProject = job.project_id ? projectMap.get(job.project_id) : undefined;
+
+    if (projectFilter === UNASSIGNED_PROJECT_KEY) {
+      if (resolvedProject) return false;
+    } else if (projectFilter !== ALL_PROJECTS_KEY) {
+      if (job.project_id !== projectFilter) return false;
+    }
+
     if (params.category !== 'ALL' && preview.category !== params.category) {
       return false;
     }
     if (!q) return true;
-    const haystack = [preview.title, preview.category, job.source_name, ...preview.bullets]
+    const haystack = [
+      preview.title,
+      preview.category,
+      job.source_name,
+      resolvedProject?.name ?? '미분류',
+      ...preview.bullets,
+    ]
       .join(' ')
       .toLowerCase();
     return haystack.includes(q);

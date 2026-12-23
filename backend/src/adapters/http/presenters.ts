@@ -3,6 +3,7 @@ import type { ConnectionTestResult } from '../../application/useCases/settings.j
 import type { Artifact } from '../../domain/entities/artifact.js';
 import type { Checkpoint, Decision } from '../../domain/entities/checkpoint.js';
 import type { Job, JobStats, NextStepAction } from '../../domain/entities/job.js';
+import type { Project } from '../../domain/entities/project.js';
 import type { RuntimeSettings } from '../../domain/entities/settings.js';
 
 export function presentArtifact(artifact: Artifact) {
@@ -34,9 +35,21 @@ export function presentNextStep(action: NextStepAction) {
   };
 }
 
+export function presentProject(project: Project) {
+  return {
+    id: project.id,
+    name: project.name,
+    description: project.description,
+    color: project.color,
+    created_at: project.createdAt.toISOString(),
+    updated_at: project.updatedAt.toISOString(),
+  };
+}
+
 export function presentJob(job: Job) {
   return {
     id: job.id,
+    project_id: job.projectId,
     source_name: job.sourceName,
     n8n_workflow_id: job.n8nWorkflowId,
     parent_job_id: job.parentJobId,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Checkpoint } from '../../src/domain/entities/checkpoint.js';
 import { inferJobTitle, Job } from '../../src/domain/entities/job.js';
+import { normalizeProjectName, Project } from '../../src/domain/entities/project.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../src/domain/errors.js';
 
 describe('Domain Entities (pure unit tests — zero DB/HTTP)', () => {
@@ -82,5 +83,42 @@ describe('Domain Entities (pure unit tests — zero DB/HTTP)', () => {
     );
     expect(completed.applyExternalExecutionStatus('error', now)).toBeNull();
     expect(completed.applyExternalExecutionStatus('canceled', now)).toBeNull();
+  });
+
+  it('validates Project invariants and supports optional Job project assignment', () => {
+    const now = new Date('2026-12-15T00:00:00Z');
+    const later = new Date('2026-12-15T01:00:00Z');
+
+    expect(() => Project.create({ id: 'p-1', name: '   ', now })).toThrow(ValidationError);
+
+    const project = Project.create({
+      id: 'p-1',
+      name: '  AI 주간 리포트  ',
+      description: '매주 발행하는 AI 뉴스레터',
+      color: 'Indigo',
+      now,
+    });
+    expect(project.name).toBe('AI 주간 리포트');
+    expect(project.normalizedName).toBe(normalizeProjectName('ai 주간 리포트'));
+    expect(project.color).toBe('indigo');
+
+    const renamed = project.update({ name: 'AI 월간 리포트', color: 'emerald', now: later });
+    expect(renamed.name).toBe('AI 월간 리포트');
+    expect(renamed.color).toBe('emerald');
+    expect(renamed.updatedAt).toEqual(later);
+
+    const job = Job.start({
+      id: 'job-2',
+      sourceName: '뉴스 요약',
+      title: '미분류 초안',
+      inputs: {},
+      now,
+    });
+    expect(job.projectId).toBeNull();
+
+    const assigned = job.assignProject(project.id, later);
+    expect(assigned.projectId).toBe('p-1');
+    const cleared = assigned.assignProject(null, later);
+    expect(cleared.projectId).toBeNull();
   });
 });

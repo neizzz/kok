@@ -5,9 +5,11 @@ import type {
   JobHitlUseCases,
   JobQueryUseCases,
 } from '../../application/useCases/jobs.js';
+import type { ProjectUseCases } from '../../application/useCases/projects.js';
 import type { SettingsUseCases } from '../../application/useCases/settings.js';
 import { httpErrorHandler } from './errorHandler.js';
 import { registerJobRoutes } from './routes/jobs.js';
+import { registerProjectRoutes } from './routes/projects.js';
 import { registerSettingsRoutes } from './routes/settings.js';
 import { registerWebhookRoutes } from './routes/webhooks.js';
 
@@ -16,6 +18,7 @@ export interface HttpServerDeps {
   jobQueries: JobQueryUseCases;
   jobExecution: JobExecutionUseCases;
   jobHitl: JobHitlUseCases;
+  projects: ProjectUseCases;
   settings: SettingsUseCases;
 }
 
@@ -52,6 +55,9 @@ export async function createHttpServer(deps: HttpServerDeps): Promise<FastifyIns
     jobExecution: deps.jobExecution,
     jobHitl: deps.jobHitl,
     settings: deps.settings,
+  });
+  registerProjectRoutes(app, {
+    projects: deps.projects,
   });
   registerWebhookRoutes(app, {
     jobHitl: deps.jobHitl,

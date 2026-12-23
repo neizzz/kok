@@ -7,6 +7,8 @@ import type {
 import type { SettingsUseCases } from '../../../application/useCases/settings.js';
 import { presentJob, presentJobDetail, presentJobStats } from '../presenters.js';
 import {
+  assignJobProjectSchema,
+  bulkAssignProjectSchema,
   decisionPayloadSchema,
   listJobsQuerySchema,
   toDomainArtifact,
@@ -29,11 +31,23 @@ export function registerJobRoutes(app: FastifyInstance, deps: JobRoutesDeps): vo
 
   app.get('/api/jobs', async (request) => {
     const query = listJobsQuerySchema.parse(request.query);
+    const unassignedOnly = query.project_id === 'unassigned';
     const jobs = await deps.jobQueries.listJobs({
       status: query.status,
+      projectId: unassignedOnly ? undefined : query.project_id,
+      unassignedOnly,
       limit: query.limit,
     });
     return jobs.map(presentJob);
+  });
+
+  app.post('/api/jobs/bulk-project', async (request) => {
+    const body = bulkAssignProjectSchema.parse(request.body);
+    const result = await deps.jobExecution.assignJobsProjectBulk(body.job_ids, body.project_id);
+    return {
+      updated_count: result.updatedCount,
+      project_id: result.projectId,
+    };
   });
 
   app.get<{ Params: { jobId: string } }>('/api/jobs/:jobId', async (request) => {
@@ -41,6 +55,13 @@ export function registerJobRoutes(app: FastifyInstance, deps: JobRoutesDeps): vo
       deps.jobQueries.getJobDetail(request.params.jobId),
       deps.settings.getRuntimeSettings(),
     ]);
+    return presentJobDetail(detail, settings);
+  });
+
+  app.patch<{ Params: { jobId: string } }>('/api/jobs/:jobId/project', async (request) => {
+    const body = assignJobProjectSchema.parse(request.body);
+    const settings = await deps.settings.getRuntimeSettings();
+    const detail = await deps.jobExecution.assignJobProject(request.params.jobId, body.project_id);
     return presentJobDetail(detail, settings);
   });
 

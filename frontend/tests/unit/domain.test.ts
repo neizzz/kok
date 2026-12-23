@@ -8,11 +8,18 @@ import {
 } from '../../src/domain/entities/artifact.ts';
 import {
   buildCategoryTabs,
+  buildProjectFilterTabs,
   computeSwipeQueue,
   enrichJobsForList,
   filterAndSortJobs,
+  groupJobsByProject,
   type Job,
 } from '../../src/domain/entities/job.ts';
+import {
+  ALL_PROJECTS_KEY,
+  UNASSIGNED_PROJECT_KEY,
+  type Project,
+} from '../../src/domain/entities/project.ts';
 import { resolveExternalBrowserUrl } from '../../src/domain/entities/settings.ts';
 
 function makeJob(overrides: Partial<Job> = {}): Job {
@@ -103,6 +110,73 @@ describe('Domain Entities & Business Rules', () => {
       sortOrder: 'desc',
     });
     assert.deepEqual(filtered.map((x) => x.job.id), ['b']);
+  });
+
+  it('builds project filter tabs, groups jobs by project with unassigned bucket, and filters by project', () => {
+    const projects: Project[] = [
+      {
+        id: 'proj-1',
+        name: 'AI 뉴스레터',
+        description: '주간 리포트',
+        color: 'indigo',
+        created_at: '2026-12-18T00:00:00.000Z',
+        updated_at: '2026-12-18T00:00:00.000Z',
+      },
+      {
+        id: 'proj-2',
+        name: '쇼츠 제작',
+        description: '',
+        color: 'rose',
+        created_at: '2026-12-17T00:00:00.000Z',
+        updated_at: '2026-12-17T00:00:00.000Z',
+      },
+    ];
+
+    const items = enrichJobsForList([
+      makeJob({ id: 'j1', project_id: 'proj-1', updated_at: '2026-12-18T10:00:00.000Z' }),
+      makeJob({ id: 'j2', project_id: null, updated_at: '2026-12-18T09:00:00.000Z' }),
+      makeJob({ id: 'j3', project_id: 'proj-1', updated_at: '2026-12-18T08:00:00.000Z' }),
+    ]);
+
+    const tabs = buildProjectFilterTabs(items, projects);
+    assert.deepEqual(
+      tabs.map((t) => [t.key, t.count]),
+      [
+        [ALL_PROJECTS_KEY, 3],
+        ['proj-1', 2],
+        ['proj-2', 0],
+        [UNASSIGNED_PROJECT_KEY, 1],
+      ],
+    );
+
+    const groups = groupJobsByProject(items, projects);
+    assert.deepEqual(
+      groups.map((g) => [g.key, g.label, g.items.map((x) => x.job.id)]),
+      [
+        ['proj-1', 'AI 뉴스레터', ['j1', 'j3']],
+        [UNASSIGNED_PROJECT_KEY, '미분류', ['j2']],
+      ],
+    );
+
+    const unassignedOnly = filterAndSortJobs({
+      items,
+      category: 'ALL',
+      projectFilter: UNASSIGNED_PROJECT_KEY,
+      projects,
+      searchQuery: '',
+      sortOrder: 'desc',
+    });
+    assert.deepEqual(unassignedOnly.map((x) => x.job.id), ['j2']);
+
+    const byProjectNameSearch = filterAndSortJobs({
+      items,
+      category: 'ALL',
+      projectFilter: ALL_PROJECTS_KEY,
+      projects,
+      searchQuery: '뉴스레터',
+      sortOrder: 'desc',
+    });
+    assert.deepEqual(byProjectNameSearch.map((x) => x.job.id), ['j1', 'j3']);
   });
 
   it('rewrites localhost URLs to viewer hostname only when accessed remotely', () => {

@@ -1,9 +1,12 @@
 import type { Checkpoint } from '../../domain/entities/checkpoint.js';
 import type { Job, JobStats, JobStatus } from '../../domain/entities/job.js';
+import type { Project } from '../../domain/entities/project.js';
 import type { RuntimeSettings } from '../../domain/entities/settings.js';
 
 export interface ListJobsFilter {
   status?: JobStatus;
+  projectId?: string;
+  unassignedOnly?: boolean;
   limit: number;
 }
 
@@ -14,6 +17,17 @@ export interface JobRepository {
   getStats(): Promise<JobStats>;
   insert(job: Job): Promise<void>;
   update(job: Job): Promise<void>;
+  clearProjectId(projectId: string, now: Date): Promise<void>;
+  assignProjectBulk(jobIds: string[], projectId: string | null, now: Date): Promise<number>;
+}
+
+export interface ProjectRepository {
+  list(): Promise<Project[]>;
+  findById(id: string): Promise<Project | null>;
+  findByNormalizedName(normalizedName: string): Promise<Project | null>;
+  insert(project: Project): Promise<void>;
+  update(project: Project): Promise<void>;
+  delete(id: string): Promise<void>;
 }
 
 export interface CheckpointRepository {

@@ -43,6 +43,7 @@ docker compose up --build -d
   ```json
   {
     "source_name": "테크 뉴스",
+    "project_name": "AI 주간 리포트",
     "n8n_workflow_id": "12",
     "n8n_execution_id": "{{ $execution.id }}",
     "resume_url": "",
@@ -69,6 +70,7 @@ docker compose up --build -d
     ]
   }
   ```
+  > `project_id` 또는 `project_name`은 선택 항목입니다. 생략하면 프로젝트가 없는 컨텐츠(미분류)로 등록되며, `project_name` 전달 시 같은 이름의 프로젝트와 자동 연결(없으면 자동 생성)됩니다. 후속 단계 실행 시에는 부모 컨텐츠의 프로젝트가 자동 상속됩니다.
   > n8n Wait 노드(Human-in-the-Loop)를 사용하는 경우 `resume_url`에 `{{ $execution.resumeUrl }}`을 전달하면 저장/버리기 시 해당 Wait 노드가 재개됩니다. `resume_url`을 비워두면 독립 피드로 등록되어 저장 시 즉시 저장함(`/saved`)으로 이동합니다.
 - **최종 완료**: `POST /api/webhooks/n8n/complete`
 - **오류 통지**: `POST /api/webhooks/n8n/error`

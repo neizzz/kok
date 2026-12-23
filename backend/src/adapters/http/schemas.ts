@@ -36,7 +36,29 @@ export const jobStatusSchema = z.enum([
 
 export const listJobsQuerySchema = z.object({
   status: jobStatusSchema.optional(),
+  project_id: z.string().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(500).default(100),
+});
+
+export const createProjectSchema = z.object({
+  name: z.string().min(1).max(100),
+  description: z.string().max(500).optional().default(''),
+  color: z.string().max(32).nullable().optional().default(null),
+});
+
+export const updateProjectSchema = z.object({
+  name: z.string().min(1).max(100).optional(),
+  description: z.string().max(500).nullable().optional(),
+  color: z.string().max(32).nullable().optional(),
+});
+
+export const assignJobProjectSchema = z.object({
+  project_id: z.string().min(1).nullable(),
+});
+
+export const bulkAssignProjectSchema = z.object({
+  job_ids: z.array(z.string().min(1)).min(1).max(200),
+  project_id: z.string().min(1).nullable(),
 });
 
 export const triggerNextStepsSchema = z.object({
@@ -60,6 +82,8 @@ export const decisionPayloadSchema = z.object({
 
 export const checkpointWebhookSchema = z.object({
   job_id: z.string().nullable().optional().default(null),
+  project_id: z.string().nullable().optional().default(null),
+  project_name: z.string().nullable().optional().default(null),
   title: z.string().nullable().optional().default(null),
   source_name: z.string().nullable().optional().default(null),
   workflow_name: z.string().nullable().optional().default(null),
@@ -77,6 +101,8 @@ export const checkpointWebhookSchema = z.object({
 
 export const completeWebhookSchema = z.object({
   job_id: z.string().nullable().optional().default(null),
+  project_id: z.string().nullable().optional().default(null),
+  project_name: z.string().nullable().optional().default(null),
   title: z.string().nullable().optional().default(null),
   source_name: z.string().nullable().optional().default(null),
   workflow_name: z.string().nullable().optional().default(null),

@@ -4,6 +4,7 @@ import { N8nHttpGateway, type FetchFn } from '../../src/infrastructure/n8n/N8nHt
 import {
   InMemoryCheckpointRepository,
   InMemoryJobRepository,
+  InMemoryProjectRepository,
   InMemorySettingsRepository,
 } from '../fakes/inMemoryRepositories.js';
 
@@ -83,6 +84,7 @@ describe('Kok Studio API Integration (Feed Decisions & n8n Integration)', () => 
       },
       jobRepo: new InMemoryJobRepository(),
       checkpointRepo: new InMemoryCheckpointRepository(),
+      projectRepo: new InMemoryProjectRepository(),
       settingsRepo: new InMemorySettingsRepository(),
       workflowEngine: new N8nHttpGateway(mockN8n.fetchFn),
       clock: { now: () => new Date(fakeNow.getTime()) },
@@ -285,5 +287,133 @@ describe('Kok Studio API Integration (Feed Decisions & n8n Integration)', () => 
     const body = syncResp.json() as { status: string; error_message: string | null };
     expect(body.status).toBe('failed');
     expect(body.error_message).toContain('exec-1');
+  });
+
+  it('supports project CRUD, optional webhook linking, child inheritance, bulk assignment, and safe deletion', async () => {
+    // 1. Create a project via API and verify duplicate name rejection
+    const createResp = await app.server.inject({
+      method: 'POST',
+      url: '/api/projects',
+      payload: {
+        name: 'AI 뉴스레터',
+        description: '주간 AI 요약 프로젝트',
+        color: 'indigo',
+      },
+    });
+    expect(createResp.statusCode).toBe(201);
+    const projectA = createResp.json() as { id: string; name: string; color: string };
+    expect(projectA.name).toBe('AI 뉴스레터');
+
+    const dupResp = await app.server.inject({
+      method: 'POST',
+      url: '/api/projects',
+      payload: { name: '  ai 뉴스레터 ' },
+    });
+    expect(dupResp.statusCode).toBe(409);
+
+    // 2. Webhook without project creates an unassigned job (project_id: null)
+    const unassignedFeed = await app.server.inject({
+      method: 'POST',
+      url: '/api/webhooks/n8n/complete',
+      headers: { 'X-Webhook-Secret': 'test-secret' },
+      payload: {
+        source_name: '일반 피드',
+        final_artifact: { content_type: 'markdown', title: '미분류 글', body: '내용' },
+      },
+    });
+    expect(unassignedFeed.statusCode).toBe(200);
+    const unassignedJob = unassignedFeed.json() as { id: string; project_id: string | null };
+    expect(unassignedJob.project_id).toBeNull();
+
+    // 3. Webhook with project_name auto-creates new project and links job
+    const namedFeed = await app.server.inject({
+      method: 'POST',
+      url: '/api/webhooks/n8n/feed',
+      headers: { 'X-Webhook-Secret': 'test-secret' },
+      payload: {
+        source_name: '유튜브 스크립트',
+        project_name: '유튜브 쇼츠',
+        artifact: { content_type: 'markdown', title: '쇼츠 대본 #1', body: '본문' },
+        next_steps: [
+          {
+            id: 'render-video',
+            label: '영상 렌더링',
+            webhook_url: '/webhook/render-video',
+          },
+        ],
+      },
+    });
+    expect(namedFeed.statusCode).toBe(201);
+    const namedCp = namedFeed.json() as { job_id: string };
+    const namedDetail = (
+      await app.server.inject({ method: 'GET', url: `/api/jobs/${namedCp.job_id}` })
+    ).json() as { id: string; project_id: string | null };
+    expect(namedDetail.project_id).toBeTruthy();
+
+    // 4. Child job triggered from parent inherits parent's project_id and sends it to n8n webhook
+    const nextResp = await app.server.inject({
+      method: 'POST',
+      url: `/api/jobs/${namedCp.job_id}/next-steps`,
+      payload: { action_ids: ['render-video'], save_before_run: true },
+    });
+    expect(nextResp.statusCode).toBe(201);
+    const nextBody = nextResp.json() as {
+      child_jobs: Array<{ id: string; project_id: string | null }>;
+    };
+    expect(nextBody.child_jobs[0]?.project_id).toBe(namedDetail.project_id);
+    const triggeredWebhookBody = mockN8n.requests.at(-1)?.body as { project_id?: string | null };
+    expect(triggeredWebhookBody.project_id).toBe(namedDetail.project_id);
+
+    // 5. Assign unassigned job to projectA via PATCH, then verify project filtering
+    const assignResp = await app.server.inject({
+      method: 'PATCH',
+      url: `/api/jobs/${unassignedJob.id}/project`,
+      payload: { project_id: projectA.id },
+    });
+    expect(assignResp.statusCode).toBe(200);
+    expect((assignResp.json() as { project_id: string | null }).project_id).toBe(projectA.id);
+
+    const projectAJobs = (
+      await app.server.inject({
+        method: 'GET',
+        url: `/api/jobs?project_id=${projectA.id}`,
+      })
+    ).json() as Array<{ id: string }>;
+    expect(projectAJobs.map((j) => j.id)).toEqual([unassignedJob.id]);
+
+    // 6. Bulk unassign jobs and query unassigned jobs
+    const bulkResp = await app.server.inject({
+      method: 'POST',
+      url: '/api/jobs/bulk-project',
+      payload: { job_ids: [unassignedJob.id], project_id: null },
+    });
+    expect(bulkResp.statusCode).toBe(200);
+    expect((bulkResp.json() as { updated_count: number }).updated_count).toBe(1);
+
+    const unassignedList = (
+      await app.server.inject({ method: 'GET', url: '/api/jobs?project_id=unassigned' })
+    ).json() as Array<{ id: string }>;
+    expect(unassignedList.map((j) => j.id)).toEqual([unassignedJob.id]);
+
+    // 7. Rename and delete auto-created project: its jobs become unassigned (not deleted)
+    const autoProjectId = namedDetail.project_id!;
+    const renameResp = await app.server.inject({
+      method: 'PATCH',
+      url: `/api/projects/${autoProjectId}`,
+      payload: { name: '쇼츠 시즌2', color: 'rose' },
+    });
+    expect(renameResp.statusCode).toBe(200);
+    expect((renameResp.json() as { name: string }).name).toBe('쇼츠 시즌2');
+
+    const deleteResp = await app.server.inject({
+      method: 'DELETE',
+      url: `/api/projects/${autoProjectId}`,
+    });
+    expect(deleteResp.statusCode).toBe(204);
+
+    const afterDeleteJob = (
+      await app.server.inject({ method: 'GET', url: `/api/jobs/${namedCp.job_id}` })
+    ).json() as { project_id: string | null };
+    expect(afterDeleteJob.project_id).toBeNull();
   });
 });

@@ -120,6 +120,16 @@ export function useJobReview(
     onError: (err: Error) => setNotice(`상태 동기화 실패: ${err.message}`),
   });
 
+  const assignProjectMut = useMutation({
+    mutationFn: (params: { projectId: string | null; projectName?: string }) =>
+      useCases.jobs.assignProject(jobId!, params.projectId, params.projectName),
+    onSuccess: (updated) => {
+      qc.setQueryData(['job', jobId], updated);
+      qc.invalidateQueries({ queryKey: ['jobs'] });
+    },
+    onError: (err: Error) => setNotice(`프로젝트 변경 실패: ${err.message}`),
+  });
+
   const selectedCp = job ? resolveSelectedCheckpoint(job, selectedCpId) : undefined;
   const isViewingPending = Boolean(pendingCp && selectedCp?.id === pendingCp.id);
   const displayArtifact = job
@@ -164,5 +174,8 @@ export function useJobReview(
     isTriggeringNextSteps: nextStepsMut.isPending,
     syncStatus: () => syncMut.mutate(),
     isSyncingStatus: syncMut.isPending,
+    assignProject: (projectId: string | null, projectName?: string) =>
+      assignProjectMut.mutate({ projectId, projectName }),
+    isAssigningProject: assignProjectMut.isPending,
   };
 }

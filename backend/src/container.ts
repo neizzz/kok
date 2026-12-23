@@ -3,6 +3,7 @@ import { createHttpServer } from './adapters/http/createServer.js';
 import type {
   CheckpointRepository,
   JobRepository,
+  ProjectRepository,
   SettingsRepository,
 } from './application/ports/repositories.js';
 import type { Clock, IdGenerator } from './application/ports/system.js';
@@ -12,6 +13,7 @@ import {
   JobHitlUseCases,
   JobQueryUseCases,
 } from './application/useCases/jobs.js';
+import { ProjectUseCases } from './application/useCases/projects.js';
 import { SettingsUseCases } from './application/useCases/settings.js';
 import type { RuntimeSettingsDefaults } from './domain/entities/settings.js';
 import type { AppConfig } from './infrastructure/config.js';
@@ -19,6 +21,7 @@ import { MongoConnection } from './infrastructure/mongo/connection.js';
 import {
   MongoCheckpointRepository,
   MongoJobRepository,
+  MongoProjectRepository,
   MongoSettingsRepository,
 } from './infrastructure/mongo/repositories.js';
 import { N8nHttpGateway } from './infrastructure/n8n/N8nHttpGateway.js';
@@ -29,6 +32,7 @@ export interface ContainerDependencies {
   settingsDefaults: RuntimeSettingsDefaults;
   jobRepo: JobRepository;
   checkpointRepo: CheckpointRepository;
+  projectRepo: ProjectRepository;
   settingsRepo: SettingsRepository;
   workflowEngine: WorkflowEngineGateway;
   clock?: Clock;
@@ -41,6 +45,7 @@ export interface ApplicationContainer {
     jobQueries: JobQueryUseCases;
     jobExecution: JobExecutionUseCases;
     jobHitl: JobHitlUseCases;
+    projects: ProjectUseCases;
     settings: SettingsUseCases;
   };
 }
@@ -49,10 +54,12 @@ export async function buildApplication(deps: ContainerDependencies): Promise<App
   const clock = deps.clock ?? new SystemClock();
   const idGen = deps.idGen ?? new CryptoIdGenerator();
 
+  const projects = new ProjectUseCases(deps.projectRepo, deps.jobRepo, clock, idGen);
   const jobQueries = new JobQueryUseCases(deps.jobRepo, deps.checkpointRepo);
   const jobHitl = new JobHitlUseCases(
     deps.jobRepo,
     deps.checkpointRepo,
+    projects,
     deps.workflowEngine,
     clock,
     idGen,
@@ -61,6 +68,7 @@ export async function buildApplication(deps: ContainerDependencies): Promise<App
   const jobExecution = new JobExecutionUseCases(
     deps.jobRepo,
     deps.checkpointRepo,
+    deps.projectRepo,
     deps.workflowEngine,
     clock,
     idGen,
@@ -79,6 +87,7 @@ export async function buildApplication(deps: ContainerDependencies): Promise<App
     jobQueries,
     jobExecution,
     jobHitl,
+    projects,
     settings,
   });
 
@@ -88,6 +97,7 @@ export async function buildApplication(deps: ContainerDependencies): Promise<App
       jobQueries,
       jobExecution,
       jobHitl,
+      projects,
       settings,
     },
   };
@@ -105,6 +115,7 @@ export async function buildProductionApplication(config: AppConfig): Promise<{
     settingsDefaults: config.settingsDefaults,
     jobRepo: new MongoJobRepository(db),
     checkpointRepo: new MongoCheckpointRepository(db),
+    projectRepo: new MongoProjectRepository(db),
     settingsRepo: new MongoSettingsRepository(db),
     workflowEngine: new N8nHttpGateway(),
   });

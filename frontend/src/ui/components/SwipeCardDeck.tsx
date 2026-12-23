@@ -22,9 +22,11 @@ import {
   type NextStepAction,
   type SwipeDecisionAction,
 } from '../../domain/entities/job.ts';
+import { getProjectColorOption, type Project } from '../../domain/entities/project.ts';
 
 export interface SwipeDeckItem {
   job: Job;
+  project?: Project | null;
   detail?: JobDetail;
   pendingCheckpoint?: Checkpoint;
   isLoadingDetail: boolean;
@@ -218,6 +220,9 @@ export function SwipeCardDeck({
 
   const artifact = activeItem.pendingCheckpoint?.artifact ?? activeItem.job.final_artifact;
   const preview = buildCardPreview(activeItem.job, artifact, 4);
+  const projectColor = activeItem.project
+    ? getProjectColorOption(activeItem.project.color)
+    : null;
 
   return (
     <div className="w-full max-w-2xl mx-auto flex flex-col items-center">
@@ -310,9 +315,19 @@ export function SwipeCardDeck({
 
             <div className="p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 text-xs font-semibold truncate max-w-[70%]">
-                  {preview.category}
-                </span>
+                <div className="flex items-center gap-1.5 min-w-0 max-w-[75%]">
+                  {activeItem.project && projectColor && (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-xs font-semibold truncate max-w-[55%] ${projectColor.badgeClass}`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${projectColor.dotClass}`} />
+                      <span className="truncate">{activeItem.project.name}</span>
+                    </span>
+                  )}
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 text-xs font-semibold truncate">
+                    {preview.category}
+                  </span>
+                </div>
                 <span className="text-xs text-slate-400 shrink-0">
                   {formatRelativeTime(activeItem.job.updated_at, now)}
                 </span>

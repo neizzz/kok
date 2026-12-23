@@ -2,10 +2,12 @@ import type {
   CheckpointRepository,
   JobRepository,
   ListJobsFilter,
+  ProjectRepository,
   SettingsRepository,
 } from '../../src/application/ports/repositories.js';
 import { Checkpoint } from '../../src/domain/entities/checkpoint.js';
 import { Job, type JobStats } from '../../src/domain/entities/job.js';
+import { Project } from '../../src/domain/entities/project.js';
 import type { RuntimeSettings } from '../../src/domain/entities/settings.js';
 
 export class InMemoryJobRepository implements JobRepository {
@@ -15,6 +17,10 @@ export class InMemoryJobRepository implements JobRepository {
     return Array.from(this.items.values())
       .filter((job) => {
         if (filter.status && job.status !== filter.status) return false;
+        if (filter.unassignedOnly && job.projectId !== null) return false;
+        if (!filter.unassignedOnly && filter.projectId && job.projectId !== filter.projectId) {
+          return false;
+        }
         return true;
       })
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
@@ -74,6 +80,65 @@ export class InMemoryJobRepository implements JobRepository {
 
   async update(job: Job): Promise<void> {
     this.items.set(job.id, job);
+  }
+
+  async clearProjectId(projectId: string, now: Date): Promise<void> {
+    for (const [id, job] of this.items.entries()) {
+      if (job.projectId === projectId) {
+        this.items.set(id, job.assignProject(null, now));
+      }
+    }
+  }
+
+  async assignProjectBulk(
+    jobIds: string[],
+    projectId: string | null,
+    now: Date,
+  ): Promise<number> {
+    let count = 0;
+    for (const id of jobIds) {
+      const job = this.items.get(id);
+      if (job) {
+        this.items.set(id, job.assignProject(projectId, now));
+        count += 1;
+      }
+    }
+    return count;
+  }
+}
+
+export class InMemoryProjectRepository implements ProjectRepository {
+  private readonly items = new Map<string, Project>();
+
+  async list(): Promise<Project[]> {
+    return Array.from(this.items.values()).sort(
+      (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+    );
+  }
+
+  async findById(id: string): Promise<Project | null> {
+    return this.items.get(id) ?? null;
+  }
+
+  async findByNormalizedName(normalizedName: string): Promise<Project | null> {
+    for (const project of this.items.values()) {
+      if (project.normalizedName === normalizedName) {
+        return project;
+      }
+    }
+    return null;
+  }
+
+  async insert(project: Project): Promise<void> {
+    this.items.set(project.id, project);
+  }
+
+  async update(project: Project): Promise<void> {
+    this.items.set(project.id, project);
+  }
+
+  async delete(id: string): Promise<void> {
+    this.items.delete(id);
   }
 }
 

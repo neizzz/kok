@@ -7,7 +7,11 @@ import type {
   SwipeDecisionAction,
   TriggerNextStepsResult,
 } from '../../domain/entities/job.ts';
-import type { JobGateway, TriggerNextStepsInput } from '../ports/gateways.ts';
+import type {
+  BulkAssignProjectResult,
+  JobGateway,
+  TriggerNextStepsInput,
+} from '../ports/gateways.ts';
 import type { NotifierPort } from '../ports/notifier.ts';
 
 export class JobUseCases {
@@ -23,7 +27,7 @@ export class JobUseCases {
     return this.jobGateway.getJobStats();
   }
 
-  listJobs(params?: { status?: JobStatus }): Promise<Job[]> {
+  listJobs(params?: { status?: JobStatus; projectId?: string }): Promise<Job[]> {
     return this.jobGateway.listJobs(params);
   }
 
@@ -90,6 +94,38 @@ export class JobUseCases {
       this.notifier.success(`'${label}' 단계를 실행했습니다.`);
     } else if (count > 1) {
       this.notifier.success(`선택한 다음 단계 ${count}건을 실행했습니다.`);
+    }
+    return res;
+  }
+
+  async assignProject(
+    jobId: string,
+    projectId: string | null,
+    projectName?: string,
+  ): Promise<JobDetail> {
+    const updated = await this.jobGateway.assignJobProject(jobId, projectId);
+    if (projectId === null) {
+      this.notifier.info('컨텐츠의 프로젝트 지정을 해제했습니다.');
+    } else if (projectName) {
+      this.notifier.success(`'${projectName}' 프로젝트로 이동했습니다.`);
+    } else {
+      this.notifier.success('프로젝트를 지정했습니다.');
+    }
+    return updated;
+  }
+
+  async bulkAssignProject(
+    jobIds: string[],
+    projectId: string | null,
+    projectName?: string,
+  ): Promise<BulkAssignProjectResult> {
+    const res = await this.jobGateway.bulkAssignProject(jobIds, projectId);
+    if (projectId === null) {
+      this.notifier.info(`${res.updated_count}건의 프로젝트 지정을 해제했습니다.`);
+    } else if (projectName) {
+      this.notifier.success(`${res.updated_count}건을 '${projectName}' 프로젝트로 이동했습니다.`);
+    } else {
+      this.notifier.success(`${res.updated_count}건의 프로젝트를 변경했습니다.`);
     }
     return res;
   }

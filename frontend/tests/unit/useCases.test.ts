@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ToastStore } from '../../src/adapters/notifications/toastStore.ts';
-import type { JobGateway, SettingsGateway } from '../../src/application/ports/gateways.ts';
+import type {
+  JobGateway,
+  ProjectGateway,
+  SettingsGateway,
+} from '../../src/application/ports/gateways.ts';
 import {
   notifyApplicationError,
   shouldRetryQueryError,
@@ -9,6 +13,7 @@ import {
 import { buildFrontendContainer } from '../../src/container.ts';
 import { AppError } from '../../src/domain/errors.ts';
 import type { JobDetail } from '../../src/domain/entities/job.ts';
+import type { Project } from '../../src/domain/entities/project.ts';
 
 describe('Application Use Cases (Framework- & Network-Free)', () => {
   const fixedClock = { now: () => new Date('2026-12-18T10:00:00.000Z') };
@@ -67,7 +72,39 @@ describe('Application Use Cases (Framework- & Network-Free)', () => {
           })),
         };
       },
+      assignJobProject: async (jobId, projectId) => {
+        calls.push(`assignProject:${jobId}:${projectId ?? 'null'}`);
+        return { ...fakeJobDetail, project_id: projectId };
+      },
+      bulkAssignProject: async (jobIds, projectId) => {
+        calls.push(`bulkAssign:${jobIds.join(',')}:${projectId ?? 'null'}`);
+        return { updated_count: jobIds.length, project_id: projectId };
+      },
       syncJobStatus: async () => fakeJobDetail,
+    };
+
+    const fakeProject: Project = {
+      id: 'proj-1',
+      name: 'AI 리포트',
+      description: '설명',
+      color: 'indigo',
+      created_at: '2026-12-18T09:00:00.000Z',
+      updated_at: '2026-12-18T09:00:00.000Z',
+    };
+
+    const projectGateway: ProjectGateway = {
+      listProjects: async () => [fakeProject],
+      createProject: async (input) => {
+        calls.push(`createProject:${input.name}`);
+        return { ...fakeProject, name: input.name };
+      },
+      updateProject: async (id, input) => {
+        calls.push(`updateProject:${id}:${input.name ?? ''}`);
+        return { ...fakeProject, name: input.name ?? fakeProject.name };
+      },
+      deleteProject: async (id) => {
+        calls.push(`deleteProject:${id}`);
+      },
     };
 
     const settingsGateway: SettingsGateway = {
@@ -90,6 +127,7 @@ describe('Application Use Cases (Framework- & Network-Free)', () => {
 
     const container = buildFrontendContainer({
       jobGateway,
+      projectGateway,
       settingsGateway,
       notifier,
       clock: fixedClock,
@@ -160,5 +198,33 @@ describe('Application Use Cases (Framework- & Network-Free)', () => {
     unsub();
     notifier.clear();
     assert.equal(lastTitle, '네트워크 오류');
+  });
+
+  it('manages projects and assigns/unassigns jobs with user notifications', async () => {
+    const { container, calls, notifier } = createTestContainer();
+    const received: string[] = [];
+    const unsub = notifier.subscribe((items) => {
+      if (items[0]) received.push(`${items[0].variant}:${items[0].message}`);
+    });
+
+    await container.useCases.projects.createProject({ name: 'AI 리포트', color: 'indigo' });
+    await container.useCases.projects.updateProject('proj-1', { name: 'AI 주간 리포트' });
+    await container.useCases.jobs.assignProject('job-1', 'proj-1', 'AI 주간 리포트');
+    await container.useCases.jobs.bulkAssignProject(['job-1', 'job-2'], null);
+    await container.useCases.projects.deleteProject('proj-1', 'AI 주간 리포트');
+
+    unsub();
+    notifier.clear();
+
+    assert.deepEqual(calls, [
+      'createProject:AI 리포트',
+      'updateProject:proj-1:AI 주간 리포트',
+      'assignProject:job-1:proj-1',
+      'bulkAssign:job-1,job-2:null',
+      'deleteProject:proj-1',
+    ]);
+    assert.ok(received.includes("success:'AI 리포트' 프로젝트를 생성했습니다."));
+    assert.ok(received.includes("success:'AI 주간 리포트' 프로젝트로 이동했습니다."));
+    assert.ok(received.includes('info:2건의 프로젝트 지정을 해제했습니다.'));
   });
 });

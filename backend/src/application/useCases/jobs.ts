@@ -17,9 +17,10 @@ import {
   NotFoundError,
   ValidationError,
 } from '../../domain/errors.js';
-import type { CheckpointRepository, JobRepository } from '../ports/repositories.js';
+import type { CheckpointRepository, JobRepository, ProjectRepository } from '../ports/repositories.js';
 import type { Clock, IdGenerator } from '../ports/system.js';
 import type { WorkflowEngineGateway } from '../ports/workflowEngine.js';
+import type { ProjectUseCases } from './projects.js';
 
 export interface JobDetailResult {
   job: Job;
@@ -33,9 +34,16 @@ export class JobQueryUseCases {
     private readonly checkpointRepo: CheckpointRepository,
   ) {}
 
-  async listJobs(params: { status?: JobStatus; limit?: number }): Promise<Job[]> {
+  async listJobs(params: {
+    status?: JobStatus;
+    projectId?: string;
+    unassignedOnly?: boolean;
+    limit?: number;
+  }): Promise<Job[]> {
     return this.jobRepo.list({
       status: params.status,
+      projectId: params.projectId,
+      unassignedOnly: params.unassignedOnly,
       limit: params.limit ?? 100,
     });
   }
@@ -80,6 +88,7 @@ export class JobExecutionUseCases {
   constructor(
     private readonly jobRepo: JobRepository,
     private readonly checkpointRepo: CheckpointRepository,
+    private readonly projectRepo: ProjectRepository,
     private readonly workflowEngine: WorkflowEngineGateway,
     private readonly clock: Clock,
     private readonly idGen: IdGenerator,
@@ -164,6 +173,7 @@ export class JobExecutionUseCases {
 
       let childJob = Job.start({
         id: childId,
+        projectId: parent.projectId,
         sourceName: parent.sourceName,
         n8nWorkflowId: target.n8nWorkflowId,
         parentJobId: parent.id,
@@ -177,6 +187,7 @@ export class JobExecutionUseCases {
       const webhookPayload = {
         job_id: childId,
         parent_job_id: parent.id,
+        project_id: parent.projectId,
         action_id: target.actionId,
         action_label: target.label,
         parent_artifact: {
@@ -247,6 +258,48 @@ export class JobExecutionUseCases {
     return this.jobQueries.getJobDetail(job.id);
   }
 
+  async assignJobProject(jobId: string, projectId: string | null): Promise<JobDetailResult> {
+    const job = await this.jobRepo.findById(jobId);
+    if (!job) {
+      throw new NotFoundError(`Job '${jobId}' not found`);
+    }
+
+    if (projectId !== null) {
+      const project = await this.projectRepo.findById(projectId);
+      if (!project) {
+        throw new NotFoundError(`Project '${projectId}' not found`);
+      }
+    }
+
+    const updated = job.assignProject(projectId, this.clock.now());
+    await this.jobRepo.update(updated);
+    return this.jobQueries.getJobDetail(jobId);
+  }
+
+  async assignJobsProjectBulk(
+    jobIds: string[],
+    projectId: string | null,
+  ): Promise<{ updatedCount: number; projectId: string | null }> {
+    const uniqueIds = Array.from(new Set(jobIds.map((id) => id.trim()).filter(Boolean)));
+    if (uniqueIds.length === 0) {
+      throw new ValidationError('프로젝트를 지정할 컨텐츠를 하나 이상 선택하세요.');
+    }
+
+    if (projectId !== null) {
+      const project = await this.projectRepo.findById(projectId);
+      if (!project) {
+        throw new NotFoundError(`Project '${projectId}' not found`);
+      }
+    }
+
+    const updatedCount = await this.jobRepo.assignProjectBulk(
+      uniqueIds,
+      projectId,
+      this.clock.now(),
+    );
+    return { updatedCount, projectId };
+  }
+
   async syncJobStatus(jobId: string, settings: RuntimeSettings): Promise<JobDetailResult> {
     const job = await this.jobRepo.findById(jobId);
     if (!job) {
@@ -268,6 +321,8 @@ export class JobExecutionUseCases {
 
 export interface IngestCheckpointInput {
   jobId?: string | null;
+  projectId?: string | null;
+  projectName?: string | null;
   title?: string | null;
   sourceName?: string | null;
   n8nWorkflowId?: string | null;
@@ -292,6 +347,7 @@ export class JobHitlUseCases {
   constructor(
     private readonly jobRepo: JobRepository,
     private readonly checkpointRepo: CheckpointRepository,
+    private readonly projects: ProjectUseCases,
     private readonly workflowEngine: WorkflowEngineGateway,
     private readonly clock: Clock,
     private readonly idGen: IdGenerator,
@@ -300,6 +356,10 @@ export class JobHitlUseCases {
 
   async ingestCheckpointWebhook(input: IngestCheckpointInput): Promise<Checkpoint> {
     const now = this.clock.now();
+    const resolvedProject = await this.projects.resolveOrCreateProject({
+      projectId: input.projectId,
+      projectName: input.projectName,
+    });
     let job = input.jobId ? await this.jobRepo.findById(input.jobId) : null;
 
     if (!job) {
@@ -315,6 +375,7 @@ export class JobHitlUseCases {
 
       job = Job.start({
         id: jobId,
+        projectId: resolvedProject?.id ?? null,
         sourceName,
         n8nWorkflowId: input.n8nWorkflowId ?? null,
         title,
@@ -324,6 +385,8 @@ export class JobHitlUseCases {
         now,
       });
       await this.jobRepo.insert(job);
+    } else if (resolvedProject && job.projectId !== resolvedProject.id) {
+      job = job.assignProject(resolvedProject.id, now);
     }
 
     await this.checkpointRepo.expirePendingByJobId(job.id, now);
@@ -433,6 +496,8 @@ export class JobHitlUseCases {
 
   async completeFromWebhook(params: {
     jobId?: string | null;
+    projectId?: string | null;
+    projectName?: string | null;
     title?: string | null;
     sourceName?: string | null;
     n8nWorkflowId?: string | null;
@@ -441,6 +506,10 @@ export class JobHitlUseCases {
     nextSteps: NextStepAction[];
   }): Promise<Job> {
     const now = this.clock.now();
+    const resolvedProject = await this.projects.resolveOrCreateProject({
+      projectId: params.projectId,
+      projectName: params.projectName,
+    });
     let job = params.jobId ? await this.jobRepo.findById(params.jobId) : null;
 
     if (!job) {
@@ -455,6 +524,7 @@ export class JobHitlUseCases {
 
       job = Job.start({
         id: jobId,
+        projectId: resolvedProject?.id ?? null,
         sourceName,
         n8nWorkflowId: params.n8nWorkflowId ?? null,
         title,
@@ -464,6 +534,8 @@ export class JobHitlUseCases {
         now,
       });
       await this.jobRepo.insert(job);
+    } else if (resolvedProject && job.projectId !== resolvedProject.id) {
+      job = job.assignProject(resolvedProject.id, now);
     }
 
     const completed = job.markCompleted(
