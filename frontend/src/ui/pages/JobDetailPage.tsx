@@ -261,6 +261,8 @@ export function JobDetailPage() {
           {review.displayArtifact ? (
             <ArtifactViewer
               artifact={review.displayArtifact}
+              sourceName={job.source_name}
+              jobTitle={job.title}
               editable={review.isViewingPending}
               onChange={review.updateDraftArtifact}
             />

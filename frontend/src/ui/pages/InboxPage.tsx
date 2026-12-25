@@ -3,10 +3,13 @@ import { Link } from 'react-router-dom';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bookmark, CheckCircle2, ExternalLink, Loader2 } from 'lucide-react';
 import {
+  buildAutoRouteNextStepPayload,
+  buildInstructionInputs,
   computeSwipeQueue,
   findPendingCheckpoint,
   type SwipeDecisionAction,
 } from '../../domain/entities/job.ts';
+import type { TriggerNextStepsInput } from '../../application/ports/gateways.ts';
 import { useAppServices } from '../app/AppServicesContext.tsx';
 import { SwipeCardDeck, type SwipeDeckItem } from '../components/SwipeCardDeck.tsx';
 
@@ -88,11 +91,8 @@ export function InboxPage() {
   });
 
   const nextStepsMut = useMutation({
-    mutationFn: (params: { jobId: string; actionIds: string[] }) =>
-      useCases.jobs.triggerNextSteps(params.jobId, {
-        action_ids: params.actionIds,
-        save_before_run: true,
-      }),
+    mutationFn: (params: { jobId: string; payload: TriggerNextStepsInput }) =>
+      useCases.jobs.triggerNextSteps(params.jobId, params.payload),
     onMutate: ({ jobId }) => {
       setDismissedIds((prev) => (prev.includes(jobId) ? prev : [...prev, jobId]));
     },
@@ -115,10 +115,29 @@ export function InboxPage() {
     });
   };
 
-  const handleRunNextSteps = (item: SwipeDeckItem, actionIds: string[]) => {
+  const handleRunNextSteps = (
+    item: SwipeDeckItem,
+    actionIds: string[],
+    instruction = '',
+  ) => {
     nextStepsMut.mutate({
       jobId: item.job.id,
-      actionIds,
+      payload: {
+        action_ids: actionIds,
+        inputs: buildInstructionInputs(instruction),
+        save_before_run: true,
+      },
+    });
+  };
+
+  const handleRunWithInstruction = (item: SwipeDeckItem, instruction: string) => {
+    if (!instruction.trim()) return;
+    nextStepsMut.mutate({
+      jobId: item.job.id,
+      payload: buildAutoRouteNextStepPayload({
+        instruction,
+        saveBeforeRun: true,
+      }),
     });
   };
 
@@ -162,6 +181,7 @@ export function InboxPage() {
           isSubmitting={decisionMut.isPending || nextStepsMut.isPending}
           onDecide={handleDecide}
           onRunNextSteps={handleRunNextSteps}
+          onRunWithInstruction={handleRunWithInstruction}
           onSkipNext={handleSkipNext}
           onRestorePrevious={handleRestorePrevious}
         />

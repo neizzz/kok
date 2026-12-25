@@ -1,0 +1,64 @@
+{
+  "name": "[Kok] 지침 기반 워크플로 자동 라우터",
+  "nodes": [
+    {
+      "id": "node-router-webhook",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "webhookId": "kok-instruction-router",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "kok-instruction-router",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-router-classify",
+      "name": "Classify Instruction & Build Target Payload (Replaceable with LLM)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300],
+      "parameters": {
+        "jsCode": "// 실제 운영 시 이 노드를 LLM(Structured Output) 분류 노드로 교체해 더 정교한 의도 분석이 가능합니다.\nconst raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? {};\nconst parent = payload.parent_artifact ?? null;\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst text = `${instruction} ${parent?.title || ''}`;\nconst lowerInst = instruction.toLowerCase();\n\nconst mentionedPersonas = [];\nif (/비비|vivi/i.test(instruction)) mentionedPersonas.push('vivi');\nif (/또리|ttori/i.test(instruction)) mentionedPersonas.push('ttori');\nif (/봉프로|bongpro/i.test(instruction)) mentionedPersonas.push('bongpro');\n\nlet targetPath = '/webhook/holobox-broadcast-plan';\nlet targetLabel = 'Holobox 방송 기획안 · 대본';\nlet routedReason = '기본 Holobox 방송 기획안 워크플로로 라우팅';\nconst derivedInputs = { ...inputs, instruction };\n\nif (/신규\\s*방송인|새\\s*방송인|페르소나|캐릭터\\s*(개발|만들|기획|생성)|vrm/i.test(instruction)) {\n  targetPath = '/webhook/holobox-new-persona';\n  targetLabel = 'Holobox 신규 방송인 개발';\n  routedReason = '신규 방송인/페르소나 개발 의도 감지';\n  const quoted = instruction.match(/['\"‘’“”]([가-힣a-zA-Z0-9_-]{2,16})['\"‘’“”]/);\n  if (quoted && !derivedInputs.name) {\n    derivedInputs.name = quoted[1];\n  }\n} else if (/춤|노래|챌린지|안무|rvc|입반주|퍼포먼스|커버|보컬|댄스/i.test(instruction)) {\n  targetPath = '/webhook/holobox-trend-performance';\n  targetLabel = 'Holobox 트렌드 춤·노래 제작안';\n  routedReason = '춤·노래·챌린지 퍼포먼스 제작 의도 감지';\n  if (mentionedPersonas.length === 1) {\n    derivedInputs.persona_id = mentionedPersonas[0];\n  } else if (mentionedPersonas.length > 1) {\n    derivedInputs.persona_id = 'all';\n    derivedInputs.target_personas = mentionedPersonas;\n  }\n  if (parent?.title && !derivedInputs.trend_title) {\n    derivedInputs.trend_title = parent.title;\n  }\n} else if (/구글\\s*트렌드|트렌드\\s*리포트|급상승|검색어|google\\s*trends/i.test(instruction)) {\n  targetPath = '/webhook/google-trends-report';\n  targetLabel = 'Google Trends 리포트 생성';\n  routedReason = '구글 트렌드 수집/리포트 의도 감지';\n  if (/미국|\\bus\\b/i.test(lowerInst)) derivedInputs.geo = 'US';\n  else if (/일본|\\bjp\\b/i.test(lowerInst)) derivedInputs.geo = 'JP';\n  else if (!derivedInputs.geo) derivedInputs.geo = 'KR';\n} else if (/방송|대본|큐시트|라디오|리허설|사연|쇼츠|스크립트/i.test(instruction) || mentionedPersonas.length > 0) {\n  targetPath = '/webhook/holobox-broadcast-plan';\n  targetLabel = 'Holobox 방송 기획안 · 대본';\n  routedReason = '방송 기획/대본 또는 특정 방송인 스타일 지침 감지';\n  if (mentionedPersonas[0]) {\n    derivedInputs.persona_id = mentionedPersonas[0];\n  }\n  if (parent?.title && !derivedInputs.topic) {\n    derivedInputs.topic = parent.title;\n  }\n} else if (parent?.metadata?.persona_id && ['vivi', 'ttori', 'bongpro'].includes(String(parent.metadata.persona_id))) {\n  derivedInputs.persona_id = String(parent.metadata.persona_id);\n}\n\nderivedInputs.routed_from = 'kok-instruction-router';\nderivedInputs.routed_target = targetLabel;\nderivedInputs.routed_reason = routedReason;\n\nconst forwardPayload = {\n  job_id: payload.job_id || null,\n  parent_job_id: payload.parent_job_id || null,\n  project_id: payload.project_id || null,\n  action_id: payload.action_id || 'auto-route',\n  action_label: targetLabel,\n  parent_artifact: parent,\n  inputs: derivedInputs,\n  callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n  callback_token: payload.callback_token || 'kok-dev-secret-change-me'\n};\n\nreturn [{\n  json: {\n    target_webhook_path: targetPath,\n    target_label: targetLabel,\n    routed_reason: routedReason,\n    forward_payload: forwardPayload\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-router-dispatch",
+      "name": "Dispatch to Selected Workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [780, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "=http://127.0.0.1:5678{{ $json.target_webhook_path }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.forward_payload) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [[{ "node": "Classify Instruction & Build Target Payload (Replaceable with LLM)", "type": "main", "index": 0 }]]
+    },
+    "Classify Instruction & Build Target Payload (Replaceable with LLM)": {
+      "main": [[{ "node": "Dispatch to Selected Workflow", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

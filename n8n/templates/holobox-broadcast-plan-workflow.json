@@ -1,0 +1,81 @@
+{
+  "name": "[Holobox] 페르소나별 방송 기획안 · 대본 생성",
+  "nodes": [
+    {
+      "id": "node-hb-broadcast-webhook",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "webhookId": "holobox-broadcast-plan",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "holobox-broadcast-plan",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-hb-broadcast-context",
+      "name": "Resolve Persona & Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\n\nconst PERSONAS = {\n  vivi: {\n    id: 'vivi',\n    name: '비비',\n    role: '늦은 저녁 작은 라디오 스튜디오의 진행자',\n    tone: '차분하고 정중한 해요체 (kindness 9 · insight 9 · detail 9 · memeUsage 2)',\n    mvPreset: 'retro-mv',\n    hooks: ['라디오 사연 코너', '따뜻한 현실 조언 1가지 제안', '심야 공감 토크']\n  },\n  ttori: {\n    id: 'ttori',\n    name: '또리',\n    role: '여덟 살 초등학생 진행자',\n    tone: '엉뚱하고 호기심 많은 반말 (quirkiness 10 · humor 7 · memeUsage 6 · formality 1)',\n    mvPreset: 'recess-notebook',\n    hooks: ['급식·딱지·술래잡기 비유', '자랑하다 제풀에 말 바꾸기', '시청자에게 엉뚱한 되물음']\n  },\n  bongpro: {\n    id: 'bongpro',\n    name: '봉프로',\n    role: '코인 차트 보기가 취미인 서른네 살 직장인 남성 진행자',\n    tone: '직설적이고 텐션 높은 반말 (finance 10 · memeUsage 9 · intensity 9 · humor 9)',\n    mvPreset: 'coin-chart',\n    hooks: ['거래량·손절·물타기 비유', '자기 계좌 자학 개그', '시청자 채팅 실시간 드립']\n  }\n};\n\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\nlet personaId = String(inputs.persona_id || '').toLowerCase();\nif (!personaId) {\n  if (/봉프로|bongpro/i.test(instruction)) personaId = 'bongpro';\n  else if (/또리|ttori/i.test(instruction)) personaId = 'ttori';\n  else if (/비비|vivi/i.test(instruction)) personaId = 'vivi';\n  else personaId = String(payload.parent_artifact?.metadata?.persona_id || 'vivi').toLowerCase();\n}\nconst persona = PERSONAS[personaId] || PERSONAS.vivi;\nconst parentTitle = payload.parent_artifact?.title || '';\nconst topic = inputs.topic || parentTitle || `${persona.name} 심야/트렌드 특집 방송`;\nconst trendKeyword = inputs.trend_keyword || (Array.isArray(payload.parent_artifact?.metadata?.top_keywords) ? payload.parent_artifact.metadata.top_keywords.slice(0, 3).join(', ') : '') || '요즘 직장인·일상 밈';\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    parent_job_id: payload.parent_job_id || null,\n    project_name: inputs.project_name || 'Holobox 방송 기획',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    persona,\n    topic,\n    trendKeyword,\n    instruction,\n    routedReason,\n    parent_artifact: payload.parent_artifact || null\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-hb-broadcast-generate",
+      "name": "Generate Broadcast Plan (Replaceable with LLM)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [740, 300],
+      "parameters": {
+        "jsCode": "// 실제 운영 시 이 노드를 OpenAI / Gemini / OpenRouter 노드로 교체하세요.\nconst ctx = $input.first().json;\nconst p = ctx.persona;\nconst instructionNote = ctx.instruction\n  ? `- 사용자 지침 반영: **${ctx.instruction}**${ctx.routedReason ? ` (${ctx.routedReason})` : ''}`\n  : `- 추천 무대/MV 프리셋: \\`${p.mvPreset}\\` + 슈퍼챗 춤·노래 리액션 연동`;\nconst parentSummaryLines = (ctx.parent_artifact?.body || '')\n  .split('\\n')\n  .map((l) => l.trim())\n  .filter((l) => l && !l.startsWith('#'))\n  .slice(0, 3);\n\nconst body = [\n  `- 진행자: **${p.name} (\\`${p.id}\\`)** — ${p.role}`,\n  `- 말투 기준: ${p.tone}`,\n  `- 핵심 테마: **${ctx.topic}** (연계 트렌드: ${ctx.trendKeyword})`,\n  instructionNote,\n  '',\n  ...(ctx.instruction ? ['## 0. 반영된 사용자 지침', `> ${ctx.instruction}`, ...(parentSummaryLines.length ? ['', '**원본 피드 핵심 맥락**:', ...parentSummaryLines.map((l) => l.startsWith('-') ? l : `- ${l}`)] : []), ''] : []),\n  '## 1. 방송 오프닝 대본 (1~2분)',\n  p.id === 'vivi'\n    ? `> \"안녕하세요, 오늘도 하루 잘 마무리하고 오셨나요? 오늘은 **${ctx.topic}** 이야기를 라디오 사연처럼 천천히 풀어볼게요.\"`\n    : p.id === 'ttori'\n      ? `> \"야! 너네 오늘 학교 끝나고 뭐 했어? 나 완전 대박인 **${ctx.topic}** 알아냈는데… 아 맞다, 까먹기 전에 빨리 말해줄게!\"`\n      : `> \"어서 와, 오늘 내 계좌는 파란불인데 방송 텐션은 상한가야. **${ctx.topic}** 이거 거래량 터지기 전에 바로 짚고 가자!\"`,\n  '',\n  '## 2. 코너 구성 및 진행 큐시트',\n  '1. **오프닝 아이스브레이킹 (5분)**: 최근 채팅 키워드 수집 + 가상 시청자(Audience) 워밍업',\n  `2. **메인 토크 (15분)**: ${p.hooks.join(' → ')}`,\n  '3. **참여형 코너 (10분)**: 조정실 `roulette-spin` 또는 슈퍼챗 신청곡/춤 큐 연계',\n  '4. **클로징 (3분)**: 다음 방송 예고 + 저장된 하이라이트 클립 숏폼화',\n  '',\n  '## 3. 텍스트 리허설용 테스트 채팅 시나리오',\n  '- 일반 채팅: \"오늘 주제 완전 내 얘기 같아ㅋㅋ\"',\n  '- 고민/질문 채팅: \"요즘 번아웃 왔는데 한마디만 해줘\"',\n  '- 슈퍼챗 테스트: \"텐션 올려줘! 오늘 트렌드 춤 한 번 보여줘!\" (춤 요청 트리거 확인)',\n  '',\n  '## 4. Holobox 조정실 체크리스트',\n  `- 진행자 선택: \\`persona = ${p.id}\\` / 기본 응답 언어 \\`ko\\``,\n  '- 상반신 즉흥 몸짓(`improv-motion`): 토크 구간 ON, 춤/노래 구간 자동 양보 확인',\n  '- OBS 무대(`http://127.0.0.1:4100/stage`) 1920x1080 30fps 연결 점검'\n].join('\\n');\n\nreturn [{\n  json: {\n    ...ctx,\n    artifact: {\n      content_type: 'markdown',\n      title: `[방송 기획] ${p.name} — ${ctx.topic}`,\n      body,\n      media: [],\n      metadata: {\n        category: `방송 기획 · ${p.name}`,\n        persona_id: p.id,\n        music_video_preset: p.mvPreset,\n        instruction: ctx.instruction || null,\n        routed_reason: ctx.routedReason || null,\n        tags: ['Holobox', p.name, '방송기획', '대본'],\n        holobox_embed: {\n          persona: p.id,\n          theme: p.id,\n          personas: [p.id],\n          overlay: false,\n          fit: 'fill',\n          align: 'auto',\n          initial_action: 'speech'\n        }\n      }\n    }\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-hb-broadcast-push",
+      "name": "Push Feed to Kok",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1020, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/feed",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{ $json.callback_token }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, source_name: 'Holobox 방송 기획기', project_name: $json.project_name, n8n_workflow_id: $workflow.id, n8n_execution_id: $execution.id, resume_url: '', artifact: $json.artifact, next_steps: [{ id: 'trend-performance', label: '이 기획에 맞는 트렌드 춤·노래 생성', description: '선정된 방송인 기준 생성 작업실(BVH/VRMA/RVC) 춤·노래 제작안 생성', webhook_url: '/webhook/holobox-trend-performance' }] }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [[{ "node": "Resolve Persona & Context", "type": "main", "index": 0 }]]
+    },
+    "Resolve Persona & Context": {
+      "main": [[{ "node": "Generate Broadcast Plan (Replaceable with LLM)", "type": "main", "index": 0 }]]
+    },
+    "Generate Broadcast Plan (Replaceable with LLM)": {
+      "main": [[{ "node": "Push Feed to Kok", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

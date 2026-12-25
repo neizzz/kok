@@ -1,0 +1,68 @@
+{
+  "name": "[Holobox] 신규 방송인(페르소나) 개발 기획",
+  "nodes": [
+    {
+      "id": "node-hb-persona-webhook",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "webhookId": "holobox-new-persona",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "holobox-new-persona",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-hb-persona-build",
+      "name": "Build Persona Spec (Replaceable with LLM)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300],
+      "parameters": {
+        "jsCode": "// 실제 운영 시 이 노드를 LLM 노드로 교체해 PersonaFile 스키마(JSONC)를 생성하세요.\nconst raw = $input.first().json;\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\n\nconst id = String(inputs.id || 'somi').toLowerCase().replace(/[^a-z0-9-]/g, '');\nconst name = inputs.name || '소미';\nconst description = inputs.description || (instruction ? `지침 반영 신규 방송인 — ${instruction.slice(0, 60)}` : '새벽 코딩과 시티팝을 좋아하는 야행성 개발자 방송인');\nconst role = inputs.role || (instruction ? `${instruction} 컨셉을 맡은 Holobox 신규 진행자` : '새벽 작업실에서 음악 틀고 잡담하는 20대 인디 개발자 진행자');\nconst mvPreset = ['retro-mv', 'recess-notebook', 'coin-chart'].includes(inputs.music_video_preset)\n  ? inputs.music_video_preset\n  : 'retro-mv';\nconst voiceCode = inputs.voice || 'F2';\nconst processingKind = inputs.processing_kind || 'natural';\n\nconst profileJson = {\n  id,\n  name,\n  description,\n  assets: {\n    avatar: `${id.charAt(0).toUpperCase() + id.slice(1)}.vrm`,\n    voice: 'voice.jsonc',\n    dataset: `datasets/tts/${id}`,\n    musicVideoPreset: mvPreset\n  },\n  traits: {\n    kindness: 7,\n    insight: 8,\n    detail: 6,\n    humor: 6,\n    quirkiness: 5,\n    intensity: 4,\n    formality: 5,\n    finance: 2,\n    memeUsage: 7\n  },\n  prompt: {\n    role,\n    parts: [\n      '편한 해요체를 기본으로 쓰되, 기술·일상 밈이 나오면 자연스럽게 한 줄 위트로 받아치세요.',\n      '복잡한 주제는 작업실 책상 위 물건이나 야식 메뉴에 빗대어 쉽게 풀어주세요.',\n      '시청자가 야근이나 공부 중이면 짧게 응원하고 함께 몰입하는 분위기를 만드세요.'\n    ]\n  }\n};\n\nconst voiceJson = {\n  version: 1,\n  model: 'supertonic-3',\n  voice: voiceCode,\n  speed: 1.04,\n  steps: 12,\n  seed: 84211,\n  processing: { kind: processingKind }\n};\n\nconst body = [\n  `- 신규 ID: \\`${id}\\` / 표시명: **${name}** (${description})`,\n  instruction ? `- 사용자 지침 반영: **${instruction}**${routedReason ? ` (${routedReason})` : ''}` : '- 기존 3인(비비=심야 라디오, 또리=8세 장난꾸러기, 봉프로=코인 직장인)과 겹치지 않는 포지션 설계',\n  `- Supertonic 3 보이스 레시피: \\`${voiceCode}\\` · \\`${processingKind}\\` / MV 프리셋: \\`${mvPreset}\\``,\n  '- 바로 적용 가능한 `packages/personas/profiles/' + id + '/` 스키마 초안 포함',\n  '',\n  ...(instruction ? ['## 0. 반영된 사용자 지침', `> ${instruction}`, ''] : []),\n  '## 1. `packages/personas/profiles/' + id + '/' + id + '.jsonc` 초안',\n  '```json',\n  JSON.stringify(profileJson, null, 2),\n  '```',\n  '',\n  '## 2. `packages/personas/profiles/' + id + '/voice.jsonc` 초안',\n  '```json',\n  JSON.stringify(voiceJson, null, 2),\n  '```',\n  '',\n  '## 3. Holobox 반영 체크리스트',\n  `1. \\`packages/personas/profiles/${id}/\\` 폴더 생성 및 위 두 파일 배치`,\n  `2. \\`packages/personas/profiles/index.ts\\`에 \\`'${id}'\\` 등록`,\n  `3. VRM 아바타(\\`${profileJson.assets.avatar}\\`)를 데이터 루트 assets에 배치`,\n  `4. 페르소나 음성 작업실(\\`http://127.0.0.1:4120/\\`)에서 \\`voice.jsonc\\` 미리듣기 및 \\`datasets/tts/${id}\\` 샘플 생성`,\n  `5. 생성 작업실(\\`http://127.0.0.1:4110/admin/generate#training\\`)에서 RVC v2 노래 모델 학습 후 \\`personas.json\\` 등록`\n].join('\\n');\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    project_name: inputs.project_name || 'Holobox 신규 방송인 개발',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    persona_id: id,\n    artifact: {\n      content_type: 'markdown',\n      title: `[신규 방송인] ${name} (${id}) 페르소나 개발 기획안`,\n      body,\n      media: [],\n      metadata: {\n        category: '신규 방송인 개발',\n        persona_id: id,\n        music_video_preset: mvPreset,\n        instruction: instruction || null,\n        routed_reason: routedReason || null,\n        tags: ['Holobox', '신규페르소나', name, 'Supertonic3'],\n        holobox_embed: {\n          persona: mvPreset === 'recess-notebook' ? 'ttori' : mvPreset === 'coin-chart' ? 'bongpro' : 'vivi',\n          theme: mvPreset === 'recess-notebook' ? 'ttori' : mvPreset === 'coin-chart' ? 'bongpro' : 'vivi',\n          personas: ['vivi', 'ttori', 'bongpro'],\n          overlay: false,\n          fit: 'fill',\n          align: 'auto',\n          preview_note: `신규 페르소나 '${id}' (${mvPreset} 프리뷰 무대)`\n        }\n      }\n    }\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-hb-persona-push",
+      "name": "Push Feed to Kok",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [760, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/feed",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{ $json.callback_token }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, source_name: 'Holobox 페르소나 기획기', project_name: $json.project_name, n8n_workflow_id: $workflow.id, n8n_execution_id: $execution.id, resume_url: '', artifact: $json.artifact, next_steps: [{ id: 'debut-broadcast', label: '데뷔 방송 기획안 생성', description: '신규 페르소나 기반 첫 방송 큐시트·오프닝 대본 생성', webhook_url: '/webhook/holobox-broadcast-plan' }, { id: 'debut-performance', label: '데뷔 춤·노래 챌린지 패키지 생성', description: '신규 페르소나 음색·컨셉에 맞춘 데뷔 퍼포먼스 제작안 생성', webhook_url: '/webhook/holobox-trend-performance' }] }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [[{ "node": "Build Persona Spec (Replaceable with LLM)", "type": "main", "index": 0 }]]
+    },
+    "Build Persona Spec (Replaceable with LLM)": {
+      "main": [[{ "node": "Push Feed to Kok", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

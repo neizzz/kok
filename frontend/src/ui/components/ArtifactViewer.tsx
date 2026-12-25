@@ -2,16 +2,32 @@ import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Code2, Eye, Pencil } from 'lucide-react';
-import type { ArtifactPayload } from '../../domain/entities/artifact.ts';
+import {
+  extractHoloboxEmbed,
+  type ArtifactPayload,
+} from '../../domain/entities/artifact.ts';
+import { HoloboxStageEmbed } from './HoloboxStageEmbed.tsx';
 
 interface ArtifactViewerProps {
   artifact: ArtifactPayload;
+  sourceName?: string;
+  jobTitle?: string;
   editable?: boolean;
   onChange?: (updated: ArtifactPayload) => void;
 }
 
-export function ArtifactViewer({ artifact, editable = false, onChange }: ArtifactViewerProps) {
+export function ArtifactViewer({
+  artifact,
+  sourceName,
+  jobTitle,
+  editable = false,
+  onChange,
+}: ArtifactViewerProps) {
   const [tab, setTab] = useState<'preview' | 'edit' | 'json'>('preview');
+  const holoboxEmbed = extractHoloboxEmbed(
+    { source_name: sourceName, title: jobTitle },
+    artifact,
+  );
 
   const tabBtn = (key: 'preview' | 'edit' | 'json', label: string, icon: React.ReactNode) => (
     <button
@@ -49,6 +65,10 @@ export function ArtifactViewer({ artifact, editable = false, onChange }: Artifac
       <div className="p-4 sm:p-5">
         {tab === 'preview' && (
           <div className="space-y-5">
+            {holoboxEmbed && (
+              <HoloboxStageEmbed config={holoboxEmbed} variant="detail" />
+            )}
+
             {artifact.media && artifact.media.length > 0 && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {artifact.media.map((m, idx) => (

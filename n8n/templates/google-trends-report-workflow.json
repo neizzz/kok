@@ -1,0 +1,134 @@
+{
+  "name": "[Trends] Google Trends 리포트 생성",
+  "nodes": [
+    {
+      "id": "node-gt-manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [180, 140],
+      "parameters": {}
+    },
+    {
+      "id": "node-gt-schedule-trigger",
+      "name": "Daily 9AM Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [180, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-gt-webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [180, 460],
+      "webhookId": "google-trends-report",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "google-trends-report",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-gt-prepare-params",
+      "name": "Prepare Params",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300],
+      "parameters": {
+        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\n\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\nlet geoRaw = String(inputs.geo || '').trim().toUpperCase().replace(/[^A-Z]/g, '');\nif (!geoRaw) {\n  if (/미국|\\bus\\b/i.test(instruction)) geoRaw = 'US';\n  else if (/일본|\\bjp\\b/i.test(instruction)) geoRaw = 'JP';\n  else geoRaw = 'KR';\n}\nconst geo = geoRaw || 'KR';\nconst topN = Math.min(20, Math.max(3, Number(inputs.top_n || 10) || 10));\nconst focusKeyword = String(inputs.focus_keyword || '').trim();\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    geo,\n    top_n: topN,\n    focus_keyword: focusKeyword,\n    instruction,\n    routed_reason: routedReason,\n    project_name: String(inputs.project_name || '구글 트렌드 리포트').trim(),\n    callback_base_url: String(payload.callback_base_url || 'http://host.docker.internal:24200').trim(),\n    callback_token: String(payload.callback_token || 'kok-dev-secret-change-me').trim(),\n    rss_url: `https://trends.google.com/trending/rss?geo=${encodeURIComponent(geo)}`\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-gt-fetch-rss",
+      "name": "Fetch Google Trends RSS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.rss_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "rssXml"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "node-gt-build-report",
+      "name": "Parse Trends & Build Report (Extendable with LLM)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [980, 300],
+      "parameters": {
+        "jsCode": "// 실제 운영 시 이 노드 뒤에 OpenAI / Gemini / OpenRouter 노드를 추가해 심층 인사이트 요약을 보강할 수 있습니다.\nconst params = $('Prepare Params').first().json;\nconst fetched = $input.first().json;\nconst xml = String(fetched.rssXml ?? fetched.data ?? '');\n\nfunction decodeXml(str) {\n  return String(str || '')\n    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n    .replace(/&amp;/g, '&')\n    .replace(/&lt;/g, '<')\n    .replace(/&gt;/g, '>')\n    .replace(/&quot;/g, '\"')\n    .replace(/&apos;/g, \"'\")\n    .replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(Number(n)))\n    .trim();\n}\n\nfunction pickTag(block, tag) {\n  const re = new RegExp(`<${tag}[^>]*>([\\\\s\\\\S]*?)<\\/${tag}>`, 'i');\n  const m = block.match(re);\n  return m ? decodeXml(m[1]) : '';\n}\n\nfunction parseTrafficScore(traffic) {\n  const cleaned = String(traffic || '').replace(/[^0-9KMkm]/g, '').toUpperCase();\n  if (!cleaned) return 0;\n  if (cleaned.endsWith('M')) return Number(cleaned.slice(0, -1)) * 1_000_000;\n  if (cleaned.endsWith('K')) return Number(cleaned.slice(0, -1)) * 1_000;\n  return Number(cleaned) || 0;\n}\n\nconst itemBlocks = xml.match(/<item>[\\s\\S]*?<\\/item>/gi) || [];\nconst parsedItems = itemBlocks.map((block) => {\n  const title = pickTag(block, 'title');\n  const traffic = pickTag(block, 'ht:approx_traffic') || '-';\n  const pubDate = pickTag(block, 'pubDate');\n  const picture = pickTag(block, 'ht:picture');\n  const pictureSource = pickTag(block, 'ht:picture_source');\n  const newsBlocks = block.match(/<ht:news_item>[\\s\\S]*?<\\/ht:news_item>/gi) || [];\n  const news = newsBlocks.map((nb) => ({\n    title: pickTag(nb, 'ht:news_item_title'),\n    url: pickTag(nb, 'ht:news_item_url'),\n    source: pickTag(nb, 'ht:news_item_source')\n  })).filter((n) => n.title);\n\n  return {\n    title,\n    traffic,\n    trafficScore: parseTrafficScore(traffic),\n    pubDate,\n    picture,\n    pictureSource,\n    news\n  };\n}).filter((it) => it.title);\n\nconst focus = params.focus_keyword.toLowerCase();\nconst filtered = focus\n  ? parsedItems.filter((it) =>\n      it.title.toLowerCase().includes(focus) ||\n      it.news.some((n) => n.title.toLowerCase().includes(focus))\n    )\n  : parsedItems;\n\nconst selected = (filtered.length > 0 ? filtered : parsedItems)\n  .sort((a, b) => b.trafficScore - a.trafficScore)\n  .slice(0, params.top_n);\n\nconst nowKst = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });\nconst dateBadge = new Date().toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' });\nconst topKeywords = selected.map((it) => it.title);\nconst top3 = selected.slice(0, 3);\n\nconst tableRows = selected.map((it, idx) => {\n  const lead = it.news[0];\n  const headline = lead ? `${lead.title.replace(/\\|/g, '/')} (${lead.source || '뉴스'})` : '관련 기사 없음';\n  return `| ${idx + 1} | **${it.title.replace(/\\|/g, '/')}** | ${it.traffic} | ${headline} |`;\n});\n\nconst detailSections = selected.slice(0, 5).map((it, idx) => {\n  const links = it.news.slice(0, 3).map((n) =>\n    n.url ? `  - [${n.title}](${n.url}) — *${n.source || '출처'}*` : `  - ${n.title} — *${n.source || '출처'}*`\n  );\n  return [\n    `### ${idx + 1}. ${it.title} (추정 검색량 ${it.traffic})`,\n    ...(links.length > 0 ? links : ['  - 관련 기사 요약 없음'])\n  ].join('\\n');\n});\n\nconst heroItem = selected.find((it) => it.picture);\nconst media = heroItem\n  ? [{ type: 'image', url: heroItem.picture, caption: `${heroItem.title} (${heroItem.pictureSource || 'Google Trends'})` }]\n  : [];\n\nconst bullets = [\n  `- 수집 기준: **Google Trends (${params.geo})** · ${nowKst} 기준 상위 **${selected.length}개** 급상승 검색어`,\n  top3.length > 0\n    ? `- 핵심 급상승 Top 3: ${top3.map((it) => `**${it.title}**(${it.traffic})`).join(', ')}`\n    : '- 수집된 급상승 검색어가 없습니다.',\n  selected[0]?.news[0]\n    ? `- 대표 이슈: ${selected[0].news[0].title} (${selected[0].news[0].source || '뉴스'})`\n    : '- 대표 관련 기사 정보를 확인하세요.',\n  params.instruction\n    ? `- 사용자 지침 반영: **${params.instruction}**${params.routed_reason ? ` (${params.routed_reason})` : ''}`\n    : '- 아래 다음 단계 버튼으로 이 트렌드를 Holobox 방송 기획안이나 춤·노래 챌린지 소재로 즉시 확장할 수 있습니다.'\n];\n\nconst body = [\n  ...bullets,\n  '',\n  `## 1. 실시간 급상승 키워드 Top ${selected.length}`,\n  '| 순위 | 키워드 | 추정 검색량 | 대표 관련 기사 |',\n  '| :---: | :--- | :---: | :--- |',\n  ...(tableRows.length > 0 ? tableRows : ['| - | 수집된 데이터 없음 | - | - |']),\n  '',\n  '## 2. 주요 이슈 상세 브리핑 (Top 5)',\n  ...(detailSections.length > 0 ? detailSections : ['수집된 이슈가 없습니다.']),\n  '',\n  '## 3. 콘텐츠 · 방송 활용 포인트',\n  `- **요약/브리핑형**: 상위 키워드(${topKeywords.slice(0, 3).join(', ')})를 1분 데일리 트렌드 카드로 구성`,\n  '- **Holobox 토크 연계**: 확인된 기사 사실만 다루고, 루머·스포일러성 이슈는 제외해 방송 소재로 활용',\n  '- **후속 자동화**: 하단 `다음 단계 실행`에서 방송 기획안 또는 SNS 요약본을 바로 생성'\n].join('\\n');\n\nconst titleSuffix = focus ? ` (${params.focus_keyword})` : '';\nconst leadLabel = topKeywords.slice(0, 2).join(' · ') || '데일리 요약';\n\nreturn [{\n  json: {\n    ...params,\n    top_keywords: topKeywords,\n    item_count: selected.length,\n    artifact: {\n      content_type: 'markdown',\n      title: `[Google Trends ${params.geo}] ${dateBadge} 리포트${titleSuffix} — ${leadLabel}`,\n      body,\n      media,\n      metadata: {\n        category: `구글 트렌드 · ${params.geo}`,\n        geo: params.geo,\n        item_count: selected.length,\n        top_keywords: topKeywords.slice(0, 5),\n        collected_at: new Date().toISOString(),\n        instruction: params.instruction || null,\n        routed_reason: params.routed_reason || null,\n        tags: ['GoogleTrends', params.geo, ...topKeywords.slice(0, 2)]\n      }\n    }\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-gt-push-kok",
+      "name": "Push Report to Kok",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1260, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/feed",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{ $json.callback_token }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, source_name: 'Google Trends 리포트 생성기', project_name: $json.project_name, n8n_workflow_id: $workflow.id, n8n_execution_id: $execution.id, resume_url: '', artifact: $json.artifact, next_steps: [{ id: 'trend-to-holobox-broadcast', label: '이 트렌드로 Holobox 방송 기획안 생성', description: '수집된 구글 트렌드 키워드를 반영한 Holobox 방송 큐시트·대본 생성', webhook_url: '/webhook/holobox-broadcast-plan' }, { id: 'trend-to-holobox-performance', label: '이 트렌드로 Holobox 춤·노래 제작안 생성', description: '트렌드 이슈를 방송인별 춤·노래 챌린지 제작안으로 확장', webhook_url: '/webhook/holobox-trend-performance' }] }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [[{ "node": "Prepare Params", "type": "main", "index": 0 }]]
+    },
+    "Daily 9AM Trigger": {
+      "main": [[{ "node": "Prepare Params", "type": "main", "index": 0 }]]
+    },
+    "Webhook Trigger": {
+      "main": [[{ "node": "Prepare Params", "type": "main", "index": 0 }]]
+    },
+    "Prepare Params": {
+      "main": [[{ "node": "Fetch Google Trends RSS", "type": "main", "index": 0 }]]
+    },
+    "Fetch Google Trends RSS": {
+      "main": [[{ "node": "Parse Trends & Build Report (Extendable with LLM)", "type": "main", "index": 0 }]]
+    },
+    "Parse Trends & Build Report (Extendable with LLM)": {
+      "main": [[{ "node": "Push Report to Kok", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -115,6 +115,40 @@ export interface ProjectGroup {
   items: EnrichedJobItem[];
 }
 
+export const INSTRUCTION_ROUTER_WEBHOOK_URL = '/webhook/kok-instruction-router';
+
+export function buildInstructionInputs(
+  instruction: string,
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const trimmed = instruction.trim();
+  if (!trimmed) {
+    return { ...extra };
+  }
+  return {
+    ...extra,
+    instruction: trimmed,
+  };
+}
+
+export function buildAutoRouteNextStepPayload(params: {
+  instruction: string;
+  saveBeforeRun: boolean;
+}): {
+  label: string;
+  webhook_url: string;
+  inputs: Record<string, unknown>;
+  save_before_run: boolean;
+} {
+  const trimmed = params.instruction.trim();
+  return {
+    label: '지침 자동 라우팅',
+    webhook_url: INSTRUCTION_ROUTER_WEBHOOK_URL,
+    inputs: buildInstructionInputs(trimmed, { routing_mode: 'auto' }),
+    save_before_run: params.saveBeforeRun,
+  };
+}
+
 export function shouldPollJob(status?: JobStatus): boolean {
   return status === 'running' || status === 'queued' || status === 'waiting_review';
 }

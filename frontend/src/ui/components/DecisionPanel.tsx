@@ -1,12 +1,21 @@
 import { useState } from 'react';
-import { ArrowRight, Bookmark, Check, Play, Send, Trash2 } from 'lucide-react';
+import { ArrowRight, Bookmark, Check, Play, Send, Sparkles, Trash2 } from 'lucide-react';
 import type { TriggerNextStepsInput } from '../../application/ports/gateways.ts';
-import type {
-  Checkpoint,
-  DecisionAction,
-  JobStatus,
-  NextStepAction,
+import {
+  buildAutoRouteNextStepPayload,
+  buildInstructionInputs,
+  type Checkpoint,
+  type DecisionAction,
+  type JobStatus,
+  type NextStepAction,
 } from '../../domain/entities/job.ts';
+
+const QUICK_INSTRUCTION_CHIPS = [
+  '봉프로 말투로 텐션 높여 방송 대본 재구성해줘',
+  '비비·또리·봉프로 춤·노래 챌린지 제작안 만들어줘',
+  '신규 방송인 페르소나 기획안 만들어줘',
+  '구글 트렌드 KR 최신 리포트 다시 수집해줘',
+];
 
 interface DecisionPanelProps {
   jobStatus: JobStatus;
@@ -34,6 +43,7 @@ export function DecisionPanel({
   onTriggerNextSteps,
 }: DecisionPanelProps) {
   const [selectedStepIds, setSelectedStepIds] = useState<string[]>([]);
+  const [instruction, setInstruction] = useState('');
   const [customWebhook, setCustomWebhook] = useState('');
   const [customLabel, setCustomLabel] = useState('');
 
@@ -136,6 +146,55 @@ export function DecisionPanel({
             )}
           </div>
 
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-slate-800">
+                실행 지침 (프롬프트 · 선택 입력)
+              </label>
+              <span className="text-[11px] text-slate-400">
+                선택한 워크플로 또는 자동 라우터의 inputs.instruction으로 전달
+              </span>
+            </div>
+            <textarea
+              rows={2}
+              value={instruction}
+              onChange={(e) => setInstruction(e.target.value)}
+              placeholder="예: 이 트렌드를 봉프로 말투로 3분 방송 대본으로 재구성해줘 / 또리 버전 춤 챌린지 제작안 만들어줘"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {QUICK_INSTRUCTION_CHIPS.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setInstruction(chip)}
+                    className="px-2 py-1 rounded-md bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-[11px] text-slate-600 hover:text-indigo-700 transition-colors"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                disabled={isTriggeringNextSteps || !instruction.trim()}
+                onClick={() => {
+                  onTriggerNextSteps(
+                    buildAutoRouteNextStepPayload({
+                      instruction,
+                      saveBeforeRun: isWaiting,
+                    }),
+                  );
+                  setInstruction('');
+                }}
+                className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-semibold shadow-xs transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                지침으로 적절한 워크플로 자동 실행
+              </button>
+            </div>
+          </div>
+
           {nextSteps.length === 1 && nextSteps[0] && (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-indigo-200 bg-indigo-50/40">
               <div className="min-w-0">
@@ -147,16 +206,18 @@ export function DecisionPanel({
               <button
                 type="button"
                 disabled={isTriggeringNextSteps}
-                onClick={() =>
+                onClick={() => {
                   onTriggerNextSteps({
                     action_ids: [nextSteps[0].id],
+                    inputs: buildInstructionInputs(instruction),
                     save_before_run: isWaiting,
-                  })
-                }
+                  });
+                  setInstruction('');
+                }}
                 className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-semibold transition-colors"
               >
                 <Play className="w-4 h-4" />
-                다음 단계 실행
+                {instruction.trim() ? '지침 포함 실행' : '다음 단계 실행'}
               </button>
             </div>
           )}
@@ -204,12 +265,14 @@ export function DecisionPanel({
                       <button
                         type="button"
                         disabled={isTriggeringNextSteps}
-                        onClick={() =>
+                        onClick={() => {
                           onTriggerNextSteps({
                             action_ids: [step.id],
+                            inputs: buildInstructionInputs(instruction),
                             save_before_run: isWaiting,
-                          })
-                        }
+                          });
+                          setInstruction('');
+                        }}
                         className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold transition-colors"
                       >
                         실행
@@ -228,9 +291,11 @@ export function DecisionPanel({
                     onClick={() => {
                       onTriggerNextSteps({
                         action_ids: selectedStepIds,
+                        inputs: buildInstructionInputs(instruction),
                         save_before_run: isWaiting,
                       });
                       setSelectedStepIds([]);
+                      setInstruction('');
                     }}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold shadow-xs transition-colors"
                   >
@@ -268,10 +333,12 @@ export function DecisionPanel({
                   onTriggerNextSteps({
                     label: customLabel.trim() || '다음 단계',
                     webhook_url: customWebhook.trim(),
+                    inputs: buildInstructionInputs(instruction),
                     save_before_run: isWaiting,
                   });
                   setCustomWebhook('');
                   setCustomLabel('');
+                  setInstruction('');
                 }}
                 className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-semibold"
               >

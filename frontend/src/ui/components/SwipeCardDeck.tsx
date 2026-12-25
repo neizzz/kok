@@ -11,6 +11,7 @@ import {
   FileText,
   Loader2,
   Play,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { buildCardPreview, formatRelativeTime } from '../../domain/entities/artifact.ts';
@@ -23,6 +24,7 @@ import {
   type SwipeDecisionAction,
 } from '../../domain/entities/job.ts';
 import { getProjectColorOption, type Project } from '../../domain/entities/project.ts';
+import { HoloboxStageEmbed } from './HoloboxStageEmbed.tsx';
 
 export interface SwipeDeckItem {
   job: Job;
@@ -38,7 +40,8 @@ interface SwipeCardDeckProps {
   now: Date;
   isSubmitting: boolean;
   onDecide: (item: SwipeDeckItem, action: SwipeDecisionAction) => void;
-  onRunNextSteps: (item: SwipeDeckItem, actionIds: string[]) => void;
+  onRunNextSteps: (item: SwipeDeckItem, actionIds: string[], instruction?: string) => void;
+  onRunWithInstruction: (item: SwipeDeckItem, instruction: string) => void;
   onSkipNext: () => void;
   onRestorePrevious: () => void;
 }
@@ -53,6 +56,7 @@ export function SwipeCardDeck({
   isSubmitting,
   onDecide,
   onRunNextSteps,
+  onRunWithInstruction,
   onSkipNext,
   onRestorePrevious,
 }: SwipeCardDeckProps) {
@@ -66,6 +70,7 @@ export function SwipeCardDeck({
   const [exitDirection, setExitDirection] = useState<'left' | 'right' | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedStepIds, setSelectedStepIds] = useState<string[]>([]);
+  const [instruction, setInstruction] = useState('');
 
   const pointerStartRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const dragLockedRef = useRef<'horizontal' | 'vertical' | null>(null);
@@ -80,6 +85,7 @@ export function SwipeCardDeck({
     setExitDirection(null);
     setPickerOpen(false);
     setSelectedStepIds([]);
+    setInstruction('');
     pointerStartRef.current = null;
     dragLockedRef.current = null;
   }, [activeJobId]);
@@ -115,12 +121,25 @@ export function SwipeCardDeck({
 
   const triggerNextSteps = (actionIds: string[]) => {
     if (!activeItem || !canInteract || actionIds.length === 0) return;
+    const trimmedInstruction = instruction.trim();
     setIsDragging(false);
     setExitDirection('right');
     setDragX(FLY_OUT_X);
 
     exitTimerRef.current = window.setTimeout(() => {
-      onRunNextSteps(activeItem, actionIds);
+      onRunNextSteps(activeItem, actionIds, trimmedInstruction);
+    }, 180);
+  };
+
+  const triggerAutoRouteInstruction = () => {
+    const trimmedInstruction = instruction.trim();
+    if (!activeItem || !canInteract || !trimmedInstruction) return;
+    setIsDragging(false);
+    setExitDirection('right');
+    setDragX(FLY_OUT_X);
+
+    exitTimerRef.current = window.setTimeout(() => {
+      onRunWithInstruction(activeItem, trimmedInstruction);
     }, 180);
   };
 
@@ -161,7 +180,7 @@ export function SwipeCardDeck({
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!canInteract) return;
     const target = e.target as HTMLElement;
-    if (target.closest('a, button, input, textarea')) return;
+    if (target.closest('a, button, input, textarea, iframe')) return;
 
     pointerStartRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
     dragLockedRef.current = null;
@@ -337,15 +356,23 @@ export function SwipeCardDeck({
                 {preview.title}
               </h2>
 
-              {preview.thumbnailUrl && (
-                <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-100 aspect-[16/9]">
-                  <img
-                    src={preview.thumbnailUrl}
-                    alt={preview.title}
-                    draggable={false}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
+              {preview.holoboxEmbed ? (
+                <HoloboxStageEmbed
+                  config={preview.holoboxEmbed}
+                  variant="card"
+                  disablePointerEvents={isDragging}
+                />
+              ) : (
+                preview.thumbnailUrl && (
+                  <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-100 aspect-[16/9]">
+                    <img
+                      src={preview.thumbnailUrl}
+                      alt={preview.title}
+                      draggable={false}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )
               )}
 
               {activeItem.isLoadingDetail ? (
@@ -452,6 +479,33 @@ export function SwipeCardDeck({
             <Bookmark className="w-4 h-4" />
             저장하기
           </button>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-2.5 shadow-xs space-y-2">
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              value={instruction}
+              onChange={(e) => setInstruction(e.target.value)}
+              placeholder="지침 입력 (예: 봉프로 스타일 춤 챌린지로 변환해줘)"
+              className="flex-1 min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-indigo-500 focus:outline-none"
+            />
+            <button
+              type="button"
+              disabled={!canInteract || !instruction.trim()}
+              onClick={triggerAutoRouteInstruction}
+              title="지침에 맞는 워크플로를 자동으로 선택해 실행합니다"
+              className="shrink-0 inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-semibold transition-colors"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              자동 실행
+            </button>
+          </div>
+          {instruction.trim() && nextSteps.length > 0 && (
+            <p className="text-[11px] text-indigo-600 px-0.5">
+              아래 다음 단계 버튼을 누르면 입력한 지침이 함께 전달됩니다.
+            </p>
+          )}
         </div>
 
         {nextSteps.length === 1 && nextSteps[0] && (

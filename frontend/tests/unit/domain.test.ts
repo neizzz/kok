@@ -2,17 +2,23 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   buildCardPreview,
+  buildHoloboxEmbedIframeSrc,
   extractBullets,
+  extractHoloboxEmbed,
   formatRelativeTime,
   formatSavedDateLabel,
+  resolveHoloboxEmbedBaseUrl,
 } from '../../src/domain/entities/artifact.ts';
 import {
+  buildAutoRouteNextStepPayload,
   buildCategoryTabs,
+  buildInstructionInputs,
   buildProjectFilterTabs,
   computeSwipeQueue,
   enrichJobsForList,
   filterAndSortJobs,
   groupJobsByProject,
+  INSTRUCTION_ROUTER_WEBHOOK_URL,
   type Job,
 } from '../../src/domain/entities/job.ts';
 import {
@@ -188,5 +194,94 @@ describe('Domain Entities & Business Rules', () => {
       resolveExternalBrowserUrl('http://localhost:5678/workflow/1', 'localhost'),
       'http://localhost:5678/workflow/1',
     );
+  });
+
+  it('extracts Holobox embed config for Holobox feeds and builds iframe src cleanly', () => {
+    const holoboxJob = makeJob({
+      source_name: 'Holobox 트렌드 춤·노래 생성기',
+      final_artifact: {
+        content_type: 'markdown',
+        title: '[트렌드 춤·노래] 챌린지 제작안',
+        body: '- 테스트',
+        media: [],
+        metadata: {
+          category: '트렌드 춤·노래',
+          target_personas: ['vivi', 'ttori', 'bongpro'],
+          tags: ['Holobox', '춤노래'],
+        },
+      },
+    });
+
+    const embed = extractHoloboxEmbed(holoboxJob, holoboxJob.final_artifact);
+    assert.ok(embed);
+    assert.equal(embed.persona, 'vivi');
+    assert.deepEqual(embed.personas, ['vivi', 'ttori', 'bongpro']);
+    assert.equal(embed.initialAction, 'dance');
+
+    const localBase = resolveHoloboxEmbedBaseUrl({
+      viewerHostname: 'localhost',
+      viewerProtocol: 'http:',
+    });
+    assert.equal(localBase, 'http://127.0.0.1:4100/embed');
+
+    const remoteBase = resolveHoloboxEmbedBaseUrl({
+      explicitUrl: 'http://127.0.0.1:4100/embed',
+      viewerHostname: 'kok.cchsv.me',
+      viewerProtocol: 'https:',
+    });
+    assert.equal(remoteBase, 'https://holobox.cchsv.me/embed');
+
+    const built = buildHoloboxEmbedIframeSrc(embed, remoteBase);
+    assert.equal(built.targetOrigin, 'https://holobox.cchsv.me');
+    assert.equal(
+      built.src,
+      'https://holobox.cchsv.me/embed?persona=vivi&theme=vivi&overlay=0&fit=fill&align=auto',
+    );
+  });
+
+  it('falls back to matching preview persona for new Holobox persona drafts', () => {
+    const draft = makeJob({
+      source_name: 'Holobox 페르소나 기획기',
+      final_artifact: {
+        content_type: 'markdown',
+        title: '[신규 방송인] 닥터큐 (drq)',
+        body: '- 신규 방송인',
+        media: [],
+        metadata: {
+          persona_id: 'drq',
+          music_video_preset: 'coin-chart',
+          tags: ['Holobox'],
+        },
+      },
+    });
+
+    const embed = extractHoloboxEmbed(draft, draft.final_artifact);
+    assert.ok(embed);
+    assert.equal(embed.persona, 'bongpro');
+    assert.match(embed.previewNote ?? '', /drq/);
+  });
+
+  it('returns null Holobox embed for non-Holobox feeds', () => {
+    const regularJob = makeJob();
+    assert.equal(extractHoloboxEmbed(regularJob, regularJob.final_artifact), null);
+  });
+
+  it('builds instruction inputs and auto-route webhook payload cleanly', () => {
+    assert.deepEqual(buildInstructionInputs('   '), {});
+    assert.deepEqual(buildInstructionInputs('  봉프로 스타일로 춤 만들어줘  ', { persona_id: 'bongpro' }), {
+      persona_id: 'bongpro',
+      instruction: '봉프로 스타일로 춤 만들어줘',
+    });
+
+    const autoPayload = buildAutoRouteNextStepPayload({
+      instruction: ' 또리 버전으로 방송 대본 짜줘 ',
+      saveBeforeRun: true,
+    });
+    assert.equal(autoPayload.webhook_url, INSTRUCTION_ROUTER_WEBHOOK_URL);
+    assert.equal(autoPayload.save_before_run, true);
+    assert.deepEqual(autoPayload.inputs, {
+      routing_mode: 'auto',
+      instruction: '또리 버전으로 방송 대본 짜줘',
+    });
   });
 });
