@@ -157,7 +157,7 @@ export function InboxPage() {
   const savedCount = stats?.completed ?? 0;
 
   return (
-    <div className="min-h-[calc(100vh-10rem)] flex flex-col items-center justify-center py-2">
+    <div className="min-h-[calc(100dvh-9rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex flex-col items-center justify-center py-2">
       {inProgressCount > 0 && (
         <Link
           to="/saved?view=all&status=running"

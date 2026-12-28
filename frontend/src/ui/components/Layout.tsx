@@ -27,8 +27,8 @@ export function Layout() {
     }`;
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div className="min-h-dvh flex flex-col bg-slate-50">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <div className="max-w-5xl mx-auto px-4 h-12 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-lg bg-slate-900 flex items-center justify-center">
@@ -53,15 +53,15 @@ export function Layout() {
         </div>
       </header>
 
-      <main className="flex-1 min-w-0">
-        <div className="max-w-5xl mx-auto px-4 py-4 pb-24">
+      <main className="flex-1 min-w-0 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+        <div className="max-w-5xl mx-auto px-4 py-4 pb-[calc(5.25rem+env(safe-area-inset-bottom))]">
           <Outlet />
         </div>
       </main>
 
       <nav
         aria-label="하단 메뉴"
-        className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 pb-[env(safe-area-inset-bottom)]"
+        className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
       >
         <div className="max-w-md mx-auto grid grid-cols-3">
           <NavLink to="/" end className={bottomNavClass}>

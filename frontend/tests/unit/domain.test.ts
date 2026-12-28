@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  formatBuildTime,
+  formatVersionLabel,
+  getDisplayModeLabel,
+  isStandaloneDisplayMode,
+} from '../../src/domain/entities/appInfo.ts';
 import {
   buildCardPreview,
   buildHoloboxEmbedIframeSrc,
@@ -283,5 +292,48 @@ describe('Domain Entities & Business Rules', () => {
       routing_mode: 'auto',
       instruction: '또리 버전으로 방송 대본 짜줘',
     });
+  });
+
+  it('formats app version metadata and classifies PWA display modes cleanly', () => {
+    assert.equal(
+      formatVersionLabel({ version: '0.1.0', commitSha: '73f26d2', buildTime: '' }),
+      'v0.1.0 (73f26d2)',
+    );
+    assert.equal(
+      formatVersionLabel({ version: 'v0.2.0', commitSha: '', buildTime: '' }),
+      'v0.2.0',
+    );
+    assert.equal(isStandaloneDisplayMode('fullscreen'), true);
+    assert.equal(isStandaloneDisplayMode('standalone'), true);
+    assert.equal(isStandaloneDisplayMode('browser'), false);
+    assert.equal(getDisplayModeLabel('fullscreen'), '전체 화면 앱 (PWA)');
+    assert.equal(getDisplayModeLabel('browser'), '웹 브라우저');
+    assert.match(formatBuildTime('2026-12-28T04:30:00.000Z'), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+    assert.equal(formatBuildTime('invalid'), '');
+  });
+
+  it('ships a valid fullscreen PWA manifest and referenced icon files', () => {
+    const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public');
+    const manifestPath = path.join(publicDir, 'manifest.webmanifest');
+    assert.equal(existsSync(manifestPath), true);
+
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf-8')) as {
+      name: string;
+      display: string;
+      display_override: string[];
+      icons: Array<{ src: string; sizes: string; purpose?: string }>;
+    };
+
+    assert.equal(manifest.name, 'Kok Studio');
+    assert.equal(manifest.display, 'fullscreen');
+    assert.deepEqual(manifest.display_override.slice(0, 2), ['fullscreen', 'standalone']);
+    assert.ok(manifest.icons.length >= 4);
+
+    for (const icon of manifest.icons) {
+      const iconPath = path.join(publicDir, icon.src.replace(/^\//, ''));
+      assert.equal(existsSync(iconPath), true, `Missing manifest icon: ${icon.src}`);
+    }
+    assert.equal(existsSync(path.join(publicDir, 'icons/apple-touch-icon.png')), true);
+    assert.equal(existsSync(path.join(publicDir, 'sw.js')), true);
   });
 });

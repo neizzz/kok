@@ -36,7 +36,7 @@ export function ToastViewport() {
     <div
       aria-live="polite"
       aria-atomic="false"
-      className="fixed z-50 top-16 inset-x-3 md:top-4 md:left-auto md:right-4 md:w-full md:max-w-sm space-y-2 pointer-events-none"
+      className="fixed z-50 top-[calc(3.5rem+env(safe-area-inset-top))] inset-x-3 md:top-[calc(1rem+env(safe-area-inset-top))] md:left-auto md:right-4 md:w-full md:max-w-sm space-y-2 pointer-events-none"
     >
       {toasts.map((item) => {
         const style = VARIANT_STYLES[item.variant];
