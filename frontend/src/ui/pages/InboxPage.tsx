@@ -112,7 +112,7 @@ export function InboxPage() {
 
   return (
     <div
-      className={`w-full min-h-[calc(100dvh-4.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex flex-col items-center ${
+      className={`w-full flex-1 min-h-0 flex flex-col items-center ${
         hasDeck ? 'justify-start' : 'justify-center py-2'
       }`}
     >

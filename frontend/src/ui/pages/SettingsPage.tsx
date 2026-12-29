@@ -23,7 +23,6 @@ import {
 import {
   formatBuildTime,
   formatVersionLabel,
-  getDisplayModeLabel,
 } from '../../domain/entities/appInfo.ts';
 import { formatRelativeTime } from '../../domain/entities/artifact.ts';
 import {
@@ -195,27 +194,22 @@ export function SettingsPage() {
               앱 설치 및 정보
             </h2>
           </div>
-          <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded bg-soft text-charcoal text-[11px] font-mono font-semibold">
-            {versionLabel}
+          <span className="shrink-0 inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center px-2 py-0.5 rounded bg-soft text-charcoal text-[11px] font-mono font-semibold">
+              {versionLabel}
+            </span>
+            {pwaState.isInstalled && (
+              <CheckCircle2 className="w-4.5 h-4.5 text-olive" aria-label="앱으로 설치되어 실행 중" />
+            )}
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
-          <div>
-            <div className="text-muted">현재 버전</div>
-            <div className="mt-0.5 font-mono font-semibold text-ink">{versionLabel}</div>
+        {buildTimeLabel && (
+          <div className="text-xs border-t border-soft pt-3">
+            <div className="text-muted">빌드 시각</div>
+            <div className="mt-0.5 font-mono text-body">{buildTimeLabel}</div>
           </div>
-          <div>
-            <div className="text-muted">실행 모드</div>
-            <div className="mt-0.5 font-semibold text-ink">{getDisplayModeLabel(pwaState.displayMode)}</div>
-          </div>
-          {buildTimeLabel && (
-            <div className="col-span-2">
-              <div className="text-muted">빌드 시각</div>
-              <div className="mt-0.5 font-mono text-body">{buildTimeLabel}</div>
-            </div>
-          )}
-        </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-2.5 border-t border-soft pt-4">
           {pwaState.hasUpdate && (
@@ -229,12 +223,7 @@ export function SettingsPage() {
             </button>
           )}
 
-          {pwaState.isInstalled ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-olive-tint border border-olive-line text-olive text-xs font-semibold">
-              <CheckCircle2 className="w-4 h-4" />
-              앱으로 설치되어 전체 화면으로 실행 중
-            </span>
-          ) : pwaState.canInstall ? (
+          {pwaState.canInstall ? (
             <button
               type="button"
               onClick={() => void handleInstallPwa()}
@@ -343,7 +332,7 @@ export function SettingsPage() {
                   value={n8nApiKey}
                   onChange={(e) => setN8nApiKey(e.target.value)}
                   placeholder="n8n_api_..."
-                  className="w-full rounded-lg border border-line-soft px-3 py-2 text-sm font-mono focus:border-teal focus:outline-none"
+                  className="w-full rounded-lg border border-line-soft px-3 py-2 text-sm font-mono focus:border-gold focus:outline-none"
                 />
               </div>
 
@@ -356,7 +345,7 @@ export function SettingsPage() {
                   value={n8nPublicUrl}
                   onChange={(e) => setN8nPublicUrl(e.target.value)}
                   placeholder="https://n8n.example.com 또는 http://localhost:5678"
-                  className="w-full rounded-lg border border-line-soft px-3 py-2 text-sm font-mono focus:border-teal focus:outline-none"
+                  className="w-full rounded-lg border border-line-soft px-3 py-2 text-sm font-mono focus:border-gold focus:outline-none"
                 />
                 <p className="text-[11px] text-faint mt-1">
                   &lsquo;n8n 에디터 열기&rsquo; 버튼에 사용됩니다. 외부 도메인 또는 LAN IP 주소를 입력하세요.
@@ -446,7 +435,7 @@ export function SettingsPage() {
                 onChange={(e) => setPairingLabel(e.target.value)}
                 placeholder="메모 (선택, 예: 내 갤럭시)"
                 maxLength={80}
-                className="flex-1 min-w-0 rounded-lg border border-line-soft px-3 py-2 text-xs text-charcoal focus:border-teal focus:outline-none"
+                className="flex-1 min-w-0 rounded-lg border border-line-soft px-3 py-2 text-xs text-charcoal focus:border-gold focus:outline-none"
               />
               <button
                 type="button"

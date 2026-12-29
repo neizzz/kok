@@ -161,7 +161,7 @@ export function JobDetailPage() {
                         : undefined;
                       review.assignProject(nextId, nextName);
                     }}
-                    className="max-w-[170px] rounded border border-line bg-white px-2 py-1 text-xs font-medium text-body hover:border-line-soft focus:border-teal focus:outline-none disabled:opacity-50"
+                    className="max-w-[170px] rounded border border-line bg-white px-2 py-1 text-xs font-medium text-body hover:border-line-soft focus:border-gold focus:outline-none disabled:opacity-50"
                   >
                     <option value="">미분류</option>
                     {projects.map((p) => (

@@ -235,7 +235,7 @@ export function DecisionPanel({
               value={instruction}
               onChange={(e) => setInstruction(e.target.value)}
               placeholder="예: 이 트렌드를 봉프로 말투로 3분 방송 대본으로 재구성해줘 / 또리 버전 춤 챌린지 제작안 만들어줘"
-              className="w-full rounded-lg border border-line-soft bg-white px-3 py-2 text-xs text-charcoal placeholder:text-faint focus:border-teal focus:outline-none"
+              className="w-full rounded-lg border border-line-soft bg-white px-3 py-2 text-xs text-charcoal placeholder:text-faint focus:border-gold focus:outline-none"
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-1.5">
@@ -429,14 +429,14 @@ export function DecisionPanel({
                 value={customLabel}
                 onChange={(e) => setCustomLabel(e.target.value)}
                 placeholder="단계 이름 (예: 노션 발행)"
-                className="sm:w-44 rounded-lg border border-line-soft px-3 py-2 text-xs focus:border-teal focus:outline-none"
+                className="sm:w-44 rounded-lg border border-line-soft px-3 py-2 text-xs focus:border-gold focus:outline-none"
               />
               <input
                 type="text"
                 value={customWebhook}
                 onChange={(e) => setCustomWebhook(e.target.value)}
                 placeholder="/webhook/my-next-step 또는 전체 URL"
-                className="flex-1 rounded-lg border border-line-soft px-3 py-2 text-xs font-mono focus:border-teal focus:outline-none"
+                className="flex-1 rounded-lg border border-line-soft px-3 py-2 text-xs font-mono focus:border-gold focus:outline-none"
               />
               <button
                 type="button"

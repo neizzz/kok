@@ -139,7 +139,7 @@ export function ArtifactViewer({
                 type="text"
                 value={artifact.title}
                 onChange={(e) => onChange({ ...artifact, title: e.target.value })}
-                className="w-full rounded-lg bg-white text-ink border border-line-soft px-3 py-2 text-sm focus:border-teal focus:outline-none"
+                className="w-full rounded-lg bg-white text-ink border border-line-soft px-3 py-2 text-sm focus:border-gold focus:outline-none"
               />
             </div>
             <div>
@@ -150,7 +150,7 @@ export function ArtifactViewer({
                 rows={14}
                 value={artifact.body}
                 onChange={(e) => onChange({ ...artifact, body: e.target.value })}
-                className="w-full rounded-lg bg-white text-ink border border-line-soft px-3 py-2 text-sm font-mono focus:border-teal focus:outline-none"
+                className="w-full rounded-lg bg-white text-ink border border-line-soft px-3 py-2 text-sm font-mono focus:border-gold focus:outline-none"
               />
             </div>
           </div>

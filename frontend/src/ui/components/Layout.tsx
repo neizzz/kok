@@ -4,8 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Bookmark, Home, Settings } from 'lucide-react';
 import { useAppServices } from '../app/AppServicesContext.tsx';
 
-const CHROME_COLOR = '#16292c';
-const APP_BG_COLOR = '#0c1c1e';
+const APP_BG_COLOR = '#14120c';
 
 export function Layout() {
   const { useCases } = useAppServices();
@@ -21,12 +20,12 @@ export function Layout() {
       themeMeta.name = 'theme-color';
       document.head.appendChild(themeMeta);
     }
-    themeMeta.setAttribute('content', CHROME_COLOR);
+    themeMeta.setAttribute('content', APP_BG_COLOR);
     document.documentElement.style.backgroundColor = APP_BG_COLOR;
     document.body.style.backgroundColor = APP_BG_COLOR;
 
     return () => {
-      themeMeta?.setAttribute('content', CHROME_COLOR);
+      themeMeta?.setAttribute('content', APP_BG_COLOR);
       document.documentElement.style.backgroundColor = APP_BG_COLOR;
       document.body.style.backgroundColor = APP_BG_COLOR;
     };
@@ -44,13 +43,13 @@ export function Layout() {
   const bottomNavClass = ({ isActive }: { isActive: boolean }) =>
     `relative flex flex-col items-center justify-center gap-0.5 py-2 px-1 text-[11px] font-medium tracking-wide transition-colors ${
       isActive
-        ? 'text-paper'
+        ? 'text-gold'
         : 'text-paper/50 hover:text-paper/80'
     }`;
 
   const containerSurfaceClass = isFeedHome
-    ? 'h-dvh overflow-hidden bg-[#0c1c1e]'
-    : 'min-h-dvh overflow-x-clip bg-[#0c1c1e]';
+    ? 'h-dvh overflow-hidden bg-[#14120c]'
+    : 'min-h-dvh overflow-x-clip bg-[#14120c]';
 
   return (
     <div className={`flex flex-col ${containerSurfaceClass}`}>
@@ -63,7 +62,7 @@ export function Layout() {
           className={
             isFeedHome
               ? 'h-full max-w-5xl mx-auto px-4 pt-2 pb-3 flex flex-col'
-              : `max-w-5xl mx-auto px-4 ${isJobDetail ? 'pt-3' : 'pt-1.5'} pb-[calc(6.75rem+env(safe-area-inset-bottom))]`
+              : `max-w-5xl mx-auto px-4 ${isJobDetail ? 'pt-3' : 'pt-1.5'} pb-[calc(5rem+env(safe-area-inset-bottom))]`
           }
         >
           <Outlet />
@@ -74,7 +73,7 @@ export function Layout() {
         aria-label="하단 메뉴"
         className={`${
           isFeedHome ? 'shrink-0' : 'fixed bottom-0 inset-x-0'
-        } z-30 border-t border-white/10 bg-[#16292c] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
+        } z-30 bg-[#221c12] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
       >
         <div className="max-w-md mx-auto grid grid-cols-3">
           <NavLink
@@ -86,13 +85,14 @@ export function Layout() {
           >
             {({ isActive }) => (
               <>
-                <span className="relative">
-                  <Home
-                    className="w-5 h-5"
-                    fill={isActive ? 'currentColor' : 'none'}
-                  />
+                <span
+                  className={`relative inline-flex items-center justify-center w-14 h-8 rounded-full transition-colors ${
+                    isActive ? 'bg-white text-ink' : ''
+                  }`}
+                >
+                  <Home className="w-5 h-5" />
                   {waitingCount > 0 && (
-                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-gold text-ink">
+                    <span className="absolute -top-1.5 -right-0.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-gold text-ink">
                       {waitingCount > 99 ? '99+' : waitingCount}
                     </span>
                   )}
@@ -110,13 +110,14 @@ export function Layout() {
           >
             {({ isActive }) => (
               <>
-                <span className="relative">
-                  <Bookmark
-                    className="w-5 h-5"
-                    fill={isActive ? 'currentColor' : 'none'}
-                  />
+                <span
+                  className={`relative inline-flex items-center justify-center w-14 h-8 rounded-full transition-colors ${
+                    isActive ? 'bg-white text-ink' : ''
+                  }`}
+                >
+                  <Bookmark className="w-5 h-5" />
                   {savedCount > 0 && (
-                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-paper text-[#16292c]">
+                    <span className="absolute -top-1.5 -right-0.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-gold text-ink">
                       {savedCount > 99 ? '99+' : savedCount}
                     </span>
                   )}
@@ -129,10 +130,13 @@ export function Layout() {
           <NavLink to="/settings" className={bottomNavClass}>
             {({ isActive }) => (
               <>
-                <Settings
-                  className="w-5 h-5"
-                  fill={isActive ? 'currentColor' : 'none'}
-                />
+                <span
+                  className={`inline-flex items-center justify-center w-14 h-8 rounded-full transition-colors ${
+                    isActive ? 'bg-white text-ink' : ''
+                  }`}
+                >
+                  <Settings className="w-5 h-5" />
+                </span>
                 <span>설정</span>
               </>
             )}

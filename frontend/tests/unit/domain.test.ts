@@ -335,8 +335,8 @@ describe('Domain Entities & Business Rules', () => {
     assert.equal(manifest.name, 'KOK');
     assert.equal(manifest.display, 'standalone');
     assert.equal(manifest.display_override, undefined);
-    assert.equal(manifest.background_color, '#0c1c1e');
-    assert.equal(manifest.theme_color, '#16292c');
+    assert.equal(manifest.background_color, '#14120c');
+    assert.equal(manifest.theme_color, '#14120c');
     assert.ok(manifest.icons.length >= 4);
 
     for (const icon of manifest.icons) {

@@ -149,7 +149,7 @@ export function ProjectManagerModal({
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="프로젝트 이름 (예: AI 주간 리포트)"
                 maxLength={100}
-                className="w-full px-3 py-2 rounded-lg border border-line-soft bg-white text-xs text-ink focus:border-teal focus:outline-none"
+                className="w-full px-3 py-2 rounded-lg border border-line-soft bg-white text-xs text-ink focus:border-gold focus:outline-none"
               />
               <input
                 type="text"
@@ -157,7 +157,7 @@ export function ProjectManagerModal({
                 onChange={(e) => setNewDescription(e.target.value)}
                 placeholder="설명 (선택)"
                 maxLength={500}
-                className="w-full px-3 py-2 rounded-lg border border-line-soft bg-white text-xs text-ink focus:border-teal focus:outline-none"
+                className="w-full px-3 py-2 rounded-lg border border-line-soft bg-white text-xs text-ink focus:border-gold focus:outline-none"
               />
             </div>
 
@@ -221,7 +221,7 @@ export function ProjectManagerModal({
                           value={editName}
                           onChange={(e) => setEditName(e.target.value)}
                           maxLength={100}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-line-soft bg-white text-xs text-ink focus:border-teal focus:outline-none"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-line-soft bg-white text-xs text-ink focus:border-gold focus:outline-none"
                         />
                         <input
                           type="text"
@@ -229,7 +229,7 @@ export function ProjectManagerModal({
                           onChange={(e) => setEditDescription(e.target.value)}
                           placeholder="설명 (선택)"
                           maxLength={500}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-line-soft bg-white text-xs text-ink focus:border-teal focus:outline-none"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-line-soft bg-white text-xs text-ink focus:border-gold focus:outline-none"
                         />
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5">

@@ -1,38 +1,26 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
   Bookmark,
-  ChevronDown,
-  ChevronRight,
   FolderKanban,
-  FolderPlus,
   GitBranch,
   Play,
 } from 'lucide-react';
 import { formatRelativeTime, formatSavedDateLabel } from '../../domain/entities/artifact.ts';
 import {
-  buildCategoryTabs,
   buildCountLabel,
-  buildProjectFilterTabs,
   enrichJobsForList,
   filterAndSortJobs,
-  groupJobsByProject,
   statusStatsCount,
   type EnrichedJobItem,
   type JobStatus,
 } from '../../domain/entities/job.ts';
-import {
-  ALL_PROJECTS_KEY,
-  getProjectColorOption,
-  UNASSIGNED_PROJECT_KEY,
-  type Project,
-} from '../../domain/entities/project.ts';
+import { getProjectColorOption, type Project } from '../../domain/entities/project.ts';
 import { useAppServices } from '../app/AppServicesContext.tsx';
-import { ProjectManagerModal } from '../components/ProjectManagerModal.tsx';
 import { JobStatusBadge } from '../components/StatusBadge.tsx';
 
 const STATUS_OPTIONS: Array<{ key: '' | JobStatus; label: string }> = [
@@ -52,22 +40,13 @@ const STATUS_LABEL_MAP = Object.fromEntries(
 export function SavedPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const navigationType = useNavigationType();
   const { useCases, clock } = useAppServices();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const viewMode = searchParams.get('view') === 'all' ? 'all' : 'saved';
   const statusParam = (searchParams.get('status') ?? '') as '' | JobStatus;
-  const projectParam = searchParams.get('project');
-  const initialProjectFilter =
-    projectParam === 'unassigned'
-      ? UNASSIGNED_PROJECT_KEY
-      : projectParam || ALL_PROJECTS_KEY;
-
-  const [selectedProject, setSelectedProject] = useState<string>(initialProjectFilter);
-  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
-  const [projectManagerOpen, setProjectManagerOpen] = useState(false);
 
   const activeStatusFilter: '' | JobStatus = viewMode === 'saved' ? 'completed' : statusParam;
 
@@ -104,54 +83,19 @@ export function SavedPage() {
   });
 
   const enrichedJobs = useMemo(() => enrichJobsForList(jobs, 2), [jobs]);
-  const projectTabs = useMemo(
-    () => buildProjectFilterTabs(enrichedJobs, projects),
-    [enrichedJobs, projects],
-  );
-
-  const effectiveProject = projectTabs.some((t) => t.key === selectedProject)
-    ? selectedProject
-    : ALL_PROJECTS_KEY;
-
-  const projectScopedJobs = useMemo(
-    () =>
-      filterAndSortJobs({
-        items: enrichedJobs,
-        category: 'ALL',
-        projectFilter: effectiveProject,
-        projects,
-        searchQuery: '',
-        sortOrder,
-      }),
-    [enrichedJobs, effectiveProject, projects, sortOrder],
-  );
-
-  const categoryTabs = useMemo(() => buildCategoryTabs(projectScopedJobs), [projectScopedJobs]);
-
-  const effectiveCategory = categoryTabs.some((t) => t.key === selectedCategory)
-    ? selectedCategory
-    : 'ALL';
 
   const filteredJobs = useMemo(
     () =>
       filterAndSortJobs({
         items: enrichedJobs,
-        category: effectiveCategory,
-        projectFilter: effectiveProject,
+        category: 'ALL',
+        projectFilter: 'ALL',
         projects,
         searchQuery: '',
         sortOrder,
       }),
-    [enrichedJobs, effectiveCategory, effectiveProject, projects, sortOrder],
+    [enrichedJobs, projects, sortOrder],
   );
-
-  const projectGroups = useMemo(
-    () => groupJobsByProject(filteredJobs, projects),
-    [filteredJobs, projects],
-  );
-
-  // 프로젝트 필터가 '모든 프로젝트'일 때만 프로젝트별로 묶고, 특정 프로젝트 선택 시 평면 목록
-  const shouldRenderGrouped = effectiveProject === ALL_PROJECTS_KEY;
 
   const statusLabel =
     viewMode === 'saved' ? '저장됨' : activeStatusFilter === '' ? '전체 기록' : STATUS_LABEL_MAP[activeStatusFilter];
@@ -165,23 +109,8 @@ export function SavedPage() {
 
   const now = clock.now();
 
-  const updateProjectFilter = (projectKey: string) => {
-    setSelectedProject(projectKey);
-    setSelectedCategory('ALL');
-    const next = new URLSearchParams(searchParams);
-    if (projectKey === ALL_PROJECTS_KEY) {
-      next.delete('project');
-    } else if (projectKey === UNASSIGNED_PROJECT_KEY) {
-      next.set('project', 'unassigned');
-    } else {
-      next.set('project', projectKey);
-    }
-    setSearchParams(next);
-  };
-
   // '저장됨'은 기본 뷰(파라미터 없음), 그 외는 view=all&status=X (Inbox 링크 호환)
   const changeStatusFilter = (value: string) => {
-    setSelectedCategory('ALL');
     const next = new URLSearchParams(searchParams);
     if (value === 'completed') {
       next.delete('view');
@@ -194,11 +123,7 @@ export function SavedPage() {
     setSearchParams(next);
   };
 
-  const toggleGroupCollapse = (groupKey: string) => {
-    setCollapsedGroups((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }));
-  };
-
-  const renderCard = ({ job, preview }: EnrichedJobItem, hideProjectBadge = false) => {
+  const renderCard = ({ job, preview }: EnrichedJobItem) => {
     const assignedProject: Project | undefined = job.project_id
       ? projectMap.get(job.project_id)
       : undefined;
@@ -212,10 +137,16 @@ export function SavedPage() {
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
-            <span className="inline-flex items-center px-2 py-0.5 rounded bg-gold-tint text-[10px] font-bold tracking-wide text-gold-deep shrink-0">
+            <span
+              className={`inline-flex items-center px-2 py-0.5 rounded border text-[10px] font-bold tracking-wide shrink-0 ${
+                assignedProject && projectColor
+                  ? projectColor.badgeClass
+                  : 'bg-gold-tint text-gold-deep border-gold-line-strong'
+              }`}
+            >
               {preview.category}
             </span>
-            {!hideProjectBadge && assignedProject && projectColor && (
+            {assignedProject && projectColor && (
               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted min-w-0">
                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${projectColor.dotClass}`} />
                 <span className="truncate max-w-[120px]">{assignedProject.name}</span>
@@ -300,7 +231,7 @@ export function SavedPage() {
                 const nextProjectId = e.target.value || null;
                 assignProjectMut.mutate({ jobId: job.id, projectId: nextProjectId });
               }}
-              className="max-w-[140px] rounded-md border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-body hover:border-line-soft focus:border-teal focus:outline-none disabled:opacity-50"
+              className="max-w-[140px] rounded-md border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-body hover:border-line-soft focus:border-gold focus:outline-none disabled:opacity-50"
             >
               <option value="">미분류</option>
               {projects.map((p) => (
@@ -318,81 +249,24 @@ export function SavedPage() {
   return (
     <div className="max-w-3xl mx-auto space-y-3">
       <div className="flex items-center justify-between">
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          className="-ml-2 p-2 rounded-lg text-paper/70 hover:bg-white/10 transition-colors"
-          aria-label="피드로 돌아가기"
-        >
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        {!isLoading && <span className="text-xs text-paper/60 tracking-wide">{countLabel}</span>}
-      </div>
-
-      <div className="sticky top-0 z-20 -mx-4 px-4 py-1.5 bg-[#0c1c1e]/95 backdrop-blur space-y-0.5 border-b border-white/10">
-        <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
-          {projectTabs.map((tab) => {
-            const active = effectiveProject === tab.key;
-            const colorOpt = tab.color ? getProjectColorOption(tab.color) : null;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => updateProjectFilter(tab.key)}
-                className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium border-b-2 transition-colors ${
-                  active
-                    ? 'border-gold text-paper font-semibold'
-                    : 'border-transparent text-paper/55 hover:text-paper'
-                }`}
-              >
-                {colorOpt && (
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${colorOpt.dotClass}`}
-                  />
-                )}
-                <span>
-                  {tab.label} ({tab.count})
-                </span>
-              </button>
-            );
-          })}
+        {navigationType === 'PUSH' ? (
           <button
             type="button"
-            onClick={() => setProjectManagerOpen(true)}
-            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-2 text-[11px] font-medium border-b-2 border-transparent text-paper/45 hover:border-gold hover:text-gold transition-colors"
+            onClick={() => navigate('/')}
+            className="-ml-2 p-2 rounded-lg text-paper/70 hover:bg-white/10 transition-colors"
+            aria-label="피드로 돌아가기"
           >
-            <FolderPlus className="w-3.5 h-3.5" />
-            관리
+            <ArrowLeft className="w-5 h-5" />
           </button>
-        </div>
-
-        {categoryTabs.length > 2 && (
-          <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
-            <span className="shrink-0 pr-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-paper/50">
-              유형
-            </span>
-            {categoryTabs.map((tab) => {
-              const active = effectiveCategory === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setSelectedCategory(tab.key)}
-                  className={`shrink-0 px-2 py-1.5 text-[11px] font-medium border-b-2 transition-colors ${
-                    active
-                      ? 'border-gold text-paper font-semibold'
-                      : 'border-transparent text-paper/55 hover:text-paper'
-                  }`}
-                >
-                  {tab.label} ({tab.count})
-                </button>
-              );
-            })}
-          </div>
+        ) : (
+          <span />
         )}
+        <div className="flex items-center gap-1">
+          {!isLoading && <span className="text-xs text-paper/60 tracking-wide">{countLabel}</span>}
+        </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2 flex-wrap text-xs text-paper/60 pt-0.5">
+      <div className="flex items-center justify-between gap-2 flex-wrap text-xs text-paper/60 pt-1.5">
         <div className="flex items-center gap-3 flex-wrap">
           <label className="inline-flex items-center gap-1.5">
             <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-paper/50">
@@ -402,7 +276,7 @@ export function SavedPage() {
               aria-label="상태 필터"
               value={viewMode === 'saved' ? 'completed' : statusParam || 'all'}
               onChange={(e) => changeStatusFilter(e.target.value)}
-              className="rounded border border-line-soft bg-white px-2 py-1 text-xs font-semibold text-charcoal focus:border-teal focus:outline-none"
+              className="rounded border border-line-soft bg-white px-2 py-1 text-xs font-semibold text-charcoal focus:border-gold focus:outline-none"
             >
               {STATUS_OPTIONS.map((opt) => {
                 const count = statusStatsCount(stats, opt.key);
@@ -449,11 +323,9 @@ export function SavedPage() {
         <div className="rounded-[10px] border border-line bg-white p-8 text-center space-y-2">
           <Bookmark className="w-7 h-7 text-line-soft mx-auto" />
           <div className="text-sm font-semibold text-body">
-            {effectiveProject !== ALL_PROJECTS_KEY
-              ? '이 프로젝트에 해당하는 컨텐츠가 없습니다.'
-              : viewMode === 'saved'
-                ? '저장된 컨텐츠가 아직 없습니다.'
-                : '표시할 컨텐츠가 없습니다.'}
+            {viewMode === 'saved'
+              ? '저장된 컨텐츠가 아직 없습니다.'
+              : '표시할 컨텐츠가 없습니다.'}
           </div>
           <p className="text-xs text-muted">
             {viewMode === 'saved'
@@ -461,68 +333,11 @@ export function SavedPage() {
               : 'n8n 워크플로에서 새 컨텐츠가 전달되면 이곳에서 상태를 확인할 수 있습니다.'}
           </p>
         </div>
-      ) : shouldRenderGrouped ? (
-        <div className="space-y-3.5">
-          {projectGroups.map((group) => {
-            const collapsed = Boolean(collapsedGroups[group.key]);
-            const colorOpt = group.color ? getProjectColorOption(group.color) : null;
-            return (
-              <section key={group.key} className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => toggleGroupCollapse(group.key)}
-                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-soft/90 hover:bg-line/70 transition-colors text-left"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    {collapsed ? (
-                      <ChevronRight className="w-4 h-4 text-muted shrink-0" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4 text-muted shrink-0" />
-                    )}
-                    {colorOpt ? (
-                      <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${colorOpt.dotClass}`} />
-                    ) : (
-                      <FolderKanban className="w-3.5 h-3.5 text-faint shrink-0" />
-                    )}
-                    <span className="text-xs font-bold text-charcoal truncate">
-                      {group.label}
-                    </span>
-                    {group.project?.description && (
-                      <span className="hidden sm:inline text-[11px] text-muted truncate">
-                        · {group.project.description}
-                      </span>
-                    )}
-                  </div>
-                  <span className="shrink-0 px-2 py-0.5 rounded-full bg-white text-body text-[11px] font-bold border border-line">
-                    {group.items.length}
-                  </span>
-                </button>
-
-                {!collapsed && (
-                  <div className="space-y-2.5">
-                    {group.items.map((item) => renderCard(item, true))}
-                  </div>
-                )}
-              </section>
-            );
-          })}
-        </div>
       ) : (
         <div className="space-y-2.5">
-          {filteredJobs.map((item) => renderCard(item, false))}
+          {filteredJobs.map((item) => renderCard(item))}
         </div>
       )}
-
-      <ProjectManagerModal
-        open={projectManagerOpen}
-        projects={projects}
-        onClose={() => setProjectManagerOpen(false)}
-        onDeleted={(deletedId) => {
-          if (selectedProject === deletedId) {
-            updateProjectFilter(ALL_PROJECTS_KEY);
-          }
-        }}
-      />
     </div>
   );
 }

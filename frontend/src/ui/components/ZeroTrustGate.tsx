@@ -103,7 +103,7 @@ export function ZeroTrustGate({ children }: { children: ReactNode }) {
 
   if (isLoading || isAutoVerifying) {
     return (
-      <div className="min-h-dvh flex flex-col items-center justify-center bg-[#0c1c1e] px-4">
+      <div className="min-h-dvh flex flex-col items-center justify-center bg-[#14120c] px-4">
         <div className="flex flex-col items-center gap-3 text-sm text-paper/70">
           <Loader2 className="w-6 h-6 animate-spin text-gold" />
           <span>{isAutoVerifying ? '등록된 기기 키로 인증하는 중...' : '보안 상태를 확인하는 중...'}</span>
@@ -114,7 +114,7 @@ export function ZeroTrustGate({ children }: { children: ReactNode }) {
 
   if (isError || !authStatus) {
     return (
-      <div className="min-h-dvh flex items-center justify-center bg-[#0c1c1e] px-4">
+      <div className="min-h-dvh flex items-center justify-center bg-[#14120c] px-4">
         <div className="w-full max-w-sm rounded-[10px] border border-line bg-white p-6 text-center space-y-4 shadow-xl shadow-black/30">
           <AlertTriangle className="w-8 h-8 text-gold-deep mx-auto" />
           <div className="space-y-1">
@@ -152,7 +152,7 @@ export function ZeroTrustGate({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-dvh flex items-center justify-center bg-[#0c1c1e] px-4 py-8 pt-[calc(2rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))]">
+    <div className="min-h-dvh flex items-center justify-center bg-[#14120c] px-4 py-8 pt-[calc(2rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))]">
       <div className="w-full max-w-sm rounded-[10px] border border-line bg-white p-6 shadow-xl shadow-black/30 space-y-5">
         <div className="text-center space-y-2.5">
           <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.22em] text-gold-deep">
@@ -218,7 +218,7 @@ export function ZeroTrustGate({ children }: { children: ReactNode }) {
               placeholder="XXXX-XXXX"
               autoComplete="one-time-code"
               disabled={!isKeySupported || registerMut.isPending}
-              className="w-full rounded-lg border border-line-soft bg-cream px-3.5 py-2.5 text-sm font-mono tracking-wider text-ink uppercase placeholder:text-faint focus:bg-white focus:border-teal focus:outline-none disabled:opacity-50"
+              className="w-full rounded-lg border border-line-soft bg-cream px-3.5 py-2.5 text-sm font-mono tracking-wider text-ink uppercase placeholder:text-faint focus:bg-white focus:border-gold focus:outline-none disabled:opacity-50"
             />
           </div>
 
@@ -239,7 +239,7 @@ export function ZeroTrustGate({ children }: { children: ReactNode }) {
                 maxLength={80}
                 placeholder="예: 내 갤럭시 S24"
                 disabled={!isKeySupported || registerMut.isPending}
-                className="w-full rounded-lg border border-line-soft bg-cream pl-9 pr-3.5 py-2.5 text-sm text-ink placeholder:text-faint focus:bg-white focus:border-teal focus:outline-none disabled:opacity-50"
+                className="w-full rounded-lg border border-line-soft bg-cream pl-9 pr-3.5 py-2.5 text-sm text-ink placeholder:text-faint focus:bg-white focus:border-gold focus:outline-none disabled:opacity-50"
               />
             </div>
           </div>

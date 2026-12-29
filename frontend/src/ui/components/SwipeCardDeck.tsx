@@ -40,6 +40,177 @@ const SWIPE_THRESHOLD = 95;
 const TAP_SLOP_PX = 8;
 const FLY_OUT_X = 520;
 
+function CardFace({
+  item,
+  now,
+  mediaIdx,
+  onMediaSelect,
+}: {
+  item: SwipeDeckItem;
+  now: Date;
+  mediaIdx: number;
+  onMediaSelect: (idx: number) => void;
+}) {
+  const artifact = item.pendingCheckpoint?.artifact ?? item.job.final_artifact;
+  const preview = buildCardPreview(item.job, artifact, 5);
+  const projectColor = item.project ? getProjectColorOption(item.project.color) : null;
+
+  return (
+    <div className="flex-1 min-h-0 overflow-hidden px-4 pt-4 pb-3 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="inline-flex items-center px-2 py-0.5 rounded bg-gold-tint text-[10px] font-bold tracking-wide text-gold-deep shrink-0">
+            {preview.category}
+          </span>
+          {item.project && projectColor && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted min-w-0">
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${projectColor.dotClass}`} />
+              <span className="truncate max-w-[110px]">{item.project.name}</span>
+            </span>
+          )}
+        </div>
+        <span className="text-[11px] text-faint shrink-0">
+          {formatRelativeTime(item.job.updated_at, now)}
+        </span>
+      </div>
+
+      <h2 className="text-lg sm:text-xl font-bold text-ink leading-snug break-words">
+        {preview.title}
+      </h2>
+
+      {preview.holoboxEmbed ? (
+        <HoloboxStageEmbed config={preview.holoboxEmbed} variant="card" disablePointerEvents />
+      ) : preview.mediaImages.length > 1 ? (
+        <div data-no-card-nav className="space-y-2">
+          {(() => {
+            const safeIdx = Math.min(mediaIdx, preview.mediaImages.length - 1);
+            const currentImg = preview.mediaImages[safeIdx] ?? preview.mediaImages[0];
+            return (
+              <>
+                <div className="relative rounded-lg overflow-hidden border border-line bg-soft aspect-[4/3]">
+                  <img
+                    src={currentImg.url}
+                    alt={currentImg.caption || preview.title}
+                    draggable={false}
+                    className="w-full h-full object-contain"
+                  />
+                  <span className="absolute top-2 right-2 px-2 py-0.5 rounded bg-ink/75 text-white text-[10px] font-semibold">
+                    시안 {safeIdx + 1}/{preview.mediaImages.length}
+                  </span>
+                  {currentImg.caption && (
+                    <div className="absolute inset-x-0 bottom-0 bg-ink/70 px-2.5 py-1 text-[11px] text-white truncate">
+                      {currentImg.caption}
+                    </div>
+                  )}
+                </div>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {preview.mediaImages.slice(0, 5).map((img, idx) => {
+                    const isActive = idx === safeIdx;
+                    return (
+                      <button
+                        key={`${img.url}-${idx}`}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onMediaSelect(idx);
+                        }}
+                        className={`relative rounded overflow-hidden border aspect-square bg-soft transition-all ${
+                          isActive
+                            ? 'border-gold ring-2 ring-gold/60'
+                            : 'border-line opacity-75 hover:opacity-100'
+                        }`}
+                        title={img.caption || `시안 #${idx + 1}`}
+                      >
+                        <img
+                          src={img.url}
+                          alt={img.caption || `시안 #${idx + 1}`}
+                          draggable={false}
+                          className="w-full h-full object-cover object-top"
+                        />
+                        <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-ink/75 text-white text-[9px] font-bold">
+                          #{idx + 1}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            );
+          })()}
+        </div>
+      ) : (
+        preview.thumbnailUrl && (
+          <div className="rounded-lg overflow-hidden border border-line bg-soft aspect-[16/9]">
+            <img
+              src={preview.thumbnailUrl}
+              alt={preview.title}
+              draggable={false}
+              className="w-full h-full object-cover"
+            />
+          </div>
+        )
+      )}
+
+      {item.isLoadingDetail ? (
+        <div className="py-6 flex items-center justify-center gap-2 text-xs text-faint">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          컨텐츠 내용을 불러오는 중...
+        </div>
+      ) : preview.bullets.length > 0 ? (
+        <ul className="space-y-2 text-sm text-body leading-relaxed">
+          {preview.bullets.map((line, idx) => (
+            <li key={idx} className="flex items-start gap-2">
+              <span className="text-faint mt-0.5 shrink-0">•</span>
+              <span className="line-clamp-2 break-words">{line}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-faint py-2">
+          요약 본문이 없습니다. 카드를 눌러 상세 화면에서 전체 컨텐츠를 확인하세요.
+        </p>
+      )}
+
+      {preview.tags.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {preview.tags.slice(0, 3).map((tag) => (
+            <span
+              key={tag}
+              className="inline-flex items-center px-1.5 py-0.5 rounded bg-soft text-[10px] font-medium text-muted"
+            >
+              {tag}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CardSkeleton() {
+  return (
+    <div aria-hidden className="flex-1 min-h-0 px-4 pt-4 pb-3 space-y-3 animate-pulse">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <div className="h-4 w-14 rounded bg-soft" />
+          <div className="h-3 w-20 rounded bg-soft" />
+        </div>
+        <div className="h-3 w-10 rounded bg-soft" />
+      </div>
+      <div className="space-y-1.5 pt-1">
+        <div className="h-5 w-4/5 rounded bg-soft" />
+        <div className="h-5 w-3/5 rounded bg-soft" />
+      </div>
+      <div className="rounded-lg bg-soft aspect-[16/9]" />
+      <div className="space-y-2 pt-1">
+        <div className="h-3 w-full rounded bg-soft" />
+        <div className="h-3 w-5/6 rounded bg-soft" />
+        <div className="h-3 w-2/3 rounded bg-soft" />
+      </div>
+    </div>
+  );
+}
+
 export function SwipeCardDeck({
   items,
   skippedCount,
@@ -51,7 +222,6 @@ export function SwipeCardDeck({
 }: SwipeCardDeckProps) {
   const navigate = useNavigate();
   const activeItem = items[0];
-  const backItems = items.slice(1, 3);
   const remainingCount = Math.max(0, items.length - 1);
   // 내비 배지(stats.waiting_review)와 같은 의미: 현재 카드·건너뛴 카드 포함 전체 검토 대기 건수
   const totalWaitingCount = items.length + skippedCount;
@@ -220,14 +390,8 @@ export function SwipeCardDeck({
   const isTriggered = isApproveTriggered || isDiscardTriggered;
   const rotation = Math.max(-14, Math.min(14, dragX / 20));
 
-  const artifact = activeItem.pendingCheckpoint?.artifact ?? activeItem.job.final_artifact;
-  const preview = buildCardPreview(activeItem.job, artifact, 5);
-  const projectColor = activeItem.project
-    ? getProjectColorOption(activeItem.project.color)
-    : null;
-
-  const stackPaddingTop =
-    backItems.length === 2 ? 16 : backItems.length === 1 ? 9 : 0;
+  const deckCards = items.slice(0, 3);
+  const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
   return (
     <div className="w-full max-w-md mx-auto flex-1 sm:flex-none flex flex-col items-center">
@@ -274,217 +438,90 @@ export function SwipeCardDeck({
         )}
       </div>
 
-      <div
-        className="relative isolate w-full flex-1 min-h-0 flex flex-col"
-        style={{ paddingTop: `${stackPaddingTop}px` }}
-      >
-        {backItems
-          .slice()
-          .reverse()
-          .map((backItem, reverseIdx) => {
-            const depth = backItems.length - reverseIdx;
-            const isSecondBack = depth === 2;
-            const topOffset = backItems.length === 2 ? (isSecondBack ? 0 : 8) : 0;
-            const bottomOffset = isSecondBack ? 20 : 12;
-            const liftOffset = swipeProgress * (isSecondBack ? 3 : 4);
+      <div className="relative isolate w-full flex-1 min-h-0">
+        {deckCards.map((item, idx) => {
+          const isFront = idx === 0;
+          const isPromoted = !isFront && exitAction !== null && idx === 1;
+          const atFrontPose = isFront || isPromoted;
+          const lift = atFrontPose ? 0 : swipeProgress * (idx === 1 ? 4 : 3);
+          const pose = atFrontPose
+            ? { left: 0, right: 0, top: 14, bottom: 0 }
+            : idx === 1
+              ? { left: 10, right: 10, top: 7, bottom: 7 }
+              : { left: 20, right: 20, top: 0, bottom: 14 };
 
-            return (
-              <div
-                key={backItem.job.id}
-                aria-hidden="true"
-                style={{
-                  top: `${topOffset}px`,
-                  bottom: `${bottomOffset}px`,
-                  transform: `translateY(${liftOffset}px)`,
-                  transition: isDragging
-                    ? 'none'
-                    : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
-                }}
-                className={`pointer-events-none absolute rounded-[10px] border ${
-                  isSecondBack
-                    ? 'inset-x-7 z-[1] border-gold-line/70 bg-white/80 opacity-50 shadow-2xs'
-                    : 'inset-x-3.5 z-[2] border-gold-line/80 bg-white/95 shadow-xs'
-                }`}
-              />
-            );
-          })}
+          const frontBorder = isApproveTriggered
+            ? 'border-olive ring-4 ring-olive/40 shadow-2xl shadow-olive/30'
+            : isDiscardTriggered
+              ? 'border-clay ring-4 ring-clay/40 shadow-2xl shadow-clay/30'
+              : activeVisualIntent === 'approve'
+                ? 'border-olive shadow-lg shadow-olive/15'
+                : activeVisualIntent === 'discard'
+                  ? 'border-clay shadow-lg shadow-clay/15'
+                  : 'border-gold-tint/90 shadow-md shadow-ink/5';
 
-        <div
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerCancel}
-          style={{
-            transform: `translate3d(${dragX}px, 0, 0) rotate(${rotation}deg)`,
-            transition: isDragging
-              ? 'border-color 150ms ease, box-shadow 150ms ease'
-              : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease 40ms, border-color 150ms ease, box-shadow 150ms ease',
-            opacity: exitAction ? 0 : 1,
-          }}
-          className={`relative z-10 flex-1 min-h-0 flex flex-col select-none touch-none rounded-[10px] border-2 bg-white overflow-hidden ${
-            isDragging ? 'cursor-grabbing' : 'cursor-pointer'
-          } ${
-            isApproveTriggered
-              ? 'border-olive ring-4 ring-olive/40 shadow-2xl shadow-olive/30'
-              : isDiscardTriggered
-                ? 'border-clay ring-4 ring-clay/40 shadow-2xl shadow-clay/30'
-                  : activeVisualIntent === 'approve'
-                    ? 'border-olive shadow-lg shadow-olive/15'
-                    : activeVisualIntent === 'discard'
-                      ? 'border-clay shadow-lg shadow-clay/15'
-                      : 'border-gold-tint/90 shadow-md shadow-ink/5'
-          }`}
-        >
-          {activeVisualIntent && (
+          return (
             <div
-              style={{ opacity: isTriggered ? 1 : swipeProgress * 0.7 }}
-              className={`pointer-events-none absolute inset-0 z-20 transition-colors duration-150 ${
-                activeVisualIntent === 'approve'
-                  ? isApproveTriggered
-                    ? 'bg-olive/20'
-                    : 'bg-olive/10'
-                  : activeVisualIntent === 'discard'
-                    ? isDiscardTriggered
-                      ? 'bg-clay/20'
-                      : 'bg-clay/10'
-                    : 'bg-gold/20'
-              }`}
-            />
-          )}
+              key={item.job.id}
+              aria-hidden={!isFront}
+              {...(isFront
+                ? {
+                    onPointerDown: handlePointerDown,
+                    onPointerMove: handlePointerMove,
+                    onPointerUp: handlePointerUp,
+                    onPointerCancel: handlePointerCancel,
+                  }
+                : {})}
+              style={{
+                ...pose,
+                position: 'absolute',
+                transform: isFront
+                  ? `translate3d(${dragX}px, 0, 0) rotate(${rotation}deg)`
+                  : `translateY(${lift}px)`,
+                transition: isDragging
+                  ? 'border-color 150ms ease, box-shadow 150ms ease'
+                  : `transform 260ms ${EASE}, left 260ms ${EASE}, right 260ms ${EASE}, top 260ms ${EASE}, bottom 260ms ${EASE}, opacity 220ms ease 40ms, border-color 150ms ease, box-shadow 150ms ease`,
+                opacity: isFront && exitAction ? 0 : 1,
+                zIndex: isFront ? 30 : isPromoted ? 25 : 20 - idx * 10,
+              }}
+              className={`flex flex-col select-none touch-none rounded-[10px] bg-white overflow-hidden ${
+                isFront ? (isDragging ? 'cursor-grabbing' : 'cursor-pointer') : 'pointer-events-none'
+              } ${
+                isFront
+                  ? `border-2 ${frontBorder}`
+                  : 'border border-gold-line/80 shadow-xs'
+              } ${isPromoted ? 'border-gold-tint/90 shadow-md shadow-ink/5' : ''}`}
+            >
+              {isFront && activeVisualIntent && (
+                <div
+                  style={{ opacity: isTriggered ? 1 : swipeProgress * 0.7 }}
+                  className={`pointer-events-none absolute inset-0 z-20 transition-colors duration-150 ${
+                    activeVisualIntent === 'approve'
+                      ? isApproveTriggered
+                        ? 'bg-olive/20'
+                        : 'bg-olive/10'
+                      : activeVisualIntent === 'discard'
+                        ? isDiscardTriggered
+                          ? 'bg-clay/20'
+                          : 'bg-clay/10'
+                        : 'bg-gold/20'
+                  }`}
+                />
+              )}
 
-          <div className="flex-1 px-4 pt-4 pb-3 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="inline-flex items-center px-2 py-0.5 rounded bg-gold-tint text-[10px] font-bold tracking-wide text-gold-deep shrink-0">
-                  {preview.category}
-                </span>
-                {activeItem.project && projectColor && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted min-w-0">
-                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${projectColor.dotClass}`} />
-                    <span className="truncate max-w-[110px]">{activeItem.project.name}</span>
-                  </span>
-                )}
-              </div>
-              <span className="text-[11px] text-faint shrink-0">
-                {formatRelativeTime(activeItem.job.updated_at, now)}
-              </span>
+              {isFront ? (
+                <CardFace
+                  item={item}
+                  now={now}
+                  mediaIdx={activeMediaIdx}
+                  onMediaSelect={setActiveMediaIdx}
+                />
+              ) : (
+                <CardSkeleton />
+              )}
             </div>
-
-            <h2 className="text-lg sm:text-xl font-bold text-ink leading-snug break-words">
-              {preview.title}
-            </h2>
-
-            {preview.holoboxEmbed ? (
-              <HoloboxStageEmbed
-                config={preview.holoboxEmbed}
-                variant="card"
-                disablePointerEvents
-              />
-            ) : preview.mediaImages.length > 1 ? (
-              <div data-no-card-nav className="space-y-2">
-                {(() => {
-                  const safeIdx = Math.min(activeMediaIdx, preview.mediaImages.length - 1);
-                  const currentImg = preview.mediaImages[safeIdx] ?? preview.mediaImages[0];
-                  return (
-                    <>
-                      <div className="relative rounded-lg overflow-hidden border border-line bg-soft aspect-[4/3]">
-                        <img
-                          src={currentImg.url}
-                          alt={currentImg.caption || preview.title}
-                          draggable={false}
-                          className="w-full h-full object-contain"
-                        />
-                        <span className="absolute top-2 right-2 px-2 py-0.5 rounded bg-ink/75 text-white text-[10px] font-semibold">
-                          시안 {safeIdx + 1}/{preview.mediaImages.length}
-                        </span>
-                        {currentImg.caption && (
-                          <div className="absolute inset-x-0 bottom-0 bg-ink/70 px-2.5 py-1 text-[11px] text-white truncate">
-                            {currentImg.caption}
-                          </div>
-                        )}
-                      </div>
-                      <div className="grid grid-cols-5 gap-1.5">
-                        {preview.mediaImages.slice(0, 5).map((img, idx) => {
-                          const isActive = idx === safeIdx;
-                          return (
-                            <button
-                              key={`${img.url}-${idx}`}
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setActiveMediaIdx(idx);
-                              }}
-                              className={`relative rounded overflow-hidden border aspect-square bg-soft transition-all ${
-                                isActive
-                                  ? 'border-gold ring-2 ring-gold/60'
-                                  : 'border-line opacity-75 hover:opacity-100'
-                              }`}
-                              title={img.caption || `시안 #${idx + 1}`}
-                            >
-                              <img
-                                src={img.url}
-                                alt={img.caption || `시안 #${idx + 1}`}
-                                draggable={false}
-                                className="w-full h-full object-cover object-top"
-                              />
-                              <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-ink/75 text-white text-[9px] font-bold">
-                                #{idx + 1}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </>
-                  );
-                })()}
-              </div>
-            ) : (
-              preview.thumbnailUrl && (
-                <div className="rounded-lg overflow-hidden border border-line bg-soft aspect-[16/9]">
-                  <img
-                    src={preview.thumbnailUrl}
-                    alt={preview.title}
-                    draggable={false}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              )
-            )}
-
-            {activeItem.isLoadingDetail ? (
-              <div className="py-6 flex items-center justify-center gap-2 text-xs text-faint">
-                <Loader2 className="w-4 h-4 animate-spin" />
-                컨텐츠 내용을 불러오는 중...
-              </div>
-            ) : preview.bullets.length > 0 ? (
-              <ul className="space-y-2 text-sm text-body leading-relaxed">
-                {preview.bullets.map((line, idx) => (
-                  <li key={idx} className="flex items-start gap-2">
-                    <span className="text-faint mt-0.5 shrink-0">•</span>
-                    <span className="line-clamp-2 break-words">{line}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-faint py-2">
-                요약 본문이 없습니다. 카드를 눌러 상세 화면에서 전체 컨텐츠를 확인하세요.
-              </p>
-            )}
-
-            {preview.tags.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {preview.tags.slice(0, 3).map((tag) => (
-                  <span
-                    key={tag}
-                    className="inline-flex items-center px-1.5 py-0.5 rounded bg-soft text-[10px] font-medium text-muted"
-                  >
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+          );
+        })}
       </div>
 
       {activeVisualIntent && (
