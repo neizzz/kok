@@ -32,6 +32,11 @@ services:
       - WEBHOOK_SECRET=${WEBHOOK_SECRET:-kok-dev-secret-change-me}
       - CALLBACK_BASE_URL=${CALLBACK_BASE_URL:-http://host.docker.internal:24200}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:24100,http://127.0.0.1:24100}
+      - ZERO_TRUST_ENABLED=${ZERO_TRUST_ENABLED:-true}
+      - ZERO_TRUST_ALLOW_LOCALHOST=${ZERO_TRUST_ALLOW_LOCALHOST:-true}
+      - ZERO_TRUST_BOOTSTRAP_CODE=${ZERO_TRUST_BOOTSTRAP_CODE:-}
+      - ZERO_TRUST_SESSION_TTL_HOURS=${ZERO_TRUST_SESSION_TTL_HOURS:-168}
+      - ZERO_TRUST_PAIRING_TTL_MINUTES=${ZERO_TRUST_PAIRING_TTL_MINUTES:-10}
     depends_on:
       mongodb:
         condition: service_healthy
@@ -46,6 +51,8 @@ services:
     restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-24100}:5173"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       - backend
 

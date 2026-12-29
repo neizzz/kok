@@ -4,6 +4,10 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  buildChallengeSigningMessage,
+  suggestDeviceName,
+} from '../../src/domain/entities/auth.ts';
+import {
   formatBuildTime,
   formatVersionLabel,
   getDisplayModeLabel,
@@ -21,12 +25,14 @@ import {
 import {
   buildAutoRouteNextStepPayload,
   buildCategoryTabs,
+  buildCountLabel,
   buildInstructionInputs,
   buildProjectFilterTabs,
   computeSwipeQueue,
   enrichJobsForList,
   filterAndSortJobs,
   groupJobsByProject,
+  statusStatsCount,
   INSTRUCTION_ROUTER_WEBHOOK_URL,
   type Job,
 } from '../../src/domain/entities/job.ts';
@@ -312,7 +318,7 @@ describe('Domain Entities & Business Rules', () => {
     assert.equal(formatBuildTime('invalid'), '');
   });
 
-  it('ships a valid fullscreen PWA manifest and referenced icon files', () => {
+  it('ships a valid standalone PWA manifest matching background theme color and referenced icon files', () => {
     const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public');
     const manifestPath = path.join(publicDir, 'manifest.webmanifest');
     assert.equal(existsSync(manifestPath), true);
@@ -320,13 +326,17 @@ describe('Domain Entities & Business Rules', () => {
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf-8')) as {
       name: string;
       display: string;
-      display_override: string[];
+      display_override?: string[];
+      background_color: string;
+      theme_color: string;
       icons: Array<{ src: string; sizes: string; purpose?: string }>;
     };
 
-    assert.equal(manifest.name, 'Kok Studio');
-    assert.equal(manifest.display, 'fullscreen');
-    assert.deepEqual(manifest.display_override.slice(0, 2), ['fullscreen', 'standalone']);
+    assert.equal(manifest.name, 'KOK');
+    assert.equal(manifest.display, 'standalone');
+    assert.equal(manifest.display_override, undefined);
+    assert.equal(manifest.background_color, '#0c1c1e');
+    assert.equal(manifest.theme_color, '#16292c');
     assert.ok(manifest.icons.length >= 4);
 
     for (const icon of manifest.icons) {
@@ -335,5 +345,49 @@ describe('Domain Entities & Business Rules', () => {
     }
     assert.equal(existsSync(path.join(publicDir, 'icons/apple-touch-icon.png')), true);
     assert.equal(existsSync(path.join(publicDir, 'sw.js')), true);
+  });
+
+  it('builds Zero Trust challenge messages and readable device names', () => {
+    assert.equal(
+      buildChallengeSigningMessage({
+        challengeId: 'ch-1',
+        nonce: 'abc',
+        deviceId: 'dev-1',
+      }),
+      'kok-zt-v1:ch-1:abc:dev-1',
+    );
+    assert.equal(
+      suggestDeviceName('Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/135.0'),
+      'Android Chrome',
+    );
+    assert.equal(
+      suggestDeviceName('Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0) AppleWebKit/605.1.15 Safari/605.1.15'),
+      'Mac Safari',
+    );
+  });
+});
+
+describe('Count labels and filter tab labels', () => {
+  it('builds a labeled count and notes the total only when filtered', () => {
+    assert.equal(buildCountLabel({ label: '저장됨', shown: 12 }), '저장됨 12건');
+    assert.equal(buildCountLabel({ label: '저장됨', shown: 12, total: 12 }), '저장됨 12건');
+    assert.equal(
+      buildCountLabel({ label: '저장됨', shown: 3, total: 12 }),
+      '저장됨 3건 (전체 12건 중)',
+    );
+    assert.equal(buildCountLabel({ label: '검토 대기', shown: 0, total: 9 }), '검토 대기 0건 (전체 9건 중)');
+  });
+
+  it('maps status filters to server stats', () => {
+    const stats = { total: 20, queued: 1, running: 2, waiting_review: 9, completed: 5, discarded: 2, failed: 1 };
+    assert.equal(statusStatsCount(undefined, 'completed'), undefined);
+    assert.equal(statusStatsCount(stats, ''), 20);
+    assert.equal(statusStatsCount(stats, 'waiting_review'), 9);
+    assert.equal(statusStatsCount(stats, 'completed'), 5);
+  });
+
+  it('uses distinct labels for the project and category "all" tabs', () => {
+    assert.equal(buildCategoryTabs([])[0]?.label, '모든 유형');
+    assert.equal(buildProjectFilterTabs([], [])[0]?.label, '모든 프로젝트');
   });
 });

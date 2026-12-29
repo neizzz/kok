@@ -47,6 +47,16 @@ export function presentProject(project: Project) {
 }
 
 export function presentJob(job: Job) {
+  const sanitizedInputs: Record<string, unknown> = { ...job.inputs };
+  if (sanitizedInputs._scheduled_dispatch && typeof sanitizedInputs._scheduled_dispatch === 'object') {
+    const raw = sanitizedInputs._scheduled_dispatch as Record<string, unknown>;
+    sanitizedInputs._scheduled_dispatch = {
+      webhook_url: raw.webhook_url ?? null,
+      action_id: raw.action_id ?? null,
+      action_label: raw.action_label ?? null,
+      scheduled_at: raw.scheduled_at ?? null,
+    };
+  }
   return {
     id: job.id,
     project_id: job.projectId,
@@ -56,7 +66,7 @@ export function presentJob(job: Job) {
     trigger_action_label: job.triggerActionLabel,
     title: job.title,
     status: job.status,
-    inputs: job.inputs,
+    inputs: sanitizedInputs,
     next_steps: job.nextSteps.map(presentNextStep),
     n8n_execution_id: job.n8nExecutionId,
     current_checkpoint_id: job.currentCheckpointId,

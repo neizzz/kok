@@ -1,10 +1,36 @@
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { useEffect } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Bookmark, ExternalLink, Home, Settings, Sparkles } from 'lucide-react';
+import { Bookmark, Home, Settings } from 'lucide-react';
 import { useAppServices } from '../app/AppServicesContext.tsx';
+
+const CHROME_COLOR = '#16292c';
+const APP_BG_COLOR = '#0c1c1e';
 
 export function Layout() {
   const { useCases } = useAppServices();
+  const { pathname } = useLocation();
+
+  const isFeedHome = pathname === '/';
+  const isJobDetail = pathname.startsWith('/jobs/');
+
+  useEffect(() => {
+    let themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!themeMeta) {
+      themeMeta = document.createElement('meta');
+      themeMeta.name = 'theme-color';
+      document.head.appendChild(themeMeta);
+    }
+    themeMeta.setAttribute('content', CHROME_COLOR);
+    document.documentElement.style.backgroundColor = APP_BG_COLOR;
+    document.body.style.backgroundColor = APP_BG_COLOR;
+
+    return () => {
+      themeMeta?.setAttribute('content', CHROME_COLOR);
+      document.documentElement.style.backgroundColor = APP_BG_COLOR;
+      document.body.style.backgroundColor = APP_BG_COLOR;
+    };
+  }, []);
 
   const { data: stats } = useQuery({
     queryKey: ['job-stats'],
@@ -12,85 +38,104 @@ export function Layout() {
     refetchInterval: 5000,
   });
 
-  const { data: settings } = useQuery({
-    queryKey: ['settings'],
-    queryFn: () => useCases.settings.get(),
-    staleTime: 30_000,
-  });
-
   const waitingCount = stats?.waiting_review ?? 0;
   const savedCount = stats?.completed ?? 0;
 
   const bottomNavClass = ({ isActive }: { isActive: boolean }) =>
-    `relative flex flex-col items-center justify-center gap-0.5 py-2 px-1 text-[11px] font-medium transition-colors ${
-      isActive ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-800'
+    `relative flex flex-col items-center justify-center gap-0.5 py-2 px-1 text-[11px] font-medium tracking-wide transition-colors ${
+      isActive
+        ? 'text-paper'
+        : 'text-paper/50 hover:text-paper/80'
     }`;
 
+  const containerSurfaceClass = isFeedHome
+    ? 'h-dvh overflow-hidden bg-[#0c1c1e]'
+    : 'min-h-dvh overflow-x-clip bg-[#0c1c1e]';
+
   return (
-    <div className="min-h-dvh flex flex-col bg-slate-50">
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
-        <div className="max-w-5xl mx-auto px-4 h-12 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-slate-900 flex items-center justify-center">
-              <Sparkles className="w-3.5 h-3.5 text-white" />
-            </div>
-            <span className="font-bold text-sm tracking-tight text-slate-900">Kok Studio</span>
-          </Link>
-
-          <div className="flex items-center gap-2">
-            {settings?.n8n_public_url && (
-              <a
-                href={useCases.settings.resolveExternalUrl(settings.n8n_public_url)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 transition-colors"
-              >
-                <span>n8n</span>
-                <ExternalLink className="w-3 h-3 text-slate-400" />
-              </a>
-            )}
-          </div>
-        </div>
-      </header>
-
-      <main className="flex-1 min-w-0 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
-        <div className="max-w-5xl mx-auto px-4 py-4 pb-[calc(5.25rem+env(safe-area-inset-bottom))]">
+    <div className={`flex flex-col ${containerSurfaceClass}`}>
+      <main
+        className={`flex-1 min-w-0 pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${
+          isFeedHome ? 'min-h-0 overflow-hidden' : 'overflow-x-clip'
+        }`}
+      >
+        <div
+          className={
+            isFeedHome
+              ? 'h-full max-w-5xl mx-auto px-4 pt-2 pb-3 flex flex-col'
+              : `max-w-5xl mx-auto px-4 ${isJobDetail ? 'pt-3' : 'pt-1.5'} pb-[calc(6.75rem+env(safe-area-inset-bottom))]`
+          }
+        >
           <Outlet />
         </div>
       </main>
 
       <nav
         aria-label="하단 메뉴"
-        className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+        className={`${
+          isFeedHome ? 'shrink-0' : 'fixed bottom-0 inset-x-0'
+        } z-30 border-t border-white/10 bg-[#16292c] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
       >
         <div className="max-w-md mx-auto grid grid-cols-3">
-          <NavLink to="/" end className={bottomNavClass}>
-            <span className="relative">
-              <Home className="w-5 h-5" />
-              {waitingCount > 0 && (
-                <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-amber-400 text-slate-900">
-                  {waitingCount > 99 ? '99+' : waitingCount}
+          <NavLink
+            to="/"
+            end
+            className={bottomNavClass}
+            aria-label={waitingCount > 0 ? `피드 · 검토 대기 ${waitingCount}건` : '피드'}
+            title={waitingCount > 0 ? `검토 대기 ${waitingCount}건` : undefined}
+          >
+            {({ isActive }) => (
+              <>
+                <span className="relative">
+                  <Home
+                    className="w-5 h-5"
+                    fill={isActive ? 'currentColor' : 'none'}
+                  />
+                  {waitingCount > 0 && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-gold text-ink">
+                      {waitingCount > 99 ? '99+' : waitingCount}
+                    </span>
+                  )}
                 </span>
-              )}
-            </span>
-            <span>피드</span>
+                <span>피드</span>
+              </>
+            )}
           </NavLink>
 
-          <NavLink to="/saved" className={bottomNavClass}>
-            <span className="relative">
-              <Bookmark className="w-5 h-5" />
-              {savedCount > 0 && (
-                <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-slate-900 text-white">
-                  {savedCount > 99 ? '99+' : savedCount}
+          <NavLink
+            to="/saved"
+            className={bottomNavClass}
+            aria-label={savedCount > 0 ? `저장함 · 저장됨 ${savedCount}건` : '저장함'}
+            title={savedCount > 0 ? `저장됨 ${savedCount}건` : undefined}
+          >
+            {({ isActive }) => (
+              <>
+                <span className="relative">
+                  <Bookmark
+                    className="w-5 h-5"
+                    fill={isActive ? 'currentColor' : 'none'}
+                  />
+                  {savedCount > 0 && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-paper text-[#16292c]">
+                      {savedCount > 99 ? '99+' : savedCount}
+                    </span>
+                  )}
                 </span>
-              )}
-            </span>
-            <span>저장함</span>
+                <span>저장함</span>
+              </>
+            )}
           </NavLink>
 
           <NavLink to="/settings" className={bottomNavClass}>
-            <Settings className="w-5 h-5" />
-            <span>설정</span>
+            {({ isActive }) => (
+              <>
+                <Settings
+                  className="w-5 h-5"
+                  fill={isActive ? 'currentColor' : 'none'}
+                />
+                <span>설정</span>
+              </>
+            )}
           </NavLink>
         </div>
       </nav>

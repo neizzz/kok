@@ -1,7 +1,9 @@
+import { HttpAuthGateway } from './adapters/http/authHttpGateway.ts';
 import { HttpJobGateway } from './adapters/http/jobHttpGateway.ts';
 import { HttpProjectGateway } from './adapters/http/projectHttpGateway.ts';
 import { HttpSettingsGateway } from './adapters/http/settingsHttpGateway.ts';
 import { ToastStore } from './adapters/notifications/toastStore.ts';
+import type { AuthGateway, DeviceKeyStorePort } from './application/ports/auth.ts';
 import type {
   JobGateway,
   ProjectGateway,
@@ -10,14 +12,18 @@ import type {
 import type { NotifierPort } from './application/ports/notifier.ts';
 import type { PwaPort } from './application/ports/pwa.ts';
 import type { Clock, HostEnvironment } from './application/ports/system.ts';
+import { AuthUseCases } from './application/useCases/auth.ts';
 import { JobUseCases } from './application/useCases/jobs.ts';
 import { ProjectUseCases } from './application/useCases/projects.ts';
 import { SettingsUseCases } from './application/useCases/settings.ts';
 import { BrowserPwaManager } from './infrastructure/browser/browserPwa.ts';
 import { BrowserHostEnvironment, SystemClock } from './infrastructure/browser/browserSystem.ts';
+import { WebCryptoDeviceKeyStore } from './infrastructure/browser/webCryptoDeviceKeyStore.ts';
 import { FetchHttpTransport } from './infrastructure/http/fetchHttpTransport.ts';
 
 export interface FrontendContainerDependencies {
+  authGateway?: AuthGateway;
+  deviceKeyStore?: DeviceKeyStorePort;
   jobGateway: JobGateway;
   projectGateway: ProjectGateway;
   settingsGateway: SettingsGateway;
@@ -32,11 +38,51 @@ export interface FrontendContainer {
   clock: Clock;
   pwa: PwaPort;
   useCases: {
+    auth: AuthUseCases;
     jobs: JobUseCases;
     projects: ProjectUseCases;
     settings: SettingsUseCases;
   };
 }
+
+const NOOP_AUTH_GATEWAY: AuthGateway = {
+  getStatus: async () => ({
+    enabled: false,
+    authenticated: true,
+    mode: 'disabled',
+    device: null,
+    has_registered_devices: false,
+    bootstrap_available: false,
+  }),
+  registerDevice: async () => {
+    throw new Error('AuthGateway not configured');
+  },
+  createChallenge: async () => {
+    throw new Error('AuthGateway not configured');
+  },
+  verifyChallenge: async () => {
+    throw new Error('AuthGateway not configured');
+  },
+  logout: async () => undefined,
+  listDevices: async () => [],
+  createPairingCode: async () => {
+    throw new Error('AuthGateway not configured');
+  },
+  revokeDevice: async () => undefined,
+};
+
+const NOOP_KEY_STORE: DeviceKeyStorePort = {
+  isSupported: () => false,
+  getStoredDeviceId: async () => null,
+  generateAndStorePendingKeyPair: async () => {
+    throw new Error('DeviceKeyStore not configured');
+  },
+  commitPendingKeyPair: async () => undefined,
+  signMessage: async () => {
+    throw new Error('DeviceKeyStore not configured');
+  },
+  clear: async () => undefined,
+};
 
 export function buildFrontendContainer(deps: FrontendContainerDependencies): FrontendContainer {
   const clock = deps.clock ?? new SystemClock();
@@ -48,6 +94,11 @@ export function buildFrontendContainer(deps: FrontendContainerDependencies): Fro
     clock,
     pwa,
     useCases: {
+      auth: new AuthUseCases(
+        deps.authGateway ?? NOOP_AUTH_GATEWAY,
+        deps.deviceKeyStore ?? NOOP_KEY_STORE,
+        deps.notifier,
+      ),
       jobs: new JobUseCases(deps.jobGateway, deps.notifier),
       projects: new ProjectUseCases(deps.projectGateway, deps.notifier),
       settings: new SettingsUseCases(deps.settingsGateway, deps.notifier, hostEnv),
@@ -62,6 +113,8 @@ export function buildProductionFrontendContainer(apiBaseUrl = ''): FrontendConta
   const notifier = new ToastStore(clock);
 
   return buildFrontendContainer({
+    authGateway: new HttpAuthGateway(http),
+    deviceKeyStore: new WebCryptoDeviceKeyStore(),
     jobGateway: new HttpJobGateway(http),
     projectGateway: new HttpProjectGateway(http),
     settingsGateway: new HttpSettingsGateway(http),

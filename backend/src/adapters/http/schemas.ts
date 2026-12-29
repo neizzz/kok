@@ -69,6 +69,7 @@ export const triggerNextStepsSchema = z.object({
   inputs: z.record(z.unknown()).default({}),
   edited_artifact: artifactPayloadSchema.nullable().optional().default(null),
   save_before_run: z.boolean().optional().default(true),
+  execution_mode: z.enum(['immediate', 'nightly']).optional().default('immediate'),
 });
 
 export const decisionActionSchema = z.enum(['approve', 'revise', 'discard']);

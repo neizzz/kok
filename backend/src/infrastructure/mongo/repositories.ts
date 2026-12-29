@@ -342,6 +342,27 @@ export class MongoJobRepository implements JobRepository {
     await this.col.updateOne({ _id }, { $set: rest });
   }
 
+  async claimNextQueued(now: Date): Promise<Job | null> {
+    const doc = await this.col.findOneAndUpdate(
+      {
+        status: 'queued',
+        'inputs._scheduled_dispatch.webhook_url': { $exists: true },
+      },
+      {
+        $set: {
+          status: 'running',
+          error_message: null,
+          updated_at: now,
+        },
+      },
+      {
+        sort: { created_at: 1 },
+        returnDocument: 'after',
+      },
+    );
+    return doc ? fromJobDoc(doc) : null;
+  }
+
   async clearProjectId(projectId: string, now: Date): Promise<void> {
     await this.col.updateMany(
       { project_id: projectId },

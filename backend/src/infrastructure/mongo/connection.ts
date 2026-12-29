@@ -9,6 +9,14 @@ export async function ensureMongoIndexes(db: Db): Promise<void> {
     db.collection('checkpoints').createIndex({ job_id: 1, version: -1 }),
     db.collection('projects').createIndex({ normalized_name: 1 }, { unique: true }),
     db.collection('projects').createIndex({ created_at: -1 }),
+    db.collection('trusted_devices').createIndex({ public_key_spki: 1 }, { unique: true }),
+    db.collection('trusted_devices').createIndex({ revoked_at: 1, last_seen_at: -1 }),
+    db.collection('device_sessions').createIndex({ token_hash: 1 }, { unique: true }),
+    db.collection('device_sessions').createIndex({ device_id: 1 }),
+    db.collection('device_sessions').createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }),
+    db.collection('pairing_codes').createIndex({ code_hash: 1 }, { unique: true }),
+    db.collection('pairing_codes').createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }),
+    db.collection('auth_challenges').createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }),
   ]);
 }
 

@@ -123,7 +123,7 @@ export class BrowserPwaManager implements PwaPort {
       }
     }
 
-    if ('serviceWorker' in navigator) {
+    if ('serviceWorker' in navigator && !import.meta.env.DEV) {
       void this.registerServiceWorker();
     }
   }

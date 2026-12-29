@@ -137,7 +137,7 @@ describe('Application Use Cases (Framework- & Network-Free)', () => {
     return { container, calls, notifier };
   }
 
-  it('submits swipe decision and emits success/info notifications via NotifierPort', async () => {
+  it('submits swipe decision without emitting notifications', async () => {
     const { container, calls, notifier } = createTestContainer();
     const received: string[] = [];
     const unsubscribe = notifier.subscribe((items) => {
@@ -158,8 +158,7 @@ describe('Application Use Cases (Framework- & Network-Free)', () => {
     unsubscribe();
     notifier.clear();
     assert.deepEqual(calls, ['decision:job-1:cp-1:approve', 'decision:job-1:cp-2:discard']);
-    assert.ok(received.includes('success:저장함에 보관했습니다.'));
-    assert.ok(received.includes('info:컨텐츠를 버렸습니다.'));
+    assert.equal(received.length, 0);
   });
 
   it('triggers single or multiple selected next steps and notifies user', async () => {

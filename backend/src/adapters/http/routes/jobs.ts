@@ -100,6 +100,7 @@ export function registerJobRoutes(app: FastifyInstance, deps: JobRoutesDeps): vo
         inputs: body.inputs,
         editedArtifact: body.edited_artifact ? toDomainArtifact(body.edited_artifact) : null,
         saveBeforeRun: body.save_before_run,
+        executionMode: body.execution_mode,
         settings,
       });
       return reply.status(201).send({
@@ -123,6 +124,7 @@ export function registerJobRoutes(app: FastifyInstance, deps: JobRoutesDeps): vo
         inputs: body.inputs,
         editedArtifact: body.edited_artifact ? toDomainArtifact(body.edited_artifact) : null,
         saveBeforeRun: body.save_before_run,
+        executionMode: body.execution_mode,
         settings,
       });
       const firstChild = result.childJobs[0];

@@ -6,7 +6,7 @@
       "name": "Webhook Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [180, 300],
+      "position": [180, 220],
       "webhookId": "holobox-new-persona",
       "parameters": {
         "httpMethod": "POST",
@@ -16,13 +16,23 @@
       }
     },
     {
+      "id": "node-hb-persona-subworkflow",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [180, 400],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
       "id": "node-hb-persona-prompt",
       "name": "Prepare Persona Design Prompt",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [440, 300],
       "parameters": {
-        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\nconst parent = payload.parent_artifact ?? null;\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\n\nconst systemPrompt = [\n  '당신은 Holobox AI 가상 방송 스튜디오의 캐릭터 디렉터입니다.',\n  '기존 방송인 3인(vivi=심야 라디오 진행자, ttori=8살 초등학생 장난꾸러기, bongpro=코인 차트 직장인)과 겹치지 않는 매력적인 신규 페르소나를 설계하세요.',\n  '아래 출력 형식을 정확히 지키세요 (전체 JSON 래핑 금지, 헤더 + 마크다운):',\n  'PERSONA_ID: 영문소문자-하이픈(예: haneul)',\n  'PERSONA_NAME: 한국어 표시명',\n  'MV_PRESET: retro-mv | recess-notebook | coin-chart 중 하나',\n  'TITLE: [신규 방송인] 이름 (id) — 한줄 컨셉',\n  'TAGS: Holobox, 신규페르소나, 키워드',\n  '---',\n  '- 핵심 요약 불릿 1 (피드 카드용)',\n  '- 핵심 요약 불릿 2',\n  '- 핵심 요약 불릿 3',\n  '',\n  '## 1. `<id>.jsonc` 초안 (PersonaFile 9축 traits: kindness, insight, detail, humor, quirkiness, intensity, formality, finance, memeUsage 포함)',\n  '## 2. `voice.jsonc` 초안 (supertonic-3, voice F1~F5/M1~M5, processing.kind natural|youthful|restless)',\n  '## 3. 기존 3인과의 차별화 및 데뷔 전략',\n  '## 4. Holobox 적용 체크리스트'\n].join('\\n');\n\nconst userPrompt = [\n  instruction ? `사용자 지침 (최우선 반영): ${instruction}` : '사용자 지침: 기존 3인과 차별화되는 새로운 Holobox 방송인을 제안해 주세요.',\n  inputs.name ? `- 희망 이름: ${inputs.name}` : '',\n  inputs.id ? `- 희망 ID: ${inputs.id}` : '',\n  inputs.role ? `- 희망 역할: ${inputs.role}` : '',\n  parent?.title ? `- 참고 원본 피드 제목: ${parent.title}` : '',\n  parent?.body ? `\\n[참고 원본 피드 요약]\\n${String(parent.body).slice(0, 1400)}` : ''\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    project_name: inputs.project_name || 'Holobox 신규 방송인 개발',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    llm_url: inputs.llm_url || 'http://host.docker.internal:8080/v1/chat/completions',\n    llm_model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n    instruction,\n    routedReason,\n    fallback_name: inputs.name || '소미',\n    fallback_id: inputs.id || 'somi',\n    llm_request: {\n      model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n      temperature: 0.75,\n      max_tokens: 6144,\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
+        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\nconst parent = payload.parent_artifact ?? null;\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\n\nconst systemPrompt = [\n  '당신은 Holobox AI 가상 방송 스튜디오의 캐릭터 디렉터입니다.',\n  '기존 방송인 3인(vivi=심야 라디오 진행자, ttori=8살 초등학생 장난꾸러기, bongpro=코인 차트 직장인)과 겹치지 않는 매력적인 신규 페르소나를 설계하세요.',\n  '아래 출력 형식을 정확히 지키세요 (전체 JSON 래핑 금지, 헤더 + 마크다운):',\n  'PERSONA_ID: 영문소문자-하이픈(예: haneul)',\n  'PERSONA_NAME: 한국어 표시명',\n  'MV_PRESET: retro-mv | recess-notebook | coin-chart 중 하나',\n  'TITLE: [신규 방송인] 이름 (id) — 한줄 컨셉',\n  'TAGS: Holobox, 신규페르소나, 키워드',\n  '---',\n  '- 핵심 요약 불릿 1 (피드 카드용)',\n  '- 핵심 요약 불릿 2',\n  '- 핵심 요약 불릿 3',\n  '',\n  '## 1. `<id>.jsonc` 초안 (PersonaFile 9축 traits: kindness, insight, detail, humor, quirkiness, intensity, formality, finance, memeUsage 포함)',\n  '## 2. `voice.jsonc` 초안 (supertonic-3, voice F1~F5/M1~M5, processing.kind natural|youthful|restless)',\n  '## 3. 기존 3인과의 차별화 및 데뷔 전략',\n  '## 4. Holobox 적용 체크리스트'\n].join('\\n');\n\nconst userPrompt = [\n  instruction ? `사용자 지침 (최우선 반영): ${instruction}` : '사용자 지침: 기존 3인과 차별화되는 새로운 Holobox 방송인을 제안해 주세요.',\n  inputs.name ? `- 희망 이름: ${inputs.name}` : '',\n  inputs.id ? `- 희망 ID: ${inputs.id}` : '',\n  inputs.role ? `- 희망 역할: ${inputs.role}` : '',\n  parent?.title ? `- 참고 원본 피드 제목: ${parent.title}` : '',\n  parent?.body ? `\\n[참고 원본 피드 요약]\\n${String(parent.body).slice(0, 1400)}` : ''\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    project_name: inputs.project_name || 'Holobox 신규 방송인 개발',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    llm_url: inputs.llm_url || 'http://host.docker.internal:8080/v1/chat/completions',\n    llm_model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n    instruction,\n    routedReason,\n    fallback_name: inputs.name || '소미',\n    fallback_id: inputs.id || 'somi',\n    llm_request: {\n      model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n      temperature: 0.75,\n      max_tokens: 6144,\n      reasoning_effort: 'low',\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
       }
     },
     {
@@ -89,13 +99,16 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, source_name: 'Holobox 페르소나 기획기 (LLM)', project_name: $json.project_name, n8n_workflow_id: $workflow.id, n8n_execution_id: $execution.id, resume_url: '', artifact: $json.artifact, next_steps: [{ id: 'debut-broadcast', label: '데뷔 방송 기획안 생성', description: '신규 페르소나 기반 첫 방송 큐시트·오프닝 대본 생성', webhook_url: '/webhook/holobox-broadcast-plan' }, { id: 'debut-performance', label: '데뷔 춤·노래 챌린지 패키지 생성', description: '신규 페르소나 음색·컨셉에 맞춘 데뷔 퍼포먼스 제작안 생성', webhook_url: '/webhook/holobox-trend-performance' }] }) }}",
+        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, source_name: 'Holobox 페르소나 기획기 (LLM)', project_name: $json.project_name, n8n_workflow_id: $workflow.id, n8n_execution_id: $execution.id, resume_url: '', artifact: $json.artifact, next_steps: [{ id: 'generate-avatar-illustration', label: '외형 일러스트 + TTS 보이스 생성 (ComfyUI)', description: 'ComfyUI로 정면 전신 A-pose 일러스트를 생성하고 Supertonic 3 데뷔 음성을 합성', webhook_url: '/webhook/holobox-avatar-illustration' }, { id: 'debut-broadcast', label: '데뷔 방송 기획안 생성', description: '신규 페르소나 기반 첫 방송 큐시트·오프닝 대본 생성', webhook_url: '/webhook/holobox-broadcast-plan' }, { id: 'debut-performance', label: '데뷔 춤·노래 챌린지 패키지 생성', description: '신규 페르소나 음색·컨셉에 맞춘 데뷔 퍼포먼스 제작안 생성', webhook_url: '/webhook/holobox-trend-performance' }] }) }}",
         "options": {}
       }
     }
   ],
   "connections": {
     "Webhook Trigger": {
+      "main": [[{ "node": "Prepare Persona Design Prompt", "type": "main", "index": 0 }]]
+    },
+    "Execute Workflow Trigger": {
       "main": [[{ "node": "Prepare Persona Design Prompt", "type": "main", "index": 0 }]]
     },
     "Prepare Persona Design Prompt": {

@@ -51,7 +51,10 @@ const swCacheVersion = [
   .filter(Boolean)
   .join('-');
 
+const tunnelBase = process.env.VITE_DEV_BASE?.trim();
+
 export default defineConfig({
+  base: tunnelBase ?? '/',
   plugins: [react(), tailwindcss(), stampServiceWorkerPlugin(swCacheVersion)],
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
@@ -61,6 +64,12 @@ export default defineConfig({
   server: {
     port: 24100,
     host: true,
+    ...(tunnelBase
+      ? {
+          allowedHosts: ['kok.cchsv.me'],
+          hmr: { protocol: 'wss', host: 'kok.cchsv.me', clientPort: 443 },
+        }
+      : {}),
     proxy: {
       '/api': {
         target: 'http://localhost:24200',

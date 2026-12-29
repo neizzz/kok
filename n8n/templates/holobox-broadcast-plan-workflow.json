@@ -6,7 +6,7 @@
       "name": "Webhook Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [180, 300],
+      "position": [180, 220],
       "webhookId": "holobox-broadcast-plan",
       "parameters": {
         "httpMethod": "POST",
@@ -16,13 +16,23 @@
       }
     },
     {
+      "id": "node-hb-broadcast-subworkflow",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [180, 400],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
       "id": "node-hb-broadcast-prompt",
       "name": "Prepare Persona & LLM Prompt",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [440, 300],
       "parameters": {
-        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\n\nconst PERSONAS = {\n  vivi: {\n    id: 'vivi',\n    name: '비비',\n    role: '늦은 저녁 작은 라디오 스튜디오의 진행자',\n    tone: '차분하고 정중한 해요체 (합쇼체·반말 금지, kindness 9, insight 9, detail 9, formality 6, memeUsage 2)',\n    mvPreset: 'retro-mv',\n    rules: '일상 고민을 라디오 사연처럼 경청하고 바로 해볼 작은 행동 1가지를 제안. 속마음/결과 장담 금지.'\n  },\n  ttori: {\n    id: 'ttori',\n    name: '또리',\n    role: '여덟 살 초등학생 진행자',\n    tone: '엉뚱하고 호기심 많은 반말 (quirkiness 10, humor 7, memeUsage 6, formality 1)',\n    mvPreset: 'recess-notebook',\n    rules: '급식·딱지·술래잡기 경험에서 답을 찾고 자랑하다 제풀에 말을 바꾸기도 함. 모르는 건 되물음.'\n  },\n  bongpro: {\n    id: 'bongpro',\n    name: '봉프로',\n    role: '코인 차트 보기가 취미인 서른네 살 직장인 남성 진행자',\n    tone: '자연스러운 반말, 텐션 높음 (finance 10, memeUsage 9, intensity 9, humor 9, formality 1)',\n    mvPreset: 'coin-chart',\n    rules: '거래량·손절·물타기 비유 활용, 농담 대상은 자기 계좌로 한정. 시세 지어내기/매매 권유/수익 보장 금지.'\n  }\n};\n\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\nlet personaId = String(inputs.persona_id || '').toLowerCase();\nif (!personaId) {\n  if (/봉프로|bongpro/i.test(instruction)) personaId = 'bongpro';\n  else if (/또리|ttori/i.test(instruction)) personaId = 'ttori';\n  else if (/비비|vivi/i.test(instruction)) personaId = 'vivi';\n  else personaId = String(payload.parent_artifact?.metadata?.persona_id || 'vivi').toLowerCase();\n}\nconst persona = PERSONAS[personaId] || PERSONAS.vivi;\nconst parent = payload.parent_artifact || null;\nconst topic = inputs.topic || parent?.title || `${persona.name} 특집 라이브 방송`;\nconst parentBodySnippet = (parent?.body || '').slice(0, 2000);\n\nconst systemPrompt = [\n  '당신은 Holobox(OBS용 한국어 AI 가상 방송 스튜디오)의 수석 방송 PD입니다.',\n  '아래 출력 형식을 정확히 지키세요 (JSON 사용 금지, 깔끔한 마크다운으로 작성):',\n  'TITLE: 한 줄 제목',\n  'TAGS: 태그1, 태그2, 태그3',\n  '---',\n  '- 핵심 요약 불릿 1 (피드 카드용)',\n  '- 핵심 요약 불릿 2',\n  '- 핵심 요약 불릿 3',\n  '',\n  '## 1. 방송 오프닝 대본',\n  '## 2. 코너별 큐시트',\n  '## 3. 텍스트 리허설 테스트 채팅 시나리오',\n  '## 4. Holobox 조정실 운영 팁'\n].join('\\n');\n\nconst userPrompt = [\n  `대상 방송인: ${persona.name} (${persona.id})`,\n  `- 역할: ${persona.role}`,\n  `- 말투/특성: ${persona.tone}`,\n  `- 캐릭터 원칙: ${persona.rules}`,\n  `- MV 프리셋: ${persona.mvPreset}`,\n  `- 주제: ${topic}`,\n  instruction ? `- 사용자 지침 (최우선 반영): ${instruction}` : '- 사용자 지침: 없음 (기본 방송 기획 작성)',\n  parentBodySnippet ? `\\n[참고할 원본 피드 내용]\\n${parentBodySnippet}` : ''\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    parent_job_id: payload.parent_job_id || null,\n    project_name: inputs.project_name || 'Holobox 방송 기획',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    llm_url: inputs.llm_url || 'http://host.docker.internal:8080/v1/chat/completions',\n    llm_model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n    persona,\n    topic,\n    instruction,\n    routedReason,\n    llm_request: {\n      model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n      temperature: 0.7,\n      max_tokens: 6144,\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
+        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\n\nconst PERSONAS = {\n  vivi: {\n    id: 'vivi',\n    name: '비비',\n    role: '늦은 저녁 작은 라디오 스튜디오의 진행자',\n    tone: '차분하고 정중한 해요체 (합쇼체·반말 금지, kindness 9, insight 9, detail 9, formality 6, memeUsage 2)',\n    mvPreset: 'retro-mv',\n    rules: '일상 고민을 라디오 사연처럼 경청하고 바로 해볼 작은 행동 1가지를 제안. 속마음/결과 장담 금지.'\n  },\n  ttori: {\n    id: 'ttori',\n    name: '또리',\n    role: '여덟 살 초등학생 진행자',\n    tone: '엉뚱하고 호기심 많은 반말 (quirkiness 10, humor 7, memeUsage 6, formality 1)',\n    mvPreset: 'recess-notebook',\n    rules: '급식·딱지·술래잡기 경험에서 답을 찾고 자랑하다 제풀에 말을 바꾸기도 함. 모르는 건 되물음.'\n  },\n  bongpro: {\n    id: 'bongpro',\n    name: '봉프로',\n    role: '코인 차트 보기가 취미인 서른네 살 직장인 남성 진행자',\n    tone: '자연스러운 반말, 텐션 높음 (finance 10, memeUsage 9, intensity 9, humor 9, formality 1)',\n    mvPreset: 'coin-chart',\n    rules: '거래량·손절·물타기 비유 활용, 농담 대상은 자기 계좌로 한정. 시세 지어내기/매매 권유/수익 보장 금지.'\n  }\n};\n\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\nlet personaId = String(inputs.persona_id || '').toLowerCase();\nif (!personaId) {\n  if (/봉프로|bongpro/i.test(instruction)) personaId = 'bongpro';\n  else if (/또리|ttori/i.test(instruction)) personaId = 'ttori';\n  else if (/비비|vivi/i.test(instruction)) personaId = 'vivi';\n  else personaId = String(payload.parent_artifact?.metadata?.persona_id || 'vivi').toLowerCase();\n}\nconst persona = PERSONAS[personaId] || PERSONAS.vivi;\nconst parent = payload.parent_artifact || null;\nconst topic = inputs.topic || parent?.title || `${persona.name} 특집 라이브 방송`;\nconst parentBodySnippet = (parent?.body || '').slice(0, 2000);\n\nconst systemPrompt = [\n  '당신은 Holobox(OBS용 한국어 AI 가상 방송 스튜디오)의 수석 방송 PD입니다.',\n  '아래 출력 형식을 정확히 지키세요 (JSON 사용 금지, 깔끔한 마크다운으로 작성):',\n  'TITLE: 한 줄 제목',\n  'TAGS: 태그1, 태그2, 태그3',\n  '---',\n  '- 핵심 요약 불릿 1 (피드 카드용)',\n  '- 핵심 요약 불릿 2',\n  '- 핵심 요약 불릿 3',\n  '',\n  '## 1. 방송 오프닝 대본',\n  '## 2. 코너별 큐시트',\n  '## 3. 텍스트 리허설 테스트 채팅 시나리오',\n  '## 4. Holobox 조정실 운영 팁'\n].join('\\n');\n\nconst userPrompt = [\n  `대상 방송인: ${persona.name} (${persona.id})`,\n  `- 역할: ${persona.role}`,\n  `- 말투/특성: ${persona.tone}`,\n  `- 캐릭터 원칙: ${persona.rules}`,\n  `- MV 프리셋: ${persona.mvPreset}`,\n  `- 주제: ${topic}`,\n  instruction ? `- 사용자 지침 (최우선 반영): ${instruction}` : '- 사용자 지침: 없음 (기본 방송 기획 작성)',\n  parentBodySnippet ? `\\n[참고할 원본 피드 내용]\\n${parentBodySnippet}` : ''\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    parent_job_id: payload.parent_job_id || null,\n    project_name: inputs.project_name || 'Holobox 방송 기획',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    llm_url: inputs.llm_url || 'http://host.docker.internal:8080/v1/chat/completions',\n    llm_model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n    persona,\n    topic,\n    instruction,\n    routedReason,\n    llm_request: {\n      model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n      temperature: 0.7,\n      max_tokens: 6144,\n      reasoning_effort: 'low',\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
       }
     },
     {
@@ -96,6 +106,9 @@
   ],
   "connections": {
     "Webhook Trigger": {
+      "main": [[{ "node": "Prepare Persona & LLM Prompt", "type": "main", "index": 0 }]]
+    },
+    "Execute Workflow Trigger": {
       "main": [[{ "node": "Prepare Persona & LLM Prompt", "type": "main", "index": 0 }]]
     },
     "Prepare Persona & LLM Prompt": {

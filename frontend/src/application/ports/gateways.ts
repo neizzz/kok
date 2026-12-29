@@ -1,6 +1,7 @@
 import type { ArtifactPayload } from '../../domain/entities/artifact.ts';
 import type {
   DecisionPayload,
+  ExecutionMode,
   Job,
   JobDetail,
   JobStats,
@@ -18,6 +19,7 @@ export interface TriggerNextStepsInput {
   inputs?: Record<string, unknown>;
   edited_artifact?: ArtifactPayload | null;
   save_before_run?: boolean;
+  execution_mode?: ExecutionMode;
 }
 
 export interface CreateProjectInput {

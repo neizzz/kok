@@ -416,4 +416,79 @@ describe('Kok Studio API Integration (Feed Decisions & n8n Integration)', () => 
     ).json() as { project_id: string | null };
     expect(afterDeleteJob.project_id).toBeNull();
   });
+
+  it('queues nightly jobs without triggering n8n immediately and claims them FIFO for batch', async () => {
+    const feedResp = await app.server.inject({
+      method: 'POST',
+      url: '/api/webhooks/n8n/feed',
+      headers: { 'X-Webhook-Secret': 'test-secret' },
+      payload: {
+        source_name: '외형 시안',
+        artifact: { content_type: 'markdown', title: '시안 5안', body: '본문' },
+        next_steps: [
+          { id: 'generate-vrm-1', label: '시안 #1 VRM', webhook_url: '/webhook/holobox-avatar-vrm' },
+          { id: 'generate-vrm-2', label: '시안 #2 VRM', webhook_url: '/webhook/holobox-avatar-vrm' },
+        ],
+      },
+    });
+    expect(feedResp.statusCode).toBe(201);
+    const parentId = (feedResp.json() as { job_id: string }).job_id;
+    const reqsBefore = mockN8n.requests.length;
+
+    const queueResp = await app.server.inject({
+      method: 'POST',
+      url: `/api/jobs/${parentId}/next-steps`,
+      payload: {
+        action_ids: ['generate-vrm-1', 'generate-vrm-2'],
+        inputs: { instruction: '새벽에 생성해줘' },
+        execution_mode: 'nightly',
+        save_before_run: true,
+      },
+    });
+    expect(queueResp.statusCode).toBe(201);
+    const queuedBody = queueResp.json() as {
+      child_jobs: Array<{ id: string; status: string; inputs: Record<string, unknown> }>;
+    };
+    expect(queuedBody.child_jobs).toHaveLength(2);
+    expect(queuedBody.child_jobs[0]?.status).toBe('queued');
+    expect(queuedBody.child_jobs[1]?.status).toBe('queued');
+    // Must not call n8n immediately when execution_mode === 'nightly'
+    expect(mockN8n.requests.length).toBe(reqsBefore);
+
+    // Claim 1st queued job
+    const claim1 = await app.server.inject({
+      method: 'POST',
+      url: '/api/webhooks/n8n/batch/claim-queued',
+      headers: { 'X-Webhook-Secret': 'test-secret' },
+    });
+    expect(claim1.statusCode).toBe(200);
+    const c1 = claim1.json() as {
+      has_job: boolean;
+      job: { id: string; action_id: string; webhook_url: string; payload: Record<string, unknown> };
+    };
+    expect(c1.has_job).toBe(true);
+    expect(c1.job.id).toBe(queuedBody.child_jobs[0]?.id);
+    expect(c1.job.action_id).toBe('generate-vrm-1');
+    expect(c1.job.webhook_url).toBe('/webhook/holobox-avatar-vrm');
+    expect(c1.job.payload.callback_token).toBe('test-secret');
+
+    // Claim 2nd queued job
+    const claim2 = await app.server.inject({
+      method: 'POST',
+      url: '/api/webhooks/n8n/batch/claim-queued',
+      headers: { 'X-Webhook-Secret': 'test-secret' },
+    });
+    const c2 = claim2.json() as { has_job: boolean; job: { id: string; action_id: string } };
+    expect(c2.has_job).toBe(true);
+    expect(c2.job.id).toBe(queuedBody.child_jobs[1]?.id);
+    expect(c2.job.action_id).toBe('generate-vrm-2');
+
+    // Claim 3rd returns empty
+    const claim3 = await app.server.inject({
+      method: 'POST',
+      url: '/api/webhooks/n8n/batch/claim-queued',
+      headers: { 'X-Webhook-Secret': 'test-secret' },
+    });
+    expect((claim3.json() as { has_job: boolean }).has_job).toBe(false);
+  });
 });

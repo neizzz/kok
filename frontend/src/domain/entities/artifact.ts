@@ -16,6 +16,7 @@ export interface CardPreviewData {
   category: string;
   title: string;
   thumbnailUrl: string | null;
+  mediaImages: { url: string; caption: string }[];
   bullets: string[];
   tags: string[];
   holoboxEmbed: HoloboxEmbedConfig | null;
@@ -116,6 +117,13 @@ export function extractHoloboxEmbed(
   const tags = Array.isArray(meta.tags)
     ? meta.tags.filter((t): t is string => typeof t === 'string').map((t) => t.toLowerCase())
     : [];
+
+  const hasGeneratedImage = Array.isArray(artifact?.media)
+    ? artifact.media.some((m) => m.type === 'image' && Boolean(m.url))
+    : false;
+  if (!explicit && hasGeneratedImage) {
+    return null;
+  }
 
   const isHoloboxRelated =
     Boolean(explicit) ||
@@ -358,10 +366,17 @@ export function extractTags(
   return unique;
 }
 
+export function extractMediaImages(
+  artifact: ArtifactPayload | null | undefined,
+): { url: string; caption: string }[] {
+  if (!artifact?.media?.length) return [];
+  return artifact.media
+    .filter((m) => m.type === 'image' && Boolean(m.url))
+    .map((m) => ({ url: m.url, caption: m.caption || '' }));
+}
+
 export function extractThumbnailUrl(artifact: ArtifactPayload | null | undefined): string | null {
-  if (!artifact?.media?.length) return null;
-  const img = artifact.media.find((m) => m.type === 'image' && m.url);
-  return img?.url ?? null;
+  return extractMediaImages(artifact)[0]?.url ?? null;
 }
 
 export function buildCardPreview(
@@ -376,7 +391,8 @@ export function buildCardPreview(
 
   const category = metaCategory || source.source_name || '컨텐츠';
   const title = artifact?.title?.trim() || source.title;
-  const thumbnailUrl = extractThumbnailUrl(artifact);
+  const mediaImages = extractMediaImages(artifact);
+  const thumbnailUrl = mediaImages[0]?.url ?? null;
   const bullets = extractBullets(artifact?.body, maxBullets);
   const tags = extractTags(artifact, source.inputs);
   const holoboxEmbed = extractHoloboxEmbed(source, artifact);
@@ -385,6 +401,7 @@ export function buildCardPreview(
     category,
     title,
     thumbnailUrl,
+    mediaImages,
     bullets,
     tags,
     holoboxEmbed,

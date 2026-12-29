@@ -17,6 +17,7 @@ export interface JobRepository {
   getStats(): Promise<JobStats>;
   insert(job: Job): Promise<void>;
   update(job: Job): Promise<void>;
+  claimNextQueued(now: Date): Promise<Job | null>;
   clearProjectId(projectId: string, now: Date): Promise<void>;
   assignProjectBulk(jobIds: string[], projectId: string | null, now: Date): Promise<number>;
 }

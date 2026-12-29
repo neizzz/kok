@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { JobHitlUseCases } from '../../../application/useCases/jobs.js';
+import type { JobExecutionUseCases, JobHitlUseCases } from '../../../application/useCases/jobs.js';
 import type { SettingsUseCases } from '../../../application/useCases/settings.js';
 import { UnauthorizedError } from '../../../domain/errors.js';
 import { presentCheckpoint, presentJob } from '../presenters.js';
@@ -14,6 +14,7 @@ import {
 
 export interface WebhookRoutesDeps {
   jobHitl: JobHitlUseCases;
+  jobExecution: JobExecutionUseCases;
   settings: SettingsUseCases;
 }
 
@@ -104,5 +105,27 @@ export function registerWebhookRoutes(app: FastifyInstance, deps: WebhookRoutesD
       errorMessage: body.error_message,
     });
     return presentJob(job);
+  });
+
+  app.post('/api/webhooks/n8n/batch/claim-queued', async (request) => {
+    await verifyWebhookSecret(request, deps.settings);
+    const settings = await deps.settings.getRuntimeSettings();
+    const claimed = await deps.jobExecution.claimNextQueuedForBatch(settings);
+    if (!claimed) {
+      return { has_job: false, job: null };
+    }
+    return {
+      has_job: true,
+      job: {
+        id: claimed.id,
+        title: claimed.title,
+        action_id: claimed.actionId,
+        action_label: claimed.actionLabel,
+        webhook_url: claimed.webhookUrl,
+        n8n_workflow_id: claimed.n8nWorkflowId,
+        scheduled_at: claimed.scheduledAt,
+        payload: claimed.payload,
+      },
+    };
   });
 }

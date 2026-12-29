@@ -6,7 +6,7 @@
       "name": "Webhook Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [180, 300],
+      "position": [180, 220],
       "webhookId": "kok-instruction-router",
       "parameters": {
         "httpMethod": "POST",
@@ -16,13 +16,23 @@
       }
     },
     {
+      "id": "node-router-subworkflow",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [180, 400],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
       "id": "node-router-prompt",
       "name": "Prepare Routing LLM Prompt",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [440, 300],
       "parameters": {
-        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? {};\nconst parent = payload.parent_artifact ?? null;\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\n\nconst systemPrompt = [\n  '당신은 Kok Studio의 워크플로 오케스트레이터입니다. 사용자 지침과 원본 피드를 보고 실행할 최적의 n8n 워크플로 1개와 입력 파라미터를 선택하세요.',\n  '반드시 유효한 JSON 객체만 출력하세요. JSON 바깥에 설명이나 코드펜스를 붙이지 마세요.',\n  '',\n  '[선택 가능한 워크플로 목록]',\n  '1. \"/webhook/holobox-broadcast-plan\" — Holobox 방송인(비비/또리/봉프로)의 방송 기획안, 오프닝 대본, 큐시트, 리허설 시나리오 작성',\n  '2. \"/webhook/holobox-new-persona\" — 새로운 Holobox 방송인(페르소나) 캐릭터 기획, <id>.jsonc 및 voice.jsonc 설계',\n  '3. \"/webhook/holobox-trend-performance\" — 트렌드·밈 기반 방송인별 맞춤 춤·노래 챌린지(VRMA/BVH/입반주/RVC) 제작안 작성',\n  '4. \"/webhook/google-trends-report\" — Google Trends 실시간 급상승 검색어 수집 및 트렌드 리포트 작성',\n  '',\n  '출력 스키마:',\n  '{',\n  '  \"target_webhook_path\": \"위 4개 중 정확히 1개\",',\n  '  \"target_label\": \"한국어 워크플로 이름\",',\n  '  \"routed_reason\": \"이 워크플로를 선택한 이유 한 줄\",',\n  '  \"extracted_inputs\": {',\n  '    \"persona_id\": \"vivi | ttori | bongpro 중 해당 시에만 (선택)\",',\n  '    \"target_personas\": [\"복수 방송인 지정 시에만\"],',\n  '    \"name\": \"신규 방송인 이름 언급 시에만\",',\n  '    \"geo\": \"KR | US | JP (구글 트렌드일 때만)\",',\n  '    \"focus_keyword\": \"특정 키워드 필터가 필요할 때만\"',\n  '  }',\n  '}'\n].join('\\n');\n\nconst userPrompt = [\n  `사용자 지침: ${instruction || '(지침 없음)'}`,\n  parent?.title ? `원본 피드 제목: ${parent.title}` : '',\n  parent?.metadata ? `원본 피드 메타데이터: ${JSON.stringify(parent.metadata)}` : '',\n  parent?.body ? `원본 피드 요약:\\n${String(parent.body).slice(0, 1000)}` : ''\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    original_payload: payload,\n    instruction,\n    llm_url: inputs.llm_url || 'http://host.docker.internal:8080/v1/chat/completions',\n    llm_model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n    llm_request: {\n      model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n      temperature: 0.1,\n      max_tokens: 1024,\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
+        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? {};\nconst parent = payload.parent_artifact ?? null;\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst syncExecute = inputs._sync_execute === true || (!raw.headers && payload._sync_execute !== false);\n\nconst systemPrompt = [\n  '당신은 Kok Studio의 워크플로 오케스트레이터입니다. 사용자 지침과 원본 피드를 보고 실행할 최적의 n8n 워크플로 1개와 입력 파라미터를 선택하세요.',\n  '반드시 유효한 JSON 객체만 출력하세요. JSON 바깥에 설명이나 코드펜스를 붙이지 마세요.',\n  '',\n  '[선택 가능한 워크플로 목록]',\n  '1. \"/webhook/holobox-broadcast-plan\" — Holobox 방송인(비비/또리/봉프로)의 방송 기획안, 오프닝 대본, 큐시트, 리허설 시나리오 작성',\n  '2. \"/webhook/holobox-new-persona\" — 새로운 Holobox 방송인(페르소나) 캐릭터 기획, <id>.jsonc 및 voice.jsonc 설계',\n  '3. \"/webhook/holobox-trend-performance\" — 트렌드·밈 기반 방송인별 맞춤 춤·노래 챌린지(VRMA/BVH/입반주/RVC) 제작안 작성',\n  '4. \"/webhook/google-trends-report\" — Google Trends·YouTube/Shorts·TikTok·Instagram Reels(Apify) 기반 10~30대 트렌드 심층 조사 및 콘텐츠·서비스 아이디어 리포트 작성',\n  '5. \"/webhook/holobox-avatar-illustration\" — 방송인 외형 일러스트(ComfyUI 5개 시안) 및 TTS 데뷔 보이스 샘플(Supertonic 3) 실제 생성',\n  '6. \"/webhook/holobox-avatar-vrm\" — 일러스트 이미지를 기반으로 로컬 3D 메시·텍스처·리깅·VRM 아바타(.vrm) 실제 생성',\n  '7. \"/webhook/kok-batch-runner\" — 여러 워크플로(새벽 예약 작업 우선 -> 춤·노래 5회 -> 신규 페르소나 일러스트+TTS 3회)를 순차 일괄 실행하는 배치 오케스트레이터',\n  '',\n  '출력 스키마:',\n  '{',\n  '  \"target_webhook_path\": \"위 7개 중 정확히 1개\",',\n  '  \"target_label\": \"한국어 워크플로 이름\",',\n  '  \"routed_reason\": \"이 워크플로를 선택한 이유 한 줄\",',\n  '  \"extracted_inputs\": {',\n  '    \"persona_id\": \"해당 시에만 (선택)\",',\n  '    \"target_personas\": [\"복수 방송인 지정 시에만\"],',\n  '    \"name\": \"신규 방송인 이름 언급 시에만\",',\n  '    \"image_path\": \"로컬 이미지 파일 경로가 명시된 경우에만\",',\n  '    \"image_url\": \"이미지 URL이 명시된 경우에만\",',\n  '    \"geo\": \"KR | US | JP (트렌드 조사일 때만)\",',\n  '    \"focus_keyword\": \"특정 키워드/분야 필터가 필요할 때만\",',\n  '    \"age_group\": \"특정 연령대 지정 시에만 (예: 10대, 20대, 30대, 10~30대)\"',\n  '  }',\n  '}'\n].join('\\n');\n\nconst userPrompt = [\n  `사용자 지침: ${instruction || '(지침 없음)'}`,\n  parent?.title ? `원본 피드 제목: ${parent.title}` : '',\n  parent?.metadata ? `원본 피드 메타데이터: ${JSON.stringify(parent.metadata)}` : '',\n  parent?.body ? `원본 피드 요약:\\n${String(parent.body).slice(0, 1000)}` : ''\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    original_payload: payload,\n    instruction,\n    sync_execute: syncExecute,\n    llm_url: inputs.llm_url || 'http://host.docker.internal:8080/v1/chat/completions',\n    llm_model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n    llm_request: {\n      model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n      temperature: 0.1,\n      max_tokens: 1024,\n      reasoning_effort: 'low',\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
       }
     },
     {
@@ -62,7 +72,57 @@
       "typeVersion": 2,
       "position": [1000, 300],
       "parameters": {
-        "jsCode": "const ctx = $('Prepare Routing LLM Prompt').first().json;\nconst payload = ctx.original_payload;\nconst llmResp = $input.first()?.json ?? {};\nconst rawContent = String(llmResp?.choices?.[0]?.message?.content || '').trim();\n\nfunction tryParseJson(text) {\n  const cleaned = text.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/i, '').trim();\n  try {\n    return JSON.parse(cleaned);\n  } catch {\n    const start = cleaned.indexOf('{');\n    const end = cleaned.lastIndexOf('}');\n    if (start !== -1 && end > start) {\n      try { return JSON.parse(cleaned.slice(start, end + 1)); } catch {}\n    }\n    return null;\n  }\n}\n\nconst ALLOWED = {\n  '/webhook/holobox-broadcast-plan': 'Holobox 방송 기획안 · 대본',\n  '/webhook/holobox-new-persona': 'Holobox 신규 방송인 개발',\n  '/webhook/holobox-trend-performance': 'Holobox 트렌드 춤·노래 제작안',\n  '/webhook/google-trends-report': 'Google Trends 리포트 생성'\n};\n\nconst parsed = tryParseJson(rawContent);\nlet targetPath = parsed?.target_webhook_path;\nif (!ALLOWED[targetPath]) {\n  const inst = ctx.instruction;\n  if (/신규\\s*방송인|페르소나|캐릭터/i.test(inst)) targetPath = '/webhook/holobox-new-persona';\n  else if (/춤|노래|챌린지|안무|rvc|입반주/i.test(inst)) targetPath = '/webhook/holobox-trend-performance';\n  else if (/구글\\s*트렌드|급상승|검색어/i.test(inst)) targetPath = '/webhook/google-trends-report';\n  else targetPath = '/webhook/holobox-broadcast-plan';\n}\n\nconst targetLabel = parsed?.target_label || ALLOWED[targetPath];\nconst routedReason = String(parsed?.routed_reason || 'LLM 지침 분류 결과에 따라 자동 라우팅').trim();\nconst extracted = (parsed?.extracted_inputs && typeof parsed.extracted_inputs === 'object') ? parsed.extracted_inputs : {};\n\nconst cleanExtracted = {};\nfor (const [k, v] of Object.entries(extracted)) {\n  if (v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0)) {\n    cleanExtracted[k] = v;\n  }\n}\n\nconst mergedInputs = {\n  ...(payload.inputs || {}),\n  ...cleanExtracted,\n  instruction: ctx.instruction,\n  routed_from: 'kok-instruction-router (LLM)',\n  routed_target: targetLabel,\n  routed_reason: routedReason\n};\n\nconst forwardPayload = {\n  job_id: payload.job_id || null,\n  parent_job_id: payload.parent_job_id || null,\n  project_id: payload.project_id || null,\n  action_id: payload.action_id || 'auto-route',\n  action_label: targetLabel,\n  parent_artifact: payload.parent_artifact ?? null,\n  inputs: mergedInputs,\n  callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n  callback_token: payload.callback_token || 'kok-dev-secret-change-me'\n};\n\nreturn [{\n  json: {\n    target_webhook_path: targetPath,\n    target_label: targetLabel,\n    routed_reason: routedReason,\n    forward_payload: forwardPayload\n  }\n}];"
+        "jsCode": "const ctx = $('Prepare Routing LLM Prompt').first().json;\nconst payload = ctx.original_payload;\nconst llmResp = $input.first()?.json ?? {};\nconst rawContent = String(llmResp?.choices?.[0]?.message?.content || '').trim();\n\nfunction tryParseJson(text) {\n  const cleaned = text.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/i, '').trim();\n  try {\n    return JSON.parse(cleaned);\n  } catch {\n    const start = cleaned.indexOf('{');\n    const end = cleaned.lastIndexOf('}');\n    if (start !== -1 && end > start) {\n      try { return JSON.parse(cleaned.slice(start, end + 1)); } catch {}\n    }\n    return null;\n  }\n}\n\nconst ALLOWED = {\n  '/webhook/holobox-broadcast-plan': { label: 'Holobox 방송 기획안 · 대본', workflowId: 'HF225BG8AArDUfSD' },\n  '/webhook/holobox-new-persona': { label: 'Holobox 신규 방송인 개발', workflowId: 'Fyw5TqLrI4wkDHp9' },\n  '/webhook/holobox-trend-performance': { label: 'Holobox 트렌드 춤·노래 제작안', workflowId: 'UWsjROdqHrlz1fYN' },\n  '/webhook/google-trends-report': { label: '10~30대 멀티플랫폼 트렌드 & 아이디어 리포트', workflowId: 'zuT9YT1Yn3M0hxdt' },\n  '/webhook/holobox-avatar-illustration': { label: 'Holobox 외형 일러스트 + TTS 생성', workflowId: 'k29wEIsonDbaRf64' },\n  '/webhook/holobox-avatar-vrm': { label: 'Holobox 일러스트 → VRM 아바타 생성', workflowId: 'Qo5DnOCoMUaJVrY2' },\n  '/webhook/kok-batch-runner': { label: '야간/일괄 워크플로 배치 오케스트레이터', workflowId: null }\n};\n\nconst parsed = tryParseJson(rawContent);\nlet targetPath = parsed?.target_webhook_path;\nif (!ALLOWED[targetPath]) {\n  const inst = ctx.instruction;\n  if (/배치|batch|일괄\\s*실행|야간\\s*작업/i.test(inst)) targetPath = '/webhook/kok-batch-runner';\n  else if (/vrm|3d\\s*아바타|리깅/i.test(inst)) targetPath = '/webhook/holobox-avatar-vrm';\n  else if (/일러스트|외형|그림|목소리|보이스|tts|comfy/i.test(inst)) targetPath = '/webhook/holobox-avatar-illustration';\n  else if (/신규\\s*방송인|페르소나|캐릭터/i.test(inst)) targetPath = '/webhook/holobox-new-persona';\n  else if (/춤|노래|챌린지|안무|rvc|입반주/i.test(inst)) targetPath = '/webhook/holobox-trend-performance';\n  else if (/트렌드|트랜드|급상승|검색어|유튜브|쇼츠|틱톡|릴스|apify|10대|20대|30대|아이디어\\s*조사/i.test(inst)) targetPath = '/webhook/google-trends-report';\n  else targetPath = '/webhook/holobox-broadcast-plan';\n}\n\nconst targetMeta = ALLOWED[targetPath];\nconst targetLabel = parsed?.target_label || targetMeta.label;\nconst routedReason = String(parsed?.routed_reason || 'LLM 지침 분류 결과에 따라 자동 라우팅').trim();\nconst extracted = (parsed?.extracted_inputs && typeof parsed.extracted_inputs === 'object') ? parsed.extracted_inputs : {};\n\nconst cleanExtracted = {};\nfor (const [k, v] of Object.entries(extracted)) {\n  if (v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0)) {\n    cleanExtracted[k] = v;\n  }\n}\n\nconst mergedInputs = {\n  ...(payload.inputs || {}),\n  ...cleanExtracted,\n  instruction: ctx.instruction,\n  routed_from: 'kok-instruction-router (LLM)',\n  routed_target: targetLabel,\n  routed_reason: routedReason\n};\ndelete mergedInputs._sync_execute;\n\nconst forwardPayload = {\n  job_id: payload.job_id || null,\n  parent_job_id: payload.parent_job_id || null,\n  project_id: payload.project_id || null,\n  action_id: payload.action_id || 'auto-route',\n  action_label: targetLabel,\n  parent_artifact: payload.parent_artifact ?? null,\n  inputs: mergedInputs,\n  callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n  callback_token: payload.callback_token || 'kok-dev-secret-change-me'\n};\n\nconst useSyncSubworkflow = ctx.sync_execute === true && Boolean(targetMeta.workflowId);\n\nreturn [{\n  json: {\n    ...forwardPayload,\n    use_sync_subworkflow: useSyncSubworkflow,\n    target_workflow_id: targetMeta.workflowId,\n    target_webhook_path: targetPath,\n    target_label: targetLabel,\n    routed_reason: routedReason,\n    forward_payload: forwardPayload\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-router-sync-check",
+      "name": "Sync Sub-workflow Mode?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1260, 300],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-router-sync",
+              "leftValue": "={{ $json.use_sync_subworkflow }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-router-exec-sub",
+      "name": "Execute Routed Sub-workflow",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [1540, 200],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.target_workflow_id }}"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
       }
     },
     {
@@ -70,7 +130,7 @@
       "name": "Dispatch to Selected Workflow",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1280, 300],
+      "position": [1540, 400],
       "parameters": {
         "method": "POST",
         "url": "=http://127.0.0.1:5678{{ $json.target_webhook_path }}",
@@ -94,6 +154,9 @@
     "Webhook Trigger": {
       "main": [[{ "node": "Prepare Routing LLM Prompt", "type": "main", "index": 0 }]]
     },
+    "Execute Workflow Trigger": {
+      "main": [[{ "node": "Prepare Routing LLM Prompt", "type": "main", "index": 0 }]]
+    },
     "Prepare Routing LLM Prompt": {
       "main": [[{ "node": "Classify Intent & Extract Params (LLM)", "type": "main", "index": 0 }]]
     },
@@ -101,7 +164,13 @@
       "main": [[{ "node": "Resolve Routed Target", "type": "main", "index": 0 }]]
     },
     "Resolve Routed Target": {
-      "main": [[{ "node": "Dispatch to Selected Workflow", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Sync Sub-workflow Mode?", "type": "main", "index": 0 }]]
+    },
+    "Sync Sub-workflow Mode?": {
+      "main": [
+        [{ "node": "Execute Routed Sub-workflow", "type": "main", "index": 0 }],
+        [{ "node": "Dispatch to Selected Workflow", "type": "main", "index": 0 }]
+      ]
     }
   },
   "settings": {

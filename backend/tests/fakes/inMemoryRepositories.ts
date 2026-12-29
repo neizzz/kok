@@ -82,6 +82,23 @@ export class InMemoryJobRepository implements JobRepository {
     this.items.set(job.id, job);
   }
 
+  async claimNextQueued(now: Date): Promise<Job | null> {
+    const candidates = Array.from(this.items.values())
+      .filter((job) => {
+        if (job.status !== 'queued') return false;
+        const dispatch = job.inputs._scheduled_dispatch as Record<string, unknown> | undefined;
+        return Boolean(dispatch && typeof dispatch.webhook_url === 'string');
+      })
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+
+    const next = candidates[0];
+    if (!next) return null;
+
+    const running = next.markRunning(now);
+    this.items.set(running.id, running);
+    return running;
+  }
+
   async clearProjectId(projectId: string, now: Date): Promise<void> {
     for (const [id, job] of this.items.entries()) {
       if (job.projectId === projectId) {

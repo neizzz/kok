@@ -20,15 +20,15 @@ export interface ProjectColorOption {
 export const PROJECT_COLOR_OPTIONS: readonly ProjectColorOption[] = [
   {
     key: 'indigo',
-    label: '인디고',
-    dotClass: 'bg-indigo-500',
-    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    label: '브라스',
+    dotClass: 'bg-gold',
+    badgeClass: 'bg-gold-tint text-gold-deep border-gold-line-strong',
   },
   {
     key: 'emerald',
-    label: '에메랄드',
-    dotClass: 'bg-emerald-500',
-    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    label: '포레스트',
+    dotClass: 'bg-olive',
+    badgeClass: 'bg-olive-tint text-olive border-olive-line',
   },
   {
     key: 'amber',
@@ -38,27 +38,27 @@ export const PROJECT_COLOR_OPTIONS: readonly ProjectColorOption[] = [
   },
   {
     key: 'rose',
-    label: '로즈',
-    dotClass: 'bg-rose-500',
-    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+    label: '테라코타',
+    dotClass: 'bg-clay',
+    badgeClass: 'bg-clay-tint text-clay border-clay-line',
   },
   {
     key: 'sky',
-    label: '스카이',
-    dotClass: 'bg-sky-500',
-    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+    label: '오션',
+    dotClass: 'bg-sea',
+    badgeClass: 'bg-sea-tint text-sea border-sea-line',
   },
   {
     key: 'violet',
-    label: '바이올렛',
-    dotClass: 'bg-violet-500',
-    badgeClass: 'bg-violet-50 text-violet-700 border-violet-200',
+    label: '플럼',
+    dotClass: 'bg-[#7d4a6e]',
+    badgeClass: 'bg-[#f3e6ef] text-[#6d3a5e] border-[#dfc2d6]',
   },
   {
     key: 'slate',
-    label: '슬레이트',
-    dotClass: 'bg-slate-500',
-    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    label: '딥 틸',
+    dotClass: 'bg-teal',
+    badgeClass: 'bg-teal-tint text-teal border-teal-line',
   },
 ] as const;
 

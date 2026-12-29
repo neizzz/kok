@@ -46,12 +46,6 @@ export class JobUseCases {
       edited_artifact: null,
     });
 
-    if (params.action === 'approve') {
-      this.notifier.success('저장함에 보관했습니다.');
-    } else {
-      this.notifier.info('컨텐츠를 버렸습니다.');
-    }
-
     return updated;
   }
 
@@ -66,12 +60,8 @@ export class JobUseCases {
       params.decision,
     );
 
-    if (params.decision.action === 'approve') {
-      this.notifier.success('컨텐츠를 저장했습니다.');
-    } else if (params.decision.action === 'discard') {
-      this.notifier.info('컨텐츠를 버렸습니다.');
-    } else {
-      this.notifier.info('결정을 전송했습니다.');
+    if (params.decision.action === 'revise') {
+      this.notifier.info('수정 요청을 전송했습니다.');
     }
 
     return updated;
@@ -79,7 +69,6 @@ export class JobUseCases {
 
   async discardJob(jobId: string): Promise<JobDetail> {
     const updated = await this.jobGateway.discardJob(jobId);
-    this.notifier.info('컨텐츠를 버렸습니다.');
     return updated;
   }
 
@@ -89,11 +78,20 @@ export class JobUseCases {
   ): Promise<TriggerNextStepsResult> {
     const res = await this.jobGateway.triggerNextSteps(jobId, payload);
     const count = res.child_jobs.length;
+    const isNightly = payload.execution_mode === 'nightly';
     if (count === 1) {
       const label = res.child_jobs[0]?.trigger_action_label ?? '다음 단계';
-      this.notifier.success(`'${label}' 단계를 실행했습니다.`);
+      this.notifier.success(
+        isNightly
+          ? `'${label}' 작업을 새벽작업(01:00)으로 예약했습니다.`
+          : `'${label}' 단계를 실행했습니다.`,
+      );
     } else if (count > 1) {
-      this.notifier.success(`선택한 다음 단계 ${count}건을 실행했습니다.`);
+      this.notifier.success(
+        isNightly
+          ? `선택한 작업 ${count}건을 새벽작업(01:00)으로 예약했습니다.`
+          : `선택한 다음 단계 ${count}건을 실행했습니다.`,
+      );
     }
     return res;
   }

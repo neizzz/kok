@@ -2,7 +2,6 @@ const CACHE_PREFIX = 'kok-studio-';
 const CACHE_NAME = `${CACHE_PREFIX}__SW_CACHE_VERSION__`;
 const CORE_ASSETS = [
   '/',
-  '/manifest.webmanifest',
   '/icons/icon.svg',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
@@ -51,6 +50,8 @@ self.addEventListener('fetch', (event) => {
   if (
     url.pathname.startsWith('/api/') ||
     url.pathname === '/health' ||
+    url.pathname === '/dev' ||
+    url.pathname.startsWith('/dev/') ||
     url.pathname.startsWith('/@') ||
     url.pathname.startsWith('/src/') ||
     url.pathname.startsWith('/node_modules/')
@@ -77,11 +78,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static assets & icons
+  // Stale-while-revalidate for static assets & icons (never cache manifest.webmanifest stale)
   if (
     url.pathname.startsWith('/assets/') ||
-    url.pathname.startsWith('/icons/') ||
-    url.pathname === '/manifest.webmanifest'
+    url.pathname.startsWith('/icons/')
   ) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {

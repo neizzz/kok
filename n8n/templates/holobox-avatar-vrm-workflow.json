@@ -1,0 +1,169 @@
+{
+  "name": "[Holobox] 일러스트 → 로컬 VRM 3D 아바타 자동 생성",
+  "nodes": [
+    {
+      "id": "node-hb-vrm-webhook",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [160, 220],
+      "webhookId": "holobox-avatar-vrm",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "holobox-avatar-vrm",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-hb-vrm-subworkflow",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [160, 400],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "node-hb-vrm-prompt",
+      "name": "Prepare VRM Build Spec Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 300],
+      "parameters": {
+        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\nconst parent = payload.parent_artifact ?? null;\nconst meta = parent?.metadata ?? {};\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\n\nconst actionId = String(payload.action_id || '').trim();\nconst variants = Array.isArray(meta.variants) ? meta.variants : [];\nlet selectedVariantIndex = Number.isFinite(Number(inputs.variant_index)) ? Number(inputs.variant_index) : null;\nif (!selectedVariantIndex) {\n  const actionMatch = actionId.match(/^generate-vrm-(\\d+)$/i);\n  if (actionMatch) selectedVariantIndex = Number(actionMatch[1]);\n}\nif (!selectedVariantIndex && instruction) {\n  const instMatch = instruction.match(/(?:시안\\s*#?|#)(\\d+)|(\\d+)\\s*번/);\n  if (instMatch) selectedVariantIndex = Number(instMatch[1] || instMatch[2]);\n}\nconst selectedVariant = selectedVariantIndex\n  ? (variants.find((v) => Number(v.index) === selectedVariantIndex) || variants[selectedVariantIndex - 1] || null)\n  : (variants[0] || null);\n\nconst imagePath = inputs.image_path || selectedVariant?.illustration_path || selectedVariant?.illustration_raw_path || meta.illustration_path || meta.illustration_raw_path || null;\nconst imageUrl = inputs.image_url || selectedVariant?.url || (Array.isArray(parent?.media) ? parent.media.find((m) => m.type === 'image')?.url : null) || null;\nconst imageBase64 = inputs.image_base64 || null;\n\nconst systemPrompt = [\n  '당신은 Holobox 3D 아바타 테크니컬 아티스트입니다.',\n  '주어진 캐릭터 정보와 사용자 지침을 검토하여 VRM 1.0 변환 파라미터와 Holobox 등록 가이드를 작성하세요.',\n  '반드시 아래 헤더 + --- + 마크다운 형식을 지키세요 (전체 JSON 래핑 금지):',\n  'PERSONA_ID: 영문소문자-하이픈',\n  'PERSONA_NAME: 한국어 표시명',\n  'NO_FINGERS: true | false (손가락 본이 단순한 캐릭터면 true, 기본 false)',\n  'REGISTER_HOLOBOX: true | false (바로 Holobox assets/broadcast 폴더에 복사할지, 기본 true)',\n  'TITLE: [VRM 생성 완료] 이름 (id) 3D 아바타 패키지',\n  'TAGS: Holobox, VRM, Hunyuan3D, 자동리깅',\n  '---',\n  '- 생성 결과 핵심 요약 1',\n  '- 리깅·VRM 1.0 구조 요약 2',\n  '- Holobox 적용 방법 요약 3',\n  '',\n  '## 1. Holobox 페르소나 자산 연결 (`assets.avatar`)',\n  '## 2. 검수 및 후속 보강 가이드 (표정 `blink` / SpringBone)'\n].join('\\n');\n\nconst userPrompt = [\n  instruction ? `사용자 지침: ${instruction}` : '사용자 지침: 제공된 일러스트를 기반으로 Holobox 호환 VRM 1.0 아바타를 생성해 주세요.',\n  meta.persona_id || inputs.persona_id ? `- 페르소나 ID: ${inputs.persona_id || meta.persona_id}` : '',\n  meta.persona_name || inputs.name ? `- 페르소나 이름: ${inputs.name || meta.persona_name}` : '',\n  parent?.title ? `- 원본 피드 제목: ${parent.title}` : '',\n  parent?.body ? `\\n[원본 피드 요약]\\n${String(parent.body).slice(0, 1200)}` : ''\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    project_name: inputs.project_name || 'Holobox 방송인 외형·VRM',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    pipeline_url: inputs.pipeline_url || 'http://host.docker.internal:8190',\n    llm_url: inputs.llm_url || 'http://host.docker.internal:8080/v1/chat/completions',\n    llm_model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n    instruction,\n    routedReason,\n    image_path: imagePath,\n    image_url: imageUrl && imageUrl.startsWith('/vrm-files/') ? `http://127.0.0.1:8190/files/${imageUrl.slice('/vrm-files/'.length)}` : imageUrl,\n    image_base64: imageBase64,\n    fallback_id: inputs.persona_id || meta.persona_id || 'custom-host',\n    fallback_name: inputs.name || meta.persona_name || '신규 방송인',\n    selected_variant_index: selectedVariant?.index || selectedVariantIndex || null,\n    selected_variant_style: selectedVariant?.style_label || null,\n    paint: inputs.paint !== false,\n    llm_request: {\n      model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n      temperature: 0.4,\n      max_tokens: 2048,\n      reasoning_effort: 'low',\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-hb-vrm-llm",
+      "name": "Review VRM Spec & Guide (LLM)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.llm_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Host",
+              "value": "localhost:8080"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.llm_request) }}",
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "node-hb-vrm-parse",
+      "name": "Prepare VRM Pipeline Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [940, 300],
+      "parameters": {
+        "jsCode": "const ctx = $('Prepare VRM Build Spec Prompt').first().json;\nconst llmResp = $input.first()?.json ?? {};\nconst raw = String(llmResp?.choices?.[0]?.message?.content || '').trim();\n\nconst sepIdx = raw.search(/^---\\s*$/m);\nconst header = sepIdx !== -1 ? raw.slice(0, sepIdx) : '';\nconst body = (sepIdx !== -1 ? raw.slice(sepIdx).replace(/^---\\s*\\r?\\n?/, '') : raw).trim();\n\nconst pick = (key) => {\n  const m = header.match(new RegExp(`^${key}:\\\\s*(.+)$`, 'im'));\n  return m ? m[1].trim() : '';\n};\n\nconst personaId = (pick('PERSONA_ID') || ctx.fallback_id).toLowerCase().replace(/[^a-z0-9-]/g, '') || 'custom-host';\nconst personaName = pick('PERSONA_NAME') || ctx.fallback_name;\nconst noFingers = pick('NO_FINGERS').toLowerCase() === 'true';\nconst registerHolobox = pick('REGISTER_HOLOBOX').toLowerCase() !== 'false';\nconst title = pick('TITLE') || `[VRM 생성 완료] ${personaName} (${personaId}) 3D 아바타`;\nconst parsedTags = pick('TAGS').split(/[,，]/).map((s) => s.trim().replace(/^#+/, '')).filter(Boolean);\nconst tags = Array.from(new Set(['VRM', personaName, ...parsedTags.filter((t) => !/^holobox$/i.test(t))])).slice(0, 3);\n\nconst pipelineBody = {\n  name: personaName,\n  persona_id: personaId,\n  paint: ctx.paint,\n  no_fingers: noFingers,\n  register_holobox: registerHolobox\n};\nif (ctx.image_path) pipelineBody.image_path = ctx.image_path;\nelse if (ctx.image_base64) pipelineBody.image_base64 = ctx.image_base64;\nelse if (ctx.image_url) pipelineBody.image_url = ctx.image_url;\n\nreturn [{\n  json: {\n    ...ctx,\n    persona_id: personaId,\n    persona_name: personaName,\n    title,\n    body,\n    tags,\n    llm_model_used: llmResp?.model || ctx.llm_model,\n    pipeline_body: pipelineBody\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-hb-vrm-run",
+      "name": "Run Local Image-to-VRM Pipeline",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1200, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.pipeline_url }}/api/image-to-vrm",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.pipeline_body) }}",
+        "options": {
+          "timeout": 900000
+        }
+      }
+    },
+    {
+      "id": "node-hb-vrm-build",
+      "name": "Build VRM Feed Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1460, 300],
+      "parameters": {
+        "jsCode": "const spec = $('Prepare VRM Pipeline Request').first().json;\nconst res = $input.first()?.json ?? {};\nconst timings = res.timings || {};\nconst sizeMb = res.vrm_size_bytes ? (res.vrm_size_bytes / (1024 * 1024)).toFixed(2) : '?';\n\nconst summary = [\n  '',\n  '---',\n  '### 로컬 오픈소스 VRM 생성 리포트',\n  `- **VRM 파일**: \\`${res.files?.vrm || ''}\\` (${sizeMb} MB)`,\n  res.holobox_registered_path ? `- **Holobox 자산 복사 완료**: \\`${res.holobox_registered_path}\\`` : '- **Holobox 자산 복사**: 미복사 (다운로드 후 `assets/broadcast/`에 배치)',\n  `- **소요 시간**: 총 ${timings.total_sec ?? '?'}s (전처리 ${timings.preprocess_sec ?? '?'}s · 3D 메시 ${timings.shape_sec ?? '?'}s · 텍스처 ${timings.paint_sec ?? 0}s · 자동 리깅 ${timings.rig_sec ?? '?'}s · Blender VRM ${timings.vrm_export_sec ?? '?'}s)`\n].join('\\n');\n\nconst media = [];\nif (res?.urls?.preview_png) {\n  media.push({ type: 'image', url: res.urls.preview_png, caption: '3D 텍스처 다각도 프리뷰 (Hunyuan3D-MLX)' });\n}\nif (res?.urls?.input) {\n  media.push({ type: 'image', url: res.urls.input, caption: '원본 입력 일러스트' });\n}\nif (res?.urls?.vrm) {\n  media.push({ type: 'file', url: res.urls.vrm, caption: `${spec.persona_id}.vrm 다운로드 (${sizeMb} MB)` });\n}\nif (res?.urls?.textured_glb) {\n  media.push({ type: 'file', url: res.urls.textured_glb, caption: '텍스처 3D 메시 (.glb) 다운로드' });\n}\n\nreturn [{\n  json: {\n    callback_base_url: spec.callback_base_url,\n    callback_token: spec.callback_token,\n    job_id: spec.job_id,\n    source_name: 'Holobox 로컬 VRM 생성기 (MLX + MIA + Blender)',\n    project_name: spec.project_name,\n    artifact: {\n      content_type: 'markdown',\n      title: spec.title,\n      body: (spec.body || '') + summary,\n      media,\n      metadata: {\n        category: 'VRM',\n        selected_variant_index: spec.selected_variant_index,\n        selected_variant_style: spec.selected_variant_style,\n        persona_id: spec.persona_id,\n        persona_name: spec.persona_name,\n        vrm_path: res.files?.vrm || null,\n        vrm_url: res.urls?.vrm || null,\n        holobox_registered_path: res.holobox_registered_path || null,\n        timings,\n        llm_model: spec.llm_model_used,\n        instruction: spec.instruction || null,\n        routed_reason: spec.routedReason || null,\n        tags: spec.tags\n      }\n    }\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-hb-vrm-push",
+      "name": "Push Feed to Kok",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1720, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/feed",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{ $json.callback_token }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, source_name: $json.source_name, project_name: $json.project_name, n8n_workflow_id: $workflow.id, n8n_execution_id: $execution.id, resume_url: '', artifact: $json.artifact, next_steps: [{ id: 'debut-broadcast', label: '이 아바타로 데뷔 방송 기획안 생성', description: '생성된 VRM 방송인의 첫 방송 큐시트·오프닝 대본 작성', webhook_url: '/webhook/holobox-broadcast-plan' }, { id: 'debut-performance', label: '데뷔 춤·노래 챌린지 제작안 생성', description: '생성된 VRM 방송인의 춤·노래 데뷔 무대 기획', webhook_url: '/webhook/holobox-trend-performance' }] }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [[{ "node": "Prepare VRM Build Spec Prompt", "type": "main", "index": 0 }]]
+    },
+    "Execute Workflow Trigger": {
+      "main": [[{ "node": "Prepare VRM Build Spec Prompt", "type": "main", "index": 0 }]]
+    },
+    "Prepare VRM Build Spec Prompt": {
+      "main": [[{ "node": "Review VRM Spec & Guide (LLM)", "type": "main", "index": 0 }]]
+    },
+    "Review VRM Spec & Guide (LLM)": {
+      "main": [[{ "node": "Prepare VRM Pipeline Request", "type": "main", "index": 0 }]]
+    },
+    "Prepare VRM Pipeline Request": {
+      "main": [[{ "node": "Run Local Image-to-VRM Pipeline", "type": "main", "index": 0 }]]
+    },
+    "Run Local Image-to-VRM Pipeline": {
+      "main": [[{ "node": "Build VRM Feed Payload", "type": "main", "index": 0 }]]
+    },
+    "Build VRM Feed Payload": {
+      "main": [[{ "node": "Push Feed to Kok", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

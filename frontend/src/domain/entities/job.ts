@@ -13,6 +13,8 @@ export type JobStatus =
   | 'discarded'
   | 'failed';
 
+export type ExecutionMode = 'immediate' | 'nightly';
+
 export type DecisionAction = 'approve' | 'revise' | 'discard';
 export type SwipeDecisionAction = Extract<DecisionAction, 'approve' | 'discard'>;
 export type CheckpointStatus = 'pending' | 'approved' | 'revised' | 'discarded' | 'expired';
@@ -134,19 +136,22 @@ export function buildInstructionInputs(
 export function buildAutoRouteNextStepPayload(params: {
   instruction: string;
   saveBeforeRun: boolean;
+  executionMode?: ExecutionMode;
 }): {
   label: string;
   webhook_url: string;
   inputs: Record<string, unknown>;
   save_before_run: boolean;
+  execution_mode?: ExecutionMode;
 } {
   const trimmed = params.instruction.trim();
-  return {
+  const base = {
     label: '지침 자동 라우팅',
     webhook_url: INSTRUCTION_ROUTER_WEBHOOK_URL,
     inputs: buildInstructionInputs(trimmed, { routing_mode: 'auto' }),
     save_before_run: params.saveBeforeRun,
   };
+  return params.executionMode ? { ...base, execution_mode: params.executionMode } : base;
 }
 
 export function shouldPollJob(status?: JobStatus): boolean {
@@ -215,6 +220,34 @@ export function enrichJobsForList(jobs: Job[], maxBullets = 2): EnrichedJobItem[
   }));
 }
 
+/** 숫자는 항상 '무엇의 몇 건'인지 라벨과 함께 표시한다. total이 shown과 다르면 필터 적용 상태로 안내. */
+export function buildCountLabel(params: {
+  label: string;
+  shown: number;
+  total?: number;
+}): string {
+  const base = `${params.label} ${params.shown}건`;
+  return params.total !== undefined && params.total !== params.shown
+    ? `${base} (전체 ${params.total}건 중)`
+    : base;
+}
+
+/** 상태 필터('' = 전체)에 해당하는 서버 집계 건수. stats가 없으면 undefined. */
+export function statusStatsCount(
+  stats: JobStats | undefined,
+  status: '' | JobStatus,
+): number | undefined {
+  if (!stats) return undefined;
+  if (status === '') return stats.total;
+  if (status === 'waiting_review') return stats.waiting_review;
+  if (status === 'queued') return stats.queued;
+  if (status === 'running') return stats.running;
+  if (status === 'completed') return stats.completed;
+  if (status === 'discarded') return stats.discarded;
+  if (status === 'failed') return stats.failed;
+  return undefined;
+}
+
 export function buildCategoryTabs(items: EnrichedJobItem[]): CategoryTab[] {
   const counts = new Map<string, number>();
   for (const item of items) {
@@ -222,7 +255,7 @@ export function buildCategoryTabs(items: EnrichedJobItem[]): CategoryTab[] {
   }
   const sorted = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
   return [
-    { key: 'ALL', label: '전체', count: items.length },
+    { key: 'ALL', label: '모든 유형', count: items.length },
     ...sorted.map(([cat, count]) => ({ key: cat, label: cat, count })),
   ];
 }
@@ -244,7 +277,7 @@ export function buildProjectFilterTabs(
   }
 
   return [
-    { key: ALL_PROJECTS_KEY, label: '전체', count: items.length, color: null },
+    { key: ALL_PROJECTS_KEY, label: '모든 프로젝트', count: items.length, color: null },
     ...projects.map((project) => ({
       key: project.id,
       label: project.name,

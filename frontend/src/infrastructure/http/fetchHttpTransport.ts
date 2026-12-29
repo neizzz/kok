@@ -20,6 +20,7 @@ export class FetchHttpTransport implements HttpTransport {
 
       res = await fetch(`${this.baseUrl}${path}`, {
         method: options?.method ?? 'GET',
+        credentials: 'include',
         body: serializedBody,
         headers: {
           ...headers,

@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import type { ZeroTrustConfig } from '../application/useCases/auth.js';
 import type { RuntimeSettingsDefaults } from '../domain/entities/settings.js';
 
 export interface AppConfig {
@@ -8,6 +9,21 @@ export interface AppConfig {
   mongodbDb: string;
   corsOrigins: string[];
   settingsDefaults: RuntimeSettingsDefaults;
+  zeroTrust: ZeroTrustConfig;
+}
+
+function parseBoolEnv(value: string | undefined, defaultValue: boolean): boolean {
+  if (value === undefined || value.trim() === '') return defaultValue;
+  const normalized = value.trim().toLowerCase();
+  if (normalized === 'false' || normalized === '0' || normalized === 'no' || normalized === 'off') {
+    return false;
+  }
+  return true;
+}
+
+function parsePositiveNumber(value: string | undefined, defaultValue: number): number {
+  const num = Number(value);
+  return Number.isFinite(num) && num > 0 ? num : defaultValue;
 }
 
 export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -18,6 +34,9 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean);
+
+  const sessionTtlHours = parsePositiveNumber(env.ZERO_TRUST_SESSION_TTL_HOURS, 168);
+  const pairingTtlMinutes = parsePositiveNumber(env.ZERO_TRUST_PAIRING_TTL_MINUTES, 10);
 
   return {
     host: env.HOST || '0.0.0.0',
@@ -31,6 +50,14 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       n8nApiKey: env.N8N_API_KEY || '',
       webhookSecret: env.WEBHOOK_SECRET || 'kok-dev-secret-change-me',
       callbackBaseUrl: env.CALLBACK_BASE_URL || 'http://localhost:24200',
+    },
+    zeroTrust: {
+      enabled: parseBoolEnv(env.ZERO_TRUST_ENABLED, true),
+      allowLocalBypass: parseBoolEnv(env.ZERO_TRUST_ALLOW_LOCALHOST, true),
+      bootstrapCode: (env.ZERO_TRUST_BOOTSTRAP_CODE ?? '').trim(),
+      sessionTtlMs: sessionTtlHours * 60 * 60 * 1000,
+      pairingCodeTtlMs: pairingTtlMinutes * 60 * 1000,
+      challengeTtlMs: 2 * 60 * 1000,
     },
   };
 }

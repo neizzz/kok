@@ -10,6 +10,8 @@ export type JobStatus =
   | 'discarded'
   | 'failed';
 
+export type ExecutionMode = 'immediate' | 'nightly';
+
 export interface NextStepAction {
   id: string;
   label: string;
@@ -107,6 +109,47 @@ export class Job {
       errorMessage: null,
       createdAt: params.now,
       updatedAt: params.now,
+    });
+  }
+
+  static queue(params: {
+    id: string;
+    projectId?: string | null;
+    sourceName: string;
+    n8nWorkflowId?: string | null;
+    title: string;
+    inputs: Record<string, unknown>;
+    nextSteps?: NextStepAction[];
+    now: Date;
+    parentJobId?: string | null;
+    triggerActionLabel?: string | null;
+  }): Job {
+    return new Job({
+      id: params.id,
+      projectId: params.projectId ?? null,
+      sourceName: params.sourceName.trim() || 'n8n',
+      n8nWorkflowId: params.n8nWorkflowId ?? null,
+      parentJobId: params.parentJobId ?? null,
+      triggerActionLabel: params.triggerActionLabel ?? null,
+      title: params.title,
+      status: 'queued',
+      inputs: params.inputs,
+      nextSteps: params.nextSteps ?? [],
+      n8nExecutionId: null,
+      currentCheckpointId: null,
+      finalArtifact: null,
+      errorMessage: null,
+      createdAt: params.now,
+      updatedAt: params.now,
+    });
+  }
+
+  markRunning(now: Date): Job {
+    return new Job({
+      ...this.toProps(),
+      status: 'running',
+      errorMessage: null,
+      updatedAt: now,
     });
   }
 

@@ -1,17 +1,16 @@
 {
   "id": "/",
-  "name": "Kok Studio",
-  "short_name": "Kok Studio",
-  "description": "n8n 컨텐츠 자동화 & HITL 검토 스튜디오",
+  "name": "KOK",
+  "short_name": "KOK",
+  "description": "KOK 컨텐츠 피드 & 자동화 검토",
   "lang": "ko",
   "dir": "ltr",
   "start_url": "/",
   "scope": "/",
-  "display": "fullscreen",
-  "display_override": ["fullscreen", "standalone", "minimal-ui"],
+  "display": "standalone",
   "orientation": "any",
-  "background_color": "#f8fafc",
-  "theme_color": "#ffffff",
+  "background_color": "#0c1c1e",
+  "theme_color": "#16292c",
   "categories": ["productivity", "utilities"],
   "icons": [
     {

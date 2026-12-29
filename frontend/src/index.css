@@ -1,16 +1,71 @@
 @import "tailwindcss";
 
+/* 에디토리얼 폴리크롬 — 웜 페이퍼 + brass primary + deep teal secondary */
+@theme {
+  --color-paper: #f3f1ea;
+  --color-cream: #fbf7ec;
+  --color-soft: #ece5d3;
+  --color-line: #d9cfb6;
+  --color-line-soft: #e7dfcc;
+  --color-faint: #97917f;
+  --color-muted: #5c594c;
+  --color-body: #363428;
+  --color-charcoal: #1e1d17;
+  --color-ink: #14120c;
+
+  --color-gold: #bf9434;
+  --color-gold-deep: #7d5e14;
+  --color-gold-tint: #f8eed2;
+  --color-gold-line: #ead9a8;
+  --color-gold-line-strong: #dcc27a;
+  --color-brick: #7d3a22;
+
+  --color-teal: #1f5f66;
+  --color-teal-deep: #17484e;
+  --color-teal-tint: #e1efed;
+  --color-teal-line: #b3d0cb;
+
+  --color-olive: #35683f;
+  --color-olive-deep: #274f2f;
+  --color-olive-tint: #e4efe2;
+  --color-olive-line: #b7d2b8;
+
+  --color-clay: #a34d30;
+  --color-clay-tint: #f8e8dc;
+  --color-clay-line: #ecc3a8;
+
+  --color-sea: #2d5c8f;
+  --color-sea-tint: #e3ecf5;
+  --color-sea-line: #bdd0e4;
+
+  --radius-card: 10px;
+}
+
 @layer base {
   html,
-  body,
+  body {
+    min-height: 100%;
+    background-color: #0c1c1e;
+    overflow-x: hidden;
+    overflow-x: clip;
+  }
+
   #root {
     min-height: 100%;
+    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Inter", "Segoe UI", Roboto, sans-serif;
+    font-family: "Pretendard", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     overscroll-behavior-y: none;
     -webkit-tap-highlight-color: transparent;
+    color: #e9e5d8;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-teal);
+    outline-offset: 2px;
   }
 }
 
@@ -21,32 +76,33 @@
   }
 }
 
+/* 에디토리얼 스타일 — 큰 제목은 강한 잉크, 본문은 웜 그레이, 인용은 골드 */
 .markdown-body h1 {
-  @apply text-2xl font-bold text-slate-900 mt-4 mb-3 pb-2 border-b border-slate-200;
+  @apply text-2xl font-bold tracking-tight text-paper mt-4 mb-3 pb-2 border-b border-white/25;
 }
 .markdown-body h2 {
-  @apply text-xl font-semibold text-slate-800 mt-5 mb-2.5;
+  @apply text-xl font-semibold tracking-tight text-paper mt-5 mb-2.5;
 }
 .markdown-body h3 {
-  @apply text-lg font-semibold text-slate-800 mt-4 mb-2;
+  @apply text-lg font-semibold text-paper/90 mt-4 mb-2;
 }
 .markdown-body p {
-  @apply text-slate-700 leading-relaxed mb-3;
+  @apply text-paper/85 leading-relaxed mb-3;
 }
 .markdown-body ul {
-  @apply list-disc pl-5 mb-3 space-y-1 text-slate-700;
+  @apply list-disc pl-5 mb-3 space-y-1 text-paper/85;
 }
 .markdown-body ol {
-  @apply list-decimal pl-5 mb-3 space-y-1 text-slate-700;
+  @apply list-decimal pl-5 mb-3 space-y-1 text-paper/85;
 }
 .markdown-body blockquote {
-  @apply border-l-4 border-indigo-400 bg-indigo-50/60 px-4 py-2 my-3 text-slate-700 rounded-r;
+  @apply border-l-2 border-gold bg-white/5 px-4 py-2 my-3 text-paper/85 rounded-r;
 }
 .markdown-body code {
-  @apply bg-slate-100 text-indigo-700 px-1.5 py-0.5 rounded text-sm font-mono;
+  @apply bg-white/10 text-gold px-1.5 py-0.5 rounded text-sm font-mono;
 }
 .markdown-body pre {
-  @apply bg-slate-900 text-slate-100 p-4 rounded-lg overflow-x-auto my-3 text-sm;
+  @apply bg-white/[0.06] text-paper/90 border border-white/10 p-4 rounded-lg overflow-x-auto my-3 text-sm;
 }
 .markdown-body {
   overflow-wrap: anywhere;
@@ -59,6 +115,48 @@
   border-collapse: collapse;
   margin: 0.75rem 0;
 }
+.markdown-body th {
+  @apply text-left text-xs font-semibold uppercase tracking-[0.12em] text-paper/70;
+}
+.markdown-body th,
+.markdown-body td {
+  @apply border border-line px-3 py-1.5;
+}
 .markdown-body pre code {
   @apply bg-transparent text-inherit p-0;
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.toast-in {
+  animation: toast-in 220ms ease-out both;
+}
+.toast-out {
+  animation: toast-out 220ms ease-in both;
 }

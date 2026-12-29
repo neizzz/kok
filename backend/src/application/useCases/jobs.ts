@@ -7,6 +7,7 @@ import {
 import {
   inferJobTitle,
   Job,
+  type ExecutionMode,
   type JobStats,
   type JobStatus,
   type NextStepAction,
@@ -76,7 +77,19 @@ export interface TriggerNextStepsInput {
   inputs: Record<string, unknown>;
   editedArtifact?: Artifact | null;
   saveBeforeRun?: boolean;
+  executionMode?: ExecutionMode;
   settings: RuntimeSettings;
+}
+
+export interface ClaimedBatchJob {
+  id: string;
+  title: string;
+  actionId: string | null;
+  actionLabel: string;
+  webhookUrl: string;
+  n8nWorkflowId: string | null;
+  scheduledAt: string | null;
+  payload: Record<string, unknown>;
 }
 
 export interface TriggerNextStepsResult {
@@ -164,12 +177,48 @@ export class JobExecutionUseCases {
       : await this.checkpointRepo.findLatestByJobId(parent.id);
     const sourceArtifact = input.editedArtifact ?? parent.resolveSourceArtifact(latestCheckpoint);
 
+    const executionMode: ExecutionMode = input.executionMode === 'nightly' ? 'nightly' : 'immediate';
     const childJobs: Job[] = [];
 
     for (const target of targets) {
       const now = this.clock.now();
       const childId = this.idGen.nextId();
       const childTitle = `[${target.label}] ${parent.title}`;
+      const serializedParentArtifact = {
+        content_type: sourceArtifact.contentType,
+        title: sourceArtifact.title,
+        body: sourceArtifact.body,
+        media: sourceArtifact.media,
+        metadata: sourceArtifact.metadata,
+      };
+
+      if (executionMode === 'nightly') {
+        const queuedJob = Job.queue({
+          id: childId,
+          projectId: parent.projectId,
+          sourceName: parent.sourceName,
+          n8nWorkflowId: target.n8nWorkflowId,
+          parentJobId: parent.id,
+          triggerActionLabel: target.label,
+          title: childTitle,
+          inputs: {
+            ...input.inputs,
+            execution_mode: 'nightly',
+            _scheduled_dispatch: {
+              webhook_url: target.webhookUrl,
+              action_id: target.actionId,
+              action_label: target.label,
+              n8n_workflow_id: target.n8nWorkflowId,
+              parent_artifact: serializedParentArtifact,
+              scheduled_at: now.toISOString(),
+            },
+          },
+          now,
+        });
+        await this.jobRepo.insert(queuedJob);
+        childJobs.push(queuedJob);
+        continue;
+      }
 
       let childJob = Job.start({
         id: childId,
@@ -179,7 +228,10 @@ export class JobExecutionUseCases {
         parentJobId: parent.id,
         triggerActionLabel: target.label,
         title: childTitle,
-        inputs: input.inputs,
+        inputs: {
+          ...input.inputs,
+          execution_mode: 'immediate',
+        },
         now,
       });
       await this.jobRepo.insert(childJob);
@@ -190,13 +242,7 @@ export class JobExecutionUseCases {
         project_id: parent.projectId,
         action_id: target.actionId,
         action_label: target.label,
-        parent_artifact: {
-          content_type: sourceArtifact.contentType,
-          title: sourceArtifact.title,
-          body: sourceArtifact.body,
-          media: sourceArtifact.media,
-          metadata: sourceArtifact.metadata,
-        },
+        parent_artifact: serializedParentArtifact,
         inputs: input.inputs,
         callback_base_url: input.settings.callbackBaseUrl,
         callback_token: input.settings.webhookSecret,
@@ -226,6 +272,57 @@ export class JobExecutionUseCases {
 
     const parentDetail = await this.jobQueries.getJobDetail(parent.id);
     return { parent: parentDetail, childJobs };
+  }
+
+  async claimNextQueuedForBatch(settings: RuntimeSettings): Promise<ClaimedBatchJob | null> {
+    const claimed = await this.jobRepo.claimNextQueued(this.clock.now());
+    if (!claimed) {
+      return null;
+    }
+
+    const rawInputs = { ...claimed.inputs };
+    const dispatch = (rawInputs._scheduled_dispatch ?? {}) as Record<string, unknown>;
+    delete rawInputs._scheduled_dispatch;
+
+    const webhookUrl = String(dispatch.webhook_url ?? '').trim();
+    const actionId = typeof dispatch.action_id === 'string' ? dispatch.action_id : null;
+    const actionLabel =
+      typeof dispatch.action_label === 'string' && dispatch.action_label.trim()
+        ? dispatch.action_label
+        : (claimed.triggerActionLabel ?? '새벽 예약 작업');
+    const n8nWorkflowId =
+      typeof dispatch.n8n_workflow_id === 'string'
+        ? dispatch.n8n_workflow_id
+        : claimed.n8nWorkflowId;
+    const scheduledAt = typeof dispatch.scheduled_at === 'string' ? dispatch.scheduled_at : null;
+    const parentArtifact =
+      dispatch.parent_artifact && typeof dispatch.parent_artifact === 'object'
+        ? dispatch.parent_artifact
+        : null;
+
+    return {
+      id: claimed.id,
+      title: claimed.title,
+      actionId,
+      actionLabel,
+      webhookUrl,
+      n8nWorkflowId,
+      scheduledAt,
+      payload: {
+        job_id: claimed.id,
+        parent_job_id: claimed.parentJobId,
+        project_id: claimed.projectId,
+        action_id: actionId,
+        action_label: actionLabel,
+        parent_artifact: parentArtifact,
+        inputs: {
+          ...rawInputs,
+          _sync_execute: true,
+        },
+        callback_base_url: settings.callbackBaseUrl,
+        callback_token: settings.webhookSecret,
+      },
+    };
   }
 
   async discardJob(jobId: string, settings: RuntimeSettings): Promise<JobDetailResult> {

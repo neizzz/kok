@@ -1,5 +1,6 @@
 import cors from '@fastify/cors';
 import Fastify, { type FastifyInstance } from 'fastify';
+import type { AuthUseCases } from '../../application/useCases/auth.js';
 import type {
   JobExecutionUseCases,
   JobHitlUseCases,
@@ -8,6 +9,7 @@ import type {
 import type { ProjectUseCases } from '../../application/useCases/projects.js';
 import type { SettingsUseCases } from '../../application/useCases/settings.js';
 import { httpErrorHandler } from './errorHandler.js';
+import { registerAuthRoutes, registerZeroTrustGuard } from './routes/auth.js';
 import { registerJobRoutes } from './routes/jobs.js';
 import { registerProjectRoutes } from './routes/projects.js';
 import { registerSettingsRoutes } from './routes/settings.js';
@@ -15,6 +17,7 @@ import { registerWebhookRoutes } from './routes/webhooks.js';
 
 export interface HttpServerDeps {
   corsOrigins: string[];
+  auth: AuthUseCases;
   jobQueries: JobQueryUseCases;
   jobExecution: JobExecutionUseCases;
   jobHitl: JobHitlUseCases;
@@ -48,8 +51,11 @@ export async function createHttpServer(deps: HttpServerDeps): Promise<FastifyIns
 
   app.setErrorHandler(httpErrorHandler);
 
+  registerZeroTrustGuard(app, deps.auth);
+
   app.get('/health', async () => ({ status: 'ok' }));
 
+  registerAuthRoutes(app, deps.auth);
   registerJobRoutes(app, {
     jobQueries: deps.jobQueries,
     jobExecution: deps.jobExecution,
@@ -61,6 +67,7 @@ export async function createHttpServer(deps: HttpServerDeps): Promise<FastifyIns
   });
   registerWebhookRoutes(app, {
     jobHitl: deps.jobHitl,
+    jobExecution: deps.jobExecution,
     settings: deps.settings,
   });
   registerSettingsRoutes(app, {

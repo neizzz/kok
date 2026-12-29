@@ -23,3 +23,7 @@ frontend/.vite/
 .DS_Store
 .vscode/
 .idea/
+
+# Local caches
+.build/
+.pnpm-store/
