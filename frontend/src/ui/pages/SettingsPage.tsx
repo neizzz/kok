@@ -265,7 +265,7 @@ export function SettingsPage() {
   );
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
+    <div className="max-w-3xl mx-auto">
       <section className="rounded-lg border border-line bg-white p-4 sm:p-5 space-y-4 shadow-xs">
         <div className="flex items-start justify-between gap-3">
           <div>

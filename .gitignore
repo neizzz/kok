@@ -27,3 +27,4 @@ frontend/.vite/
 # Local caches
 .build/
 .pnpm-store/
+backend/data/

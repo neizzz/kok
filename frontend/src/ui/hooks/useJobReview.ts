@@ -17,7 +17,7 @@ export function useJobReview(
   onNextStepCreated: (childJobId: string) => void,
 ) {
   const qc = useQueryClient();
-  const { useCases } = useAppServices();
+  const { useCases, notifier } = useAppServices();
 
   const [selectedCpId, setSelectedCpId] = useState<string | null>(null);
   const [editedArtifact, setEditedArtifact] = useState<ArtifactPayload | null>(null);
@@ -75,7 +75,7 @@ export function useJobReview(
       qc.invalidateQueries({ queryKey: ['jobs'] });
       qc.invalidateQueries({ queryKey: ['job-stats'] });
       setHasArtifactEdited(false);
-      setNotice('결정이 반영되었습니다.');
+      notifier.success('결정이 반영되었습니다.');
     },
     onError: (err: Error) => setNotice(`오류: ${err.message}`),
   });

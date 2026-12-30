@@ -17,6 +17,7 @@ export interface JobRepository {
   getStats(): Promise<JobStats>;
   insert(job: Job): Promise<void>;
   update(job: Job): Promise<void>;
+  deleteById(id: string): Promise<void>;
   claimNextQueued(now: Date): Promise<Job | null>;
   clearProjectId(projectId: string, now: Date): Promise<void>;
   assignProjectBulk(jobIds: string[], projectId: string | null, now: Date): Promise<number>;
@@ -37,6 +38,7 @@ export interface CheckpointRepository {
   findLatestByJobId(jobId: string): Promise<Checkpoint | null>;
   countByJobId(jobId: string): Promise<number>;
   expirePendingByJobId(jobId: string, now: Date): Promise<void>;
+  deleteByJobId(jobId: string): Promise<void>;
   insert(checkpoint: Checkpoint): Promise<void>;
   update(checkpoint: Checkpoint): Promise<void>;
 }

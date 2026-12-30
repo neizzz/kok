@@ -1,5 +1,12 @@
 import type { ArtifactPayload } from '../../domain/entities/artifact.ts';
 import type {
+  AssetKind,
+  ContentAsset,
+  CreateAssetInput,
+  MergePersonaInput,
+  UpdateAssetInput,
+} from '../../domain/entities/asset.ts';
+import type {
   DecisionPayload,
   ExecutionMode,
   Job,
@@ -45,6 +52,7 @@ export interface JobGateway {
   getJobDetail(id: string): Promise<JobDetail>;
   submitDecision(jobId: string, checkpointId: string, decision: DecisionPayload): Promise<JobDetail>;
   discardJob(jobId: string): Promise<JobDetail>;
+  deleteJob(jobId: string): Promise<void>;
   triggerNextSteps(jobId: string, payload: TriggerNextStepsInput): Promise<TriggerNextStepsResult>;
   assignJobProject(jobId: string, projectId: string | null): Promise<JobDetail>;
   bulkAssignProject(jobIds: string[], projectId: string | null): Promise<BulkAssignProjectResult>;
@@ -62,4 +70,13 @@ export interface SettingsGateway {
   getSettings(): Promise<RuntimeSettings>;
   updateSettings(data: Partial<RuntimeSettings>): Promise<RuntimeSettings>;
   testN8n(): Promise<N8nTestResult>;
+}
+
+export interface AssetGateway {
+  listAssets(params?: { projectKey?: string; kind?: AssetKind }): Promise<ContentAsset[]>;
+  getAsset(assetId: string): Promise<ContentAsset>;
+  createAsset(input: CreateAssetInput): Promise<ContentAsset>;
+  mergePersona(assetId: string, input: MergePersonaInput): Promise<ContentAsset>;
+  updateAsset(assetId: string, input: UpdateAssetInput): Promise<ContentAsset>;
+  deleteAsset(assetId: string): Promise<void>;
 }

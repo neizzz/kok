@@ -5,7 +5,12 @@ import {
   extractHoloboxEmbed,
   extractRigViewer,
   type ArtifactPayload,
+  type MediaItem,
 } from '../../domain/entities/artifact.ts';
+import {
+  buildContextualMediaLayout,
+  type ContextualContentSegment,
+} from '../../domain/entities/artifactMediaLayout.ts';
 import { HoloboxStageEmbed } from './HoloboxStageEmbed.tsx';
 import { RigComparePlayer } from './RigComparePlayer.tsx';
 
@@ -54,6 +59,157 @@ export function ArtifactTabSwitcher({
   );
 }
 
+function MarkdownBlock({ content }: { content: string }) {
+  return (
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      components={{
+        a: ({ href, children, ...props }) => (
+          <a href={href} target="_blank" rel="noreferrer" {...props}>
+            {children}
+          </a>
+        ),
+      }}
+    >
+      {content}
+    </ReactMarkdown>
+  );
+}
+
+function ImageFigure({
+  item,
+  compact = false,
+}: {
+  item: MediaItem;
+  compact?: boolean;
+}) {
+  return (
+    <figure className="rounded-lg border border-white/15 overflow-hidden bg-black/30">
+      <a
+        href={item.url}
+        target="_blank"
+        rel="noreferrer"
+        className="block"
+        title="원본 이미지 열기"
+      >
+        <img
+          src={item.url}
+          alt={item.caption || 'media'}
+          loading="lazy"
+          className={`w-full object-contain bg-black/20 ${compact ? 'max-h-72' : 'max-h-96'}`}
+        />
+      </a>
+      {item.caption && (
+        <figcaption className="px-3 py-1.5 text-xs text-paper/65 border-t border-white/10 leading-snug">
+          {item.caption}
+        </figcaption>
+      )}
+    </figure>
+  );
+}
+
+function InlineImageGallery({ images }: { images: MediaItem[] }) {
+  if (images.length === 0) return null;
+  return (
+    <div
+      className={
+        images.length === 1
+          ? 'max-w-xl'
+          : 'grid grid-cols-1 sm:grid-cols-2 gap-3'
+      }
+    >
+      {images.map((img, idx) => (
+        <ImageFigure key={`${img.url}-${idx}`} item={img} />
+      ))}
+    </div>
+  );
+}
+
+function NonImageMediaGrid({ items }: { items: MediaItem[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {items.map((m, idx) => (
+        <figure
+          key={`${m.url}-${idx}`}
+          className="rounded-lg border border-line overflow-hidden bg-cream"
+        >
+          {m.type === 'video' ? (
+            <video src={m.url} controls className="w-full max-h-64 bg-black" />
+          ) : m.type === 'audio' ? (
+            <div className="p-3 bg-white">
+              <audio src={m.url} controls className="w-full" />
+            </div>
+          ) : (
+            <a
+              href={m.url}
+              target="_blank"
+              rel="noreferrer"
+              download
+              className="block p-4 text-sm font-medium text-gold-deep hover:text-gold-deep underline break-all"
+            >
+              {m.caption || m.url}
+            </a>
+          )}
+          {m.caption && (
+            <figcaption className="px-3 py-2 text-xs text-muted border-t border-line">
+              {m.caption}
+            </figcaption>
+          )}
+        </figure>
+      ))}
+    </div>
+  );
+}
+
+function ContextualSegmentBlock({ segment }: { segment: ContextualContentSegment }) {
+  if (segment.kind === 'markdown') {
+    return (
+      <div className="markdown-body">
+        <MarkdownBlock content={segment.markdown} />
+      </div>
+    );
+  }
+
+  if (segment.kind === 'list-item') {
+    const isSingleImage = segment.images.length === 1;
+    return (
+      <div
+        className={`my-3 rounded-xl border border-white/12 bg-white/[0.03] p-3.5 sm:p-4 gap-4 ${
+          isSingleImage ? 'flex flex-col sm:flex-row items-start' : 'space-y-3'
+        }`}
+      >
+        <div className={isSingleImage ? 'w-full sm:w-56 md:w-64 shrink-0' : ''}>
+          {isSingleImage ? (
+            <ImageFigure item={segment.images[0]} compact />
+          ) : (
+            <InlineImageGallery images={segment.images} />
+          )}
+        </div>
+        <div className="min-w-0 flex-1 markdown-body [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+          <MarkdownBlock content={segment.markdown} />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <section className="my-4 rounded-xl border border-white/12 bg-white/[0.03] p-4 sm:p-5 space-y-3">
+      {segment.headingMarkdown && (
+        <div className="markdown-body [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+          <MarkdownBlock content={segment.headingMarkdown} />
+        </div>
+      )}
+      <InlineImageGallery images={segment.images} />
+      {segment.markdown && (
+        <div className="markdown-body [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+          <MarkdownBlock content={segment.markdown} />
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function ArtifactViewer({
   artifact,
   sourceName,
@@ -68,6 +224,16 @@ export function ArtifactViewer({
     ? null
     : extractHoloboxEmbed({ source_name: sourceName, title: jobTitle }, artifact);
   const activeTab: ArtifactViewTab = tab === 'edit' && !editable ? 'preview' : tab;
+  const isMarkdown = artifact.content_type === 'markdown';
+  const mediaLayout = isMarkdown
+    ? buildContextualMediaLayout(artifact.body || '', artifact.media)
+    : null;
+  const fallbackImages = !isMarkdown
+    ? (artifact.media ?? []).filter((m) => m.type === 'image' && Boolean(m.url))
+    : [];
+  const fallbackNonImages = !isMarkdown
+    ? (artifact.media ?? []).filter((m) => m.type !== 'image')
+    : [];
 
   return (
     <div>
@@ -79,61 +245,42 @@ export function ArtifactViewer({
               <HoloboxStageEmbed config={holoboxEmbed} variant="detail" />
             )}
 
-            {artifact.media && artifact.media.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {artifact.media.map((m, idx) => (
-                  <figure
-                    key={`${m.url}-${idx}`}
-                    className="rounded-lg border border-line overflow-hidden bg-cream"
-                  >
-                    {m.type === 'image' ? (
-                      <img src={m.url} alt={m.caption || 'media'} className="w-full max-h-96 object-contain bg-soft" />
-                    ) : m.type === 'video' ? (
-                      <video src={m.url} controls className="w-full max-h-64 bg-black" />
-                    ) : m.type === 'audio' ? (
-                      <div className="p-3 bg-white">
-                        <audio src={m.url} controls className="w-full" />
-                      </div>
-                    ) : (
-                      <a
-                        href={m.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        download
-                        className="block p-4 text-sm font-medium text-gold-deep hover:text-gold-deep underline break-all"
-                      >
-                        {m.caption || m.url}
-                      </a>
-                    )}
-                    {m.caption && (
-                      <figcaption className="px-3 py-2 text-xs text-muted border-t border-line">
-                        {m.caption}
-                      </figcaption>
-                    )}
-                  </figure>
-                ))}
-              </div>
-            )}
+            {isMarkdown && mediaLayout ? (
+              <>
+                <NonImageMediaGrid items={mediaLayout.nonImageMedia} />
 
-            {artifact.content_type === 'markdown' ? (
-              <div className="markdown-body">
-                <ReactMarkdown
-                  remarkPlugins={[remarkGfm]}
-                  components={{
-                    a: ({ href, children, ...props }) => (
-                      <a href={href} target="_blank" rel="noreferrer" {...props}>
-                        {children}
-                      </a>
-                    ),
-                  }}
-                >
-                  {artifact.body || '_본문 내용이 비어 있습니다._'}
-                </ReactMarkdown>
-              </div>
+                {mediaLayout.segments.length > 0 ? (
+                  <div className="space-y-1">
+                    {mediaLayout.segments.map((segment, idx) => (
+                      <ContextualSegmentBlock
+                        key={`${segment.kind}-${idx}`}
+                        segment={segment}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="markdown-body">
+                    <MarkdownBlock content="_본문 내용이 비어 있습니다._" />
+                  </div>
+                )}
+
+                {mediaLayout.unmatchedImages.length > 0 && (
+                  <section className="pt-2 space-y-2.5">
+                    <div className="text-xs font-medium text-paper/60">첨부 이미지</div>
+                    <InlineImageGallery images={mediaLayout.unmatchedImages} />
+                  </section>
+                )}
+              </>
             ) : (
-              <pre className="whitespace-pre-wrap text-sm text-charcoal bg-cream p-4 rounded-lg border border-line font-mono">
-                {artifact.body}
-              </pre>
+              <>
+                {fallbackImages.length > 0 && (
+                  <InlineImageGallery images={fallbackImages} />
+                )}
+                <NonImageMediaGrid items={fallbackNonImages} />
+                <pre className="whitespace-pre-wrap text-sm text-charcoal bg-cream p-4 rounded-lg border border-line font-mono">
+                  {artifact.body}
+                </pre>
+              </>
             )}
 
           </div>

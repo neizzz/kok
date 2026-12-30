@@ -14,6 +14,7 @@ import {
 } from '../../domain/entities/job.js';
 import type { RuntimeSettings } from '../../domain/entities/settings.js';
 import {
+  ConflictError,
   ExternalEngineError,
   NotFoundError,
   ValidationError,
@@ -353,6 +354,18 @@ export class JobExecutionUseCases {
     const discarded = job.markDiscarded(now);
     await this.jobRepo.update(discarded);
     return this.jobQueries.getJobDetail(job.id);
+  }
+
+  async deleteJob(jobId: string): Promise<void> {
+    const job = await this.jobRepo.findById(jobId);
+    if (!job) {
+      throw new NotFoundError(`Job '${jobId}' not found`);
+    }
+    if (job.status !== 'discarded') {
+      throw new ConflictError('폐기된 항목만 영구 삭제할 수 있습니다.');
+    }
+    await this.checkpointRepo.deleteByJobId(job.id);
+    await this.jobRepo.deleteById(job.id);
   }
 
   async assignJobProject(jobId: string, projectId: string | null): Promise<JobDetailResult> {

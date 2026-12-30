@@ -1,6 +1,7 @@
 import type { JobDetailResult } from '../../application/useCases/jobs.js';
 import type { ConnectionTestResult } from '../../application/useCases/settings.js';
 import type { Artifact } from '../../domain/entities/artifact.js';
+import type { ContentAsset, StoredMediaFile } from '../../domain/entities/asset.js';
 import type { Checkpoint, Decision } from '../../domain/entities/checkpoint.js';
 import type { Job, JobStats, NextStepAction } from '../../domain/entities/job.js';
 import type { Project } from '../../domain/entities/project.js';
@@ -137,5 +138,96 @@ export function presentConnectionTest(result: ConnectionTestResult) {
     ok: result.ok,
     message: result.message,
     workflow_count: result.workflowCount,
+  };
+}
+
+function presentStoredMediaFile(file?: StoredMediaFile | null) {
+  if (!file) return null;
+  return {
+    url: file.url,
+    original_url: file.originalUrl,
+    storage_key: file.storageKey,
+    mime_type: file.mimeType,
+    size_bytes: file.sizeBytes,
+    label: file.label ?? null,
+    mirrored: file.mirrored,
+    mirror_error: file.mirrorError ?? null,
+  };
+}
+
+export function presentAsset(asset: ContentAsset) {
+  const { data } = asset;
+  return {
+    id: asset.id,
+    project_key: asset.projectKey,
+    kind: asset.kind,
+    name: asset.name,
+    description: asset.description,
+    tags: asset.tags,
+    thumbnail_url: asset.thumbnailUrl,
+    source_job_ids: asset.sourceJobIds,
+    data: {
+      persona: data.persona
+        ? {
+            persona_id: data.persona.personaId ?? null,
+            persona_name: data.persona.personaName ?? null,
+            base_theme: data.persona.baseTheme ?? null,
+            vrm: presentStoredMediaFile(data.persona.vrm),
+            voice: presentStoredMediaFile(data.persona.voice),
+            voice_meta: data.persona.voiceMeta
+              ? {
+                  voice: data.persona.voiceMeta.voice ?? null,
+                  style_blend: data.persona.voiceMeta.styleBlend ?? null,
+                  processing: data.persona.voiceMeta.processing ?? null,
+                  instruct: data.persona.voiceMeta.instruct ?? null,
+                  recipe_url: data.persona.voiceMeta.recipeUrl ?? null,
+                  tts_engine: data.persona.voiceMeta.ttsEngine ?? null,
+                  speed: data.persona.voiceMeta.speed ?? null,
+                }
+              : null,
+            illustration: presentStoredMediaFile(data.persona.illustration),
+            illustrations: (data.persona.illustrations ?? []).map(presentStoredMediaFile),
+            expressions_count: data.persona.expressionsCount ?? null,
+            spring_bones_count: data.persona.springBonesCount ?? null,
+            notes: data.persona.notes ?? '',
+          }
+        : null,
+      rig: data.rig
+        ? {
+            vrma: presentStoredMediaFile(data.rig.vrma),
+            bvh: presentStoredMediaFile(data.rig.bvh),
+            audio: presentStoredMediaFile(data.rig.audio),
+            video: presentStoredMediaFile(data.rig.video),
+            rig_data: presentStoredMediaFile(data.rig.rigData),
+            thumbnail: presentStoredMediaFile(data.rig.thumbnail),
+            duration_sec: data.rig.durationSec ?? null,
+            fps: data.rig.fps ?? null,
+            estimated_bpm: data.rig.estimatedBpm ?? null,
+            has_body: data.rig.hasBody ?? true,
+            has_face: data.rig.hasFace ?? true,
+            body_detection_rate: data.rig.bodyDetectionRate ?? null,
+            face_detection_rate: data.rig.faceDetectionRate ?? null,
+            source_url: data.rig.sourceUrl ?? null,
+          }
+        : null,
+      camera: data.camera
+        ? {
+            camera_timeline: data.camera.cameraTimeline ?? null,
+            stage_spec: data.camera.stageSpec ?? null,
+            backdrop: presentStoredMediaFile(data.camera.backdrop),
+            base_theme: data.camera.baseTheme ?? null,
+            cue_count: data.camera.cueCount ?? 0,
+          }
+        : null,
+      generic: data.generic
+        ? {
+            files: (data.generic.files ?? []).map(presentStoredMediaFile),
+            body: data.generic.body ?? '',
+            metadata: data.generic.metadata ?? {},
+          }
+        : null,
+    },
+    created_at: asset.createdAt.toISOString(),
+    updated_at: asset.updatedAt.toISOString(),
   };
 }

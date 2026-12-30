@@ -72,6 +72,11 @@ export class JobUseCases {
     return updated;
   }
 
+  async deleteJob(jobId: string): Promise<void> {
+    await this.jobGateway.deleteJob(jobId);
+    this.notifier.success('영구 삭제했습니다.');
+  }
+
   async triggerNextSteps(
     jobId: string,
     payload: TriggerNextStepsInput,

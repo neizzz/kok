@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Bookmark, Home, Settings } from 'lucide-react';
+import { Bookmark, Home, Layers, Settings } from 'lucide-react';
 import { useAppServices } from '../app/AppServicesContext.tsx';
 
 const APP_BG_COLOR = '#14120c';
@@ -74,7 +74,7 @@ export function Layout() {
           isFeedHome ? 'shrink-0' : 'fixed bottom-0 inset-x-0'
         } z-30 bg-[#221c12] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
       >
-        <div className="max-w-md mx-auto grid grid-cols-3">
+        <div className="max-w-lg mx-auto grid grid-cols-4">
           <NavLink
             to="/"
             end
@@ -118,6 +118,25 @@ export function Layout() {
                   <Bookmark className="w-5 h-5" />
                 </span>
                 <span>저장함</span>
+              </>
+            )}
+          </NavLink>
+
+          <NavLink
+            to="/studio"
+            className={bottomNavClass}
+            aria-label="스튜디오"
+          >
+            {({ isActive }) => (
+              <>
+                <span
+                  className={`relative inline-flex items-center justify-center w-14 h-8 rounded-full transition-colors ${
+                    isActive ? 'bg-white text-ink' : ''
+                  }`}
+                >
+                  <Layers className="w-5 h-5" />
+                </span>
+                <span>스튜디오</span>
               </>
             )}
           </NavLink>

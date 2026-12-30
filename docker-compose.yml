@@ -26,6 +26,8 @@ services:
     environment:
       - MONGODB_URI=${MONGODB_URI:-mongodb://mongodb:27017}
       - MONGODB_DB=${MONGODB_DB:-kok_content}
+      - ASSET_STORAGE_DIR=${ASSET_STORAGE_DIR:-/data/assets}
+      - ASSET_SOURCE_BASE_URLS=${ASSET_SOURCE_BASE_URLS:-http://host.docker.internal:8190/files}
       - N8N_BASE_URL=${N8N_BASE_URL:-http://host.docker.internal:5678}
       - N8N_PUBLIC_URL=${N8N_PUBLIC_URL:-http://localhost:5678}
       - N8N_API_KEY=${N8N_API_KEY:-}
@@ -37,6 +39,8 @@ services:
       - ZERO_TRUST_BOOTSTRAP_CODE=${ZERO_TRUST_BOOTSTRAP_CODE:-}
       - ZERO_TRUST_SESSION_TTL_HOURS=${ZERO_TRUST_SESSION_TTL_HOURS:-168}
       - ZERO_TRUST_PAIRING_TTL_MINUTES=${ZERO_TRUST_PAIRING_TTL_MINUTES:-10}
+    volumes:
+      - asset_data:/data/assets
     depends_on:
       mongodb:
         condition: service_healthy
@@ -58,3 +62,4 @@ services:
 
 volumes:
   mongo_data:
+  asset_data:

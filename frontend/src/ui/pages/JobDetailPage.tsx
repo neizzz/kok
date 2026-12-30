@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Clock,
   ExternalLink,
   GitBranch,
+  HardDriveDownload,
+  Layers,
   RefreshCw,
 } from 'lucide-react';
 import { useAppServices } from '../app/AppServicesContext.tsx';
@@ -17,6 +20,7 @@ import { BackButton } from '../components/BackButton.tsx';
 import { BottomSheet } from '../components/BottomSheet.tsx';
 import { DecisionPanel, NextStepsPanel } from '../components/DecisionPanel.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
+import { SaveAssetSheet } from '../components/SaveAssetSheet.tsx';
 import { JobStatusBadge } from '../components/StatusBadge.tsx';
 import { useJobReview } from '../hooks/useJobReview.ts';
 
@@ -26,8 +30,21 @@ export function JobDetailPage() {
   const { useCases } = useAppServices();
   const [artifactTab, setArtifactTab] = useState<ArtifactViewTab>('preview');
   const [nextSheetOpen, setNextSheetOpen] = useState(false);
+  const [saveAssetOpen, setSaveAssetOpen] = useState(false);
 
   const review = useJobReview(jobId, (childJobId) => navigate(`/jobs/${childJobId}`));
+
+  const { data: allAssets = [] } = useQuery({
+    queryKey: ['assets'],
+    queryFn: () => useCases.assets.listAssets(),
+    staleTime: 10_000,
+  });
+
+  const { data: projects = [] } = useQuery({
+    queryKey: ['projects'],
+    queryFn: () => useCases.projects.listProjects(),
+    staleTime: 30_000,
+  });
 
   if (review.isLoading) {
     return <div className="p-12 text-center text-sm text-paper/60">컨텐츠를 불러오는 중...</div>;
@@ -47,6 +64,10 @@ export function JobDetailPage() {
   const { job } = review;
   const metadataEntries = Object.entries(review.displayArtifact?.metadata ?? {});
   const hasSidebar = job.child_jobs.length > 0 || (job.checkpoints.length === 0 && job.status === 'running');
+  const linkedAssets = allAssets.filter((a) => a.source_job_ids.includes(job.id));
+  const assignedProjectName = job.project_id
+    ? (projects.find((p) => p.id === job.project_id)?.name ?? null)
+    : null;
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
@@ -83,6 +104,25 @@ export function JobDetailPage() {
           title={<span className="break-words">{job.title}</span>}
           actions={
             <div className="flex flex-wrap items-center justify-end gap-2">
+              {review.displayArtifact && (
+                <button
+                  type="button"
+                  onClick={() => setSaveAssetOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gold/50 bg-gold/15 hover:bg-gold/25 text-xs font-semibold text-gold transition-colors"
+                >
+                  <HardDriveDownload className="w-3.5 h-3.5" />
+                  {linkedAssets.length > 0 ? `에셋 보관됨 (${linkedAssets.length})` : '에셋 저장'}
+                </button>
+              )}
+              {linkedAssets.length > 0 && (
+                <Link
+                  to={`/studio/${linkedAssets[0].project_key}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-paper/20 bg-white/[0.06] hover:bg-white/[0.12] text-xs font-medium text-paper transition-colors"
+                >
+                  <Layers className="w-3.5 h-3.5 text-gold" />
+                  스튜디오에서 보기
+                </Link>
+              )}
               {job.n8n_execution_id && (
                 <button
                   type="button"
@@ -241,6 +281,14 @@ export function JobDetailPage() {
           onTriggerNextSteps={review.triggerNextSteps}
         />
       </BottomSheet>
+
+      <SaveAssetSheet
+        open={saveAssetOpen}
+        onClose={() => setSaveAssetOpen(false)}
+        job={job}
+        artifact={review.displayArtifact}
+        projectName={assignedProjectName}
+      />
     </div>
   );
 }

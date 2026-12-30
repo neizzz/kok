@@ -18,6 +18,8 @@ import { InboxPage } from '../pages/InboxPage.tsx';
 import { JobDetailPage } from '../pages/JobDetailPage.tsx';
 import { SavedPage } from '../pages/SavedPage.tsx';
 import { SettingsPage } from '../pages/SettingsPage.tsx';
+import { StudioHubPage } from '../pages/StudioHubPage.tsx';
+import { StudioProjectPage } from '../pages/StudioProjectPage.tsx';
 import { AppServicesProvider, type AppServices } from './AppServicesContext.tsx';
 
 export function App({ services }: { services: AppServices }) {
@@ -62,6 +64,8 @@ export function App({ services }: { services: AppServices }) {
               <Route element={<Layout />}>
                 <Route path="/" element={<InboxPage />} />
                 <Route path="/saved" element={<SavedPage />} />
+                <Route path="/studio" element={<StudioHubPage />} />
+                <Route path="/studio/:projectKey" element={<StudioProjectPage />} />
                 <Route path="/jobs/:jobId" element={<JobDetailPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />

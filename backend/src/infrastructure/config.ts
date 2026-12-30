@@ -8,6 +8,8 @@ export interface AppConfig {
   mongodbUri: string;
   mongodbDb: string;
   corsOrigins: string[];
+  assetStorageDir: string;
+  assetSourceBaseUrls: string[];
   settingsDefaults: RuntimeSettingsDefaults;
   zeroTrust: ZeroTrustConfig;
 }
@@ -38,12 +40,23 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const sessionTtlHours = parsePositiveNumber(env.ZERO_TRUST_SESSION_TTL_HOURS, 168);
   const pairingTtlMinutes = parsePositiveNumber(env.ZERO_TRUST_PAIRING_TTL_MINUTES, 10);
 
+  const assetSourceRaw =
+    env.ASSET_SOURCE_BASE_URLS ||
+    env.ASSET_SOURCE_BASE_URL ||
+    'http://host.docker.internal:8190/files,http://127.0.0.1:8190/files';
+  const assetSourceBaseUrls = assetSourceRaw
+    .split(',')
+    .map((u) => u.trim())
+    .filter(Boolean);
+
   return {
     host: env.HOST || '0.0.0.0',
     port: Number(env.PORT || 8000),
     mongodbUri: env.MONGODB_URI || 'mongodb://localhost:24400',
     mongodbDb: env.MONGODB_DB || 'kok_content',
     corsOrigins,
+    assetStorageDir: env.ASSET_STORAGE_DIR || './data/assets',
+    assetSourceBaseUrls,
     settingsDefaults: {
       n8nBaseUrl: env.N8N_BASE_URL || 'http://localhost:5678',
       n8nPublicUrl: env.N8N_PUBLIC_URL || 'http://localhost:5678',

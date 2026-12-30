@@ -1,3 +1,4 @@
+import { HttpAssetGateway } from './adapters/http/assetHttpGateway.ts';
 import { HttpAuthGateway } from './adapters/http/authHttpGateway.ts';
 import { HttpJobGateway } from './adapters/http/jobHttpGateway.ts';
 import { HttpProjectGateway } from './adapters/http/projectHttpGateway.ts';
@@ -5,6 +6,7 @@ import { HttpSettingsGateway } from './adapters/http/settingsHttpGateway.ts';
 import { ToastStore } from './adapters/notifications/toastStore.ts';
 import type { AuthGateway, DeviceKeyStorePort } from './application/ports/auth.ts';
 import type {
+  AssetGateway,
   JobGateway,
   ProjectGateway,
   SettingsGateway,
@@ -12,6 +14,7 @@ import type {
 import type { NotifierPort } from './application/ports/notifier.ts';
 import type { PwaPort } from './application/ports/pwa.ts';
 import type { Clock, HostEnvironment } from './application/ports/system.ts';
+import { AssetUseCases } from './application/useCases/assets.ts';
 import { AuthUseCases } from './application/useCases/auth.ts';
 import { JobUseCases } from './application/useCases/jobs.ts';
 import { ProjectUseCases } from './application/useCases/projects.ts';
@@ -22,6 +25,7 @@ import { WebCryptoDeviceKeyStore } from './infrastructure/browser/webCryptoDevic
 import { FetchHttpTransport } from './infrastructure/http/fetchHttpTransport.ts';
 
 export interface FrontendContainerDependencies {
+  assetGateway?: AssetGateway;
   authGateway?: AuthGateway;
   deviceKeyStore?: DeviceKeyStorePort;
   jobGateway: JobGateway;
@@ -38,12 +42,30 @@ export interface FrontendContainer {
   clock: Clock;
   pwa: PwaPort;
   useCases: {
+    assets: AssetUseCases;
     auth: AuthUseCases;
     jobs: JobUseCases;
     projects: ProjectUseCases;
     settings: SettingsUseCases;
   };
 }
+
+const NOOP_ASSET_GATEWAY: AssetGateway = {
+  listAssets: async () => [],
+  getAsset: async () => {
+    throw new Error('AssetGateway not configured');
+  },
+  createAsset: async () => {
+    throw new Error('AssetGateway not configured');
+  },
+  mergePersona: async () => {
+    throw new Error('AssetGateway not configured');
+  },
+  updateAsset: async () => {
+    throw new Error('AssetGateway not configured');
+  },
+  deleteAsset: async () => undefined,
+};
 
 const NOOP_AUTH_GATEWAY: AuthGateway = {
   getStatus: async () => ({
@@ -94,6 +116,7 @@ export function buildFrontendContainer(deps: FrontendContainerDependencies): Fro
     clock,
     pwa,
     useCases: {
+      assets: new AssetUseCases(deps.assetGateway ?? NOOP_ASSET_GATEWAY, deps.notifier),
       auth: new AuthUseCases(
         deps.authGateway ?? NOOP_AUTH_GATEWAY,
         deps.deviceKeyStore ?? NOOP_KEY_STORE,
@@ -113,6 +136,7 @@ export function buildProductionFrontendContainer(apiBaseUrl = ''): FrontendConta
   const notifier = new ToastStore(clock);
 
   return buildFrontendContainer({
+    assetGateway: new HttpAssetGateway(http),
     authGateway: new HttpAuthGateway(http),
     deviceKeyStore: new WebCryptoDeviceKeyStore(),
     jobGateway: new HttpJobGateway(http),

@@ -53,6 +53,10 @@ export class HttpJobGateway implements JobGateway {
     });
   }
 
+  deleteJob(jobId: string): Promise<void> {
+    return this.http.request<void>(`/api/jobs/${jobId}`, { method: 'DELETE' });
+  }
+
   triggerNextSteps(jobId: string, payload: TriggerNextStepsInput): Promise<TriggerNextStepsResult> {
     return this.http.request<TriggerNextStepsResult>(`/api/jobs/${jobId}/next-steps`, {
       method: 'POST',

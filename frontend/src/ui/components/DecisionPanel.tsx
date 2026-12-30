@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Loader2,
   Moon,
   Play,
   Send,
@@ -61,12 +62,12 @@ export function DecisionPanel({
   }
 
   const pillBase =
-    'inline-flex items-center justify-center gap-1.5 h-11 px-5 rounded-full text-sm font-semibold transition-colors disabled:cursor-not-allowed';
-  const pillNext = `${pillBase} border border-gold/50 text-gold hover:bg-gold/15 disabled:opacity-40`;
-  const pillDiscard = `${pillBase} border border-clay-line text-clay hover:bg-clay hover:text-white disabled:opacity-40`;
-  const pillSave = `${pillBase} bg-olive hover:bg-olive-deep text-white shadow-xs disabled:opacity-40`;
-  const pillDone = `${pillBase} bg-olive/25 text-white/70`;
-  const pillQueued = `${pillBase} bg-gold/25 text-gold`;
+    'inline-flex items-center justify-center gap-1.5 h-11 min-w-[124px] px-5 rounded-full text-sm font-semibold transition-colors disabled:cursor-not-allowed';
+  const pillNext = `${pillBase} bg-gold-deep text-white hover:bg-ink disabled:opacity-40`;
+  const pillDiscard = `${pillBase} bg-clay text-white hover:bg-brick disabled:opacity-40`;
+  const pillSave = `${pillBase} bg-olive text-white hover:bg-olive-deep shadow-xs disabled:opacity-40`;
+  const pillDone = `${pillBase} bg-olive/25 text-white/50`;
+  const pillQueued = `${pillBase} bg-gold/25 text-gold/60`;
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-2.5">
@@ -141,8 +142,12 @@ export function DecisionPanel({
               onClick={() => onDecision('approve')}
               className={pillSave}
             >
-              <Bookmark className="w-4 h-4" />
-              저장하기
+              {isSubmittingDecision ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Bookmark className="w-4 h-4" />
+              )}
+              {isSubmittingDecision ? '저장됨' : '저장하기'}
             </button>
           ) : (
             <button type="button" disabled className={pillDone}>

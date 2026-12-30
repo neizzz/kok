@@ -1,0 +1,295 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { ToastStore } from '../../src/adapters/notifications/toastStore.ts';
+import type { AssetGateway } from '../../src/application/ports/gateways.ts';
+import { AssetUseCases } from '../../src/application/useCases/assets.ts';
+import {
+  buildStudioProjectDirectory,
+  extractAssetDraftFromJob,
+  resolveHoloboxLiveComposition,
+  type ContentAsset,
+} from '../../src/domain/entities/asset.ts';
+
+function makeAsset(overrides: Partial<ContentAsset>): ContentAsset {
+  return {
+    id: overrides.id ?? 'asset-1',
+    project_key: overrides.project_key ?? 'holobox',
+    kind: overrides.kind ?? 'persona_profile',
+    name: overrides.name ?? '테스트 에셋',
+    description: overrides.description ?? '',
+    tags: overrides.tags ?? [],
+    thumbnail_url: overrides.thumbnail_url ?? null,
+    source_job_ids: overrides.source_job_ids ?? [],
+    data: overrides.data ?? {},
+    created_at: overrides.created_at ?? '2026-12-30T00:00:00.000Z',
+    updated_at: overrides.updated_at ?? '2026-12-30T00:00:00.000Z',
+  };
+}
+
+describe('Permanent Content Assets Domain & Studio Composition', () => {
+  it('auto-detects shorts rig, persona profile (illustration/voice/VRM), and camera direction drafts from jobs', () => {
+    const rigDraft = extractAssetDraftFromJob({
+      jobId: 'job-rig',
+      title: '[쇼츠 리깅] 챌린지 댄스',
+      sourceName: '쇼츠 뼈대·얼굴 리깅 파이프라인',
+      artifact: {
+        content_type: 'markdown',
+        title: '[쇼츠 리깅] 챌린지 댄스',
+        body: '- 뼈대 추출 완료',
+        media: [],
+        metadata: {
+          category: '리깅·모션',
+          rig_viewer: {
+            video_url: '/vrm-files/rig-1/source.mp4',
+            audio_url: '/vrm-files/rig-1/audio.mp3',
+            thumbnail_url: '/vrm-files/rig-1/thumb.jpg',
+            rig_data_url: '/vrm-files/rig-1/rig_data.json',
+            vrma_url: '/vrm-files/rig-1/motion.vrma',
+            duration_sec: 15.2,
+            fps: 24,
+            estimated_bpm: 124,
+          },
+        },
+      },
+    });
+    assert.equal(rigDraft.suggestedKind, 'shorts_rig');
+    assert.equal(rigDraft.suggestedProjectKey, 'holobox');
+    assert.equal(rigDraft.name, '챌린지 댄스');
+    assert.equal(rigDraft.rig.vrma?.url, '/vrm-files/rig-1/motion.vrma');
+    assert.equal(rigDraft.rig.audio?.url, '/vrm-files/rig-1/audio.mp3');
+    assert.equal(rigDraft.rig.estimatedBpm, 124);
+
+    const personaDraft = extractAssetDraftFromJob({
+      jobId: 'job-persona',
+      title: '[외형·보이스] 하늘 5시안',
+      sourceName: 'Holobox 외형·보이스 생성기',
+      artifact: {
+        content_type: 'markdown',
+        title: '[외형·보이스] 하늘 5시안',
+        body: '하늘 외형 시안',
+        media: [{ type: 'audio', url: '/vrm-files/haneul/tts.wav', caption: '데뷔 보이스' }],
+        metadata: {
+          category: '외형·보이스',
+          persona_id: 'haneul',
+          persona_name: '하늘',
+          voice: 'F1+F3',
+          variants: [
+            { index: 1, style_label: '스트릿', url: '/vrm-files/haneul/v1.png' },
+            { index: 2, style_label: '파스텔', url: '/vrm-files/haneul/v2.png' },
+          ],
+        },
+      },
+    });
+    assert.equal(personaDraft.suggestedKind, 'persona_profile');
+    assert.equal(personaDraft.name, '하늘');
+    assert.equal(personaDraft.persona.voice?.url, '/vrm-files/haneul/tts.wav');
+    assert.equal(personaDraft.persona.illustrations.length, 2);
+    assert.equal(personaDraft.persona.illustrations[1]?.label, '시안 #2 · 파스텔');
+
+    const cameraDraft = extractAssetDraftFromJob({
+      jobId: 'job-stage',
+      title: '[무대 연출] 시티팝 6컷',
+      sourceName: 'Holobox 영상·카메라·무대 연출 생성기',
+      artifact: {
+        content_type: 'markdown',
+        title: '[무대 연출] 시티팝 6컷',
+        body: '네온 시티팝 연출',
+        media: [],
+        metadata: {
+          category: '무대·연출',
+          backdrop_url: '/vrm-files/stage-1/bg.png',
+          camera_timeline: {
+            loop: true,
+            cues: [
+              { at: 0, duration: 3, preset: 'front-full' },
+              { at: 3, duration: 4, preset: 'orbit-right' },
+            ],
+          },
+          stage_spec: { baseTheme: 'bongpro', particles: 'neon-rain' },
+        },
+      },
+    });
+    assert.equal(cameraDraft.suggestedKind, 'camera_direction');
+    assert.equal(cameraDraft.camera.cueCount, 2);
+    assert.equal(cameraDraft.camera.backdrop?.url, '/vrm-files/stage-1/bg.png');
+    assert.equal(cameraDraft.camera.baseTheme, 'bongpro');
+  });
+
+  it('builds project-depth studio directory with built-in Holobox and per-kind counts', () => {
+    const assets: ContentAsset[] = [
+      makeAsset({
+        id: 'p1',
+        project_key: 'holobox',
+        kind: 'persona_profile',
+        thumbnail_url: '/api/assets/files/p1/illust.png',
+      }),
+      makeAsset({ id: 'r1', project_key: 'holobox', kind: 'shorts_rig' }),
+      makeAsset({ id: 'c1', project_key: 'holobox', kind: 'camera_direction' }),
+      makeAsset({ id: 'o1', project_key: 'trend-lab', kind: 'other' }),
+    ];
+
+    const dir = buildStudioProjectDirectory(assets);
+
+    assert.equal(dir[0]?.key, 'holobox');
+    assert.equal(dir[0]?.hasLiveLab, true);
+    assert.equal(dir[0]?.totalCount, 3);
+    assert.equal(dir[0]?.countsByKind.persona_profile, 1);
+    assert.equal(dir[0]?.countsByKind.shorts_rig, 1);
+    assert.equal(dir[0]?.countsByKind.camera_direction, 1);
+    assert.ok(dir.some((p) => p.key === 'trend-lab' && p.totalCount === 1));
+    assert.equal(dir.length, 2);
+  });
+
+  it('resolves live Holobox composition combining persona, rig, and camera direction', () => {
+    const persona = makeAsset({
+      id: 'p1',
+      kind: 'persona_profile',
+      name: '하늘',
+      data: {
+        persona: {
+          persona_id: 'haneul',
+          persona_name: '하늘',
+          base_theme: 'ttori',
+          vrm: {
+            url: '/api/assets/files/p1/vrm.vrm',
+            original_url: '/vrm-files/haneul.vrm',
+            storage_key: 'p1/vrm.vrm',
+            mime_type: 'model/gltf-binary',
+            size_bytes: 1024,
+            mirrored: true,
+          },
+          voice: {
+            url: '/api/assets/files/p1/voice.wav',
+            original_url: '/vrm-files/haneul.wav',
+            storage_key: 'p1/voice.wav',
+            mime_type: 'audio/wav',
+            size_bytes: 512,
+            mirrored: true,
+          },
+          illustration: {
+            url: '/api/assets/files/p1/illust.png',
+            original_url: '/vrm-files/haneul.png',
+            storage_key: 'p1/illust.png',
+            mime_type: 'image/png',
+            size_bytes: 256,
+            mirrored: true,
+          },
+        },
+      },
+    });
+    const rig = makeAsset({
+      id: 'r1',
+      kind: 'shorts_rig',
+      name: '댄스',
+      data: {
+        rig: {
+          vrma: {
+            url: '/api/assets/files/r1/dance.vrma',
+            original_url: '/vrm-files/dance.vrma',
+            storage_key: 'r1/dance.vrma',
+            mime_type: 'model/gltf-binary',
+            size_bytes: 100,
+            mirrored: true,
+          },
+          audio: {
+            url: '/api/assets/files/r1/beat.mp3',
+            original_url: '/vrm-files/beat.mp3',
+            storage_key: 'r1/beat.mp3',
+            mime_type: 'audio/mpeg',
+            size_bytes: 200,
+            mirrored: true,
+          },
+        },
+      },
+    });
+    const camera = makeAsset({
+      id: 'c1',
+      kind: 'camera_direction',
+      name: '네온 무대',
+      data: {
+        camera: {
+          base_theme: 'bongpro',
+          camera_timeline: { loop: true, cues: [{ at: 0, duration: 4, preset: 'orbit-right' }] },
+          stage_spec: { particles: 'sparkles', strobeBpm: 120 },
+          backdrop: {
+            url: '/api/assets/files/c1/bg.png',
+            original_url: '/vrm-files/bg.png',
+            storage_key: 'c1/bg.png',
+            mime_type: 'image/png',
+            size_bytes: 300,
+            mirrored: true,
+          },
+        },
+      },
+    });
+
+    const composed = resolveHoloboxLiveComposition({
+      personaAsset: persona,
+      builtinPersona: 'vivi',
+      rigAsset: rig,
+      cameraAsset: camera,
+      themeOverride: null,
+    });
+
+    assert.equal(composed.vrmUrl, '/api/assets/files/p1/vrm.vrm');
+    assert.equal(composed.voiceUrl, '/api/assets/files/p1/voice.wav');
+    assert.equal(composed.illustrationUrl, '/api/assets/files/p1/illust.png');
+    assert.equal(composed.vrmaUrl, '/api/assets/files/r1/dance.vrma');
+    assert.equal(composed.rigAudioUrl, '/api/assets/files/r1/beat.mp3');
+    assert.equal(composed.backdropUrl, '/api/assets/files/c1/bg.png');
+    assert.equal(composed.theme, 'bongpro');
+    assert.equal(composed.cameraTimeline?.cues.length, 1);
+  });
+
+  it('notifies user with mirror status when creating or merging assets', async () => {
+    const notifier = new ToastStore({ now: () => new Date('2026-12-30T00:00:00.000Z') });
+    const messages: string[] = [];
+    const unsub = notifier.subscribe((list) => {
+      if (list[0]) messages.push(`${list[0].variant}:${list[0].message}`);
+    });
+
+    const gateway: AssetGateway = {
+      listAssets: async () => [],
+      getAsset: async () => makeAsset({}),
+      createAsset: async () =>
+        makeAsset({
+          kind: 'persona_profile',
+          name: '하늘',
+          data: {
+            persona: {
+              vrm: {
+                url: '/api/assets/files/a/vrm.vrm',
+                original_url: '/vrm-files/a.vrm',
+                storage_key: 'a/vrm.vrm',
+                mime_type: 'model/gltf-binary',
+                size_bytes: 100,
+                mirrored: true,
+              },
+              voice: {
+                url: '/vrm-files/a.wav',
+                original_url: '/vrm-files/a.wav',
+                storage_key: null,
+                mime_type: 'audio/wav',
+                size_bytes: null,
+                mirrored: false,
+                mirror_error: 'offline',
+              },
+            },
+          },
+        }),
+      mergePersona: async () => makeAsset({ name: '하늘' }),
+      updateAsset: async () => makeAsset({ name: '하늘 v2' }),
+      deleteAsset: async () => undefined,
+    };
+
+    const uc = new AssetUseCases(gateway, notifier);
+    await uc.createAsset({ project_key: 'holobox', kind: 'persona_profile', name: '하늘' });
+    await uc.mergePersona('asset-1', { source_job_id: 'job-2' });
+
+    unsub();
+    notifier.clear();
+
+    assert.ok(messages.some((m) => m.includes('영구 보관 1개 · 원본 링크 폴백 1개')));
+    assert.ok(messages.some((m) => m.includes("페르소나 '하늘'에 병합 저장했습니다.")));
+  });
+});

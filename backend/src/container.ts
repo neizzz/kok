@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { createHttpServer } from './adapters/http/createServer.js';
+import type { AssetFileStorage, AssetRepository } from './application/ports/assets.js';
 import type {
   AuthChallengeRepository,
   AuthCryptoPort,
@@ -15,6 +16,7 @@ import type {
 } from './application/ports/repositories.js';
 import type { Clock, IdGenerator } from './application/ports/system.js';
 import type { WorkflowEngineGateway } from './application/ports/workflowEngine.js';
+import { AssetUseCases } from './application/useCases/assets.js';
 import { AuthUseCases, type ZeroTrustConfig } from './application/useCases/auth.js';
 import {
   JobExecutionUseCases,
@@ -32,6 +34,7 @@ import {
 } from './infrastructure/auth/inMemoryAuthRepositories.js';
 import { NodeAuthCrypto } from './infrastructure/auth/nodeAuthCrypto.js';
 import type { AppConfig } from './infrastructure/config.js';
+import { MongoAssetRepository } from './infrastructure/mongo/assetRepository.js';
 import {
   MongoAuthChallengeRepository,
   MongoDeviceSessionRepository,
@@ -46,6 +49,11 @@ import {
   MongoSettingsRepository,
 } from './infrastructure/mongo/repositories.js';
 import { N8nHttpGateway } from './infrastructure/n8n/N8nHttpGateway.js';
+import {
+  InMemoryAssetFileStorage,
+  InMemoryAssetRepository,
+} from './infrastructure/storage/inMemoryAssetStorage.js';
+import { LocalAssetFileStorage } from './infrastructure/storage/localAssetFileStorage.js';
 import { CryptoIdGenerator, SystemClock } from './infrastructure/system.js';
 
 export interface ContainerDependencies {
@@ -55,6 +63,8 @@ export interface ContainerDependencies {
   jobRepo: JobRepository;
   checkpointRepo: CheckpointRepository;
   projectRepo: ProjectRepository;
+  assetRepo?: AssetRepository;
+  assetFileStorage?: AssetFileStorage;
   settingsRepo: SettingsRepository;
   deviceRepo?: TrustedDeviceRepository;
   sessionRepo?: DeviceSessionRepository;
@@ -69,6 +79,7 @@ export interface ContainerDependencies {
 export interface ApplicationContainer {
   server: FastifyInstance;
   useCases: {
+    assets: AssetUseCases;
     auth: AuthUseCases;
     jobQueries: JobQueryUseCases;
     jobExecution: JobExecutionUseCases;
@@ -98,6 +109,12 @@ export async function buildApplication(deps: ContainerDependencies): Promise<App
     deps.pairingCodeRepo ?? new InMemoryPairingCodeRepository(),
     deps.challengeRepo ?? new InMemoryAuthChallengeRepository(),
     deps.authCrypto ?? new NodeAuthCrypto(),
+    clock,
+    idGen,
+  );
+  const assets = new AssetUseCases(
+    deps.assetRepo ?? new InMemoryAssetRepository(),
+    deps.assetFileStorage ?? new InMemoryAssetFileStorage(),
     clock,
     idGen,
   );
@@ -131,6 +148,7 @@ export async function buildApplication(deps: ContainerDependencies): Promise<App
 
   const server = await createHttpServer({
     corsOrigins: deps.corsOrigins,
+    assets,
     auth,
     jobQueries,
     jobExecution,
@@ -142,6 +160,7 @@ export async function buildApplication(deps: ContainerDependencies): Promise<App
   return {
     server,
     useCases: {
+      assets,
       auth,
       jobQueries,
       jobExecution,
@@ -166,6 +185,11 @@ export async function buildProductionApplication(config: AppConfig): Promise<{
     jobRepo: new MongoJobRepository(db),
     checkpointRepo: new MongoCheckpointRepository(db),
     projectRepo: new MongoProjectRepository(db),
+    assetRepo: new MongoAssetRepository(db),
+    assetFileStorage: new LocalAssetFileStorage({
+      baseDir: config.assetStorageDir,
+      vrmFilesBaseUrls: config.assetSourceBaseUrls,
+    }),
     settingsRepo: new MongoSettingsRepository(db),
     deviceRepo: new MongoTrustedDeviceRepository(db),
     sessionRepo: new MongoDeviceSessionRepository(db),

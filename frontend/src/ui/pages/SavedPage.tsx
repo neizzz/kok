@@ -1,14 +1,7 @@
-import { useMemo, useState } from 'react';
-import { Link, useNavigationType, useSearchParams } from 'react-router-dom';
+import { useMemo } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowDown,
-  ArrowUp,
-  Bookmark,
-  FolderKanban,
-  GitBranch,
-  Play,
-} from 'lucide-react';
+import { Bookmark, FolderKanban, GitBranch, Play } from 'lucide-react';
 import { formatRelativeTime, formatSavedDateLabel } from '../../domain/entities/artifact.ts';
 import {
   enrichJobsForList,
@@ -19,8 +12,8 @@ import {
 } from '../../domain/entities/job.ts';
 import { getProjectColorOption, type Project } from '../../domain/entities/project.ts';
 import { useAppServices } from '../app/AppServicesContext.tsx';
-import { BackButton } from '../components/BackButton.tsx';
 import { JobStatusBadge } from '../components/StatusBadge.tsx';
+import { SwipeActionRow } from '../components/SwipeActionRow.tsx';
 
 const STATUS_OPTIONS: Array<{ key: '' | JobStatus; label: string }> = [
   { key: 'completed', label: '저장됨' },
@@ -34,13 +27,11 @@ const STATUS_OPTIONS: Array<{ key: '' | JobStatus; label: string }> = [
 
 export function SavedPage() {
   const qc = useQueryClient();
-  const navigationType = useNavigationType();
-  const { useCases, clock } = useAppServices();
+  const { useCases, clock, notifier } = useAppServices();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const viewMode = searchParams.get('view') === 'all' ? 'all' : 'saved';
   const statusParam = (searchParams.get('status') ?? '') as '' | JobStatus;
-  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
 
   const activeStatusFilter: '' | JobStatus = viewMode === 'saved' ? 'completed' : statusParam;
 
@@ -76,6 +67,28 @@ export function SavedPage() {
     },
   });
 
+  const invalidateLists = () => {
+    qc.invalidateQueries({ queryKey: ['jobs'] });
+    qc.invalidateQueries({ queryKey: ['job-stats'] });
+  };
+
+  const discardMut = useMutation({
+    mutationFn: (jobId: string) => useCases.jobs.discardJob(jobId),
+    onSuccess: (updated) => {
+      qc.removeQueries({ queryKey: ['job', updated.id] });
+      invalidateLists();
+      notifier.info('항목을 버렸습니다. 상태 필터 \'폐기됨\'에서 다시 확인할 수 있습니다.');
+    },
+  });
+
+  const deleteMut = useMutation({
+    mutationFn: (jobId: string) => useCases.jobs.deleteJob(jobId),
+    onSuccess: (_result, jobId) => {
+      qc.removeQueries({ queryKey: ['job', jobId] });
+      invalidateLists();
+    },
+  });
+
   const enrichedJobs = useMemo(() => enrichJobsForList(jobs, 2), [jobs]);
 
   const filteredJobs = useMemo(
@@ -86,13 +99,10 @@ export function SavedPage() {
         projectFilter: 'ALL',
         projects,
         searchQuery: '',
-        sortOrder,
+        sortOrder: 'desc',
       }),
-    [enrichedJobs, projects, sortOrder],
+    [enrichedJobs, projects],
   );
-
-  const sortLabel =
-    sortOrder === 'asc' ? '오래된 순' : viewMode === 'saved' ? '최근 저장된 순' : '최근 업데이트 순';
 
   const now = clock.now();
 
@@ -181,9 +191,20 @@ export function SavedPage() {
     );
 
     return (
-      <div
+      <SwipeActionRow
         key={job.id}
-        className="rounded-[10px] border border-line hover:border-line-soft bg-white shadow-xs transition-colors overflow-hidden"
+        isBusy={discardMut.isPending || deleteMut.isPending}
+        onAction={() => {
+          if (job.status === 'discarded') {
+            if (!window.confirm('이 항목을 영구 삭제할까요? 되돌릴 수 없습니다.')) return false;
+            deleteMut.mutate(job.id);
+          } else {
+            discardMut.mutate(job.id);
+          }
+        }}
+      >
+      <div
+        className="rounded-[10px] border border-line hover:border-line-soft bg-white shadow-xs transition-colors duration-[120ms] overflow-hidden"
       >
         <Link to={`/jobs/${job.id}`} className="block p-4 pb-2.5">
           {cardHeaderAndBody}
@@ -230,57 +251,38 @@ export function SavedPage() {
           </div>
         </div>
       </div>
+      </SwipeActionRow>
     );
   };
 
   return (
     <div className="max-w-3xl mx-auto space-y-3">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        {navigationType === 'PUSH' ? (
-          <BackButton to="/" label="피드로 돌아가기" />
-        ) : (
-          <span />
-        )}
-        <div className="ml-auto flex items-center gap-3 flex-wrap text-xs text-paper/60">
-          <label className="inline-flex items-center gap-1.5">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-paper/50">
-              상태
-            </span>
-            <select
-              aria-label="상태 필터"
-              value={viewMode === 'saved' ? 'completed' : statusParam || 'all'}
-              onChange={(e) => changeStatusFilter(e.target.value)}
-              className="rounded border border-line-soft bg-white px-2 py-1 text-xs font-semibold text-charcoal focus:border-gold focus:outline-none"
-            >
-              {STATUS_OPTIONS.map((opt) => {
-                const count = statusStatsCount(stats, opt.key);
-                return (
-                  <option key={opt.key || 'all'} value={opt.key || 'all'}>
-                    {opt.label}
-                    {count !== undefined ? ` (${count})` : ''}
-                  </option>
-                );
-              })}
-            </select>
-          </label>
-
-          <button
-            type="button"
-            onClick={() => setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
-            className="inline-flex items-center gap-1 font-medium text-paper/70 hover:text-paper"
+      <div className="flex items-center justify-end gap-3 flex-wrap text-xs text-paper/60">
+        <label className="inline-flex items-center gap-1.5">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-paper/50">
+            상태
+          </span>
+          <select
+            aria-label="상태 필터"
+            value={viewMode === 'saved' ? 'completed' : statusParam || 'all'}
+            onChange={(e) => changeStatusFilter(e.target.value)}
+            className="rounded border border-line-soft bg-white px-2 py-1 text-xs font-semibold text-charcoal focus:border-gold focus:outline-none"
           >
-            <span>{sortLabel}</span>
-            {sortOrder === 'desc' ? (
-              <ArrowDown className="w-3.5 h-3.5" />
-            ) : (
-              <ArrowUp className="w-3.5 h-3.5" />
-            )}
-          </button>
-        </div>
+            {STATUS_OPTIONS.map((opt) => {
+              const count = statusStatsCount(stats, opt.key);
+              return (
+                <option key={opt.key || 'all'} value={opt.key || 'all'}>
+                  {opt.label}
+                  {count !== undefined ? ` (${count})` : ''}
+                </option>
+              );
+            })}
+          </select>
+        </label>
       </div>
 
       {isLoading ? (
-        <div className="space-y-2.5" aria-label="목록 불러오는 중">
+        <div aria-label="목록 불러오는 중">
           {[0, 1, 2].map((i) => (
             <div key={i} className="rounded-[10px] border border-line bg-white p-4 space-y-2.5 animate-pulse">
               <div className="flex gap-2">
@@ -308,7 +310,7 @@ export function SavedPage() {
           </p>
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div>
           {filteredJobs.map((item) => renderCard(item))}
         </div>
       )}

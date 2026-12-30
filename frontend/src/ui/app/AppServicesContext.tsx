@@ -2,6 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import type { NotifierPort } from '../../application/ports/notifier.ts';
 import type { PwaPort } from '../../application/ports/pwa.ts';
 import type { Clock } from '../../application/ports/system.ts';
+import type { AssetUseCases } from '../../application/useCases/assets.ts';
 import type { AuthUseCases } from '../../application/useCases/auth.ts';
 import type { JobUseCases } from '../../application/useCases/jobs.ts';
 import type { ProjectUseCases } from '../../application/useCases/projects.ts';
@@ -12,6 +13,7 @@ export interface AppServices {
   clock: Clock;
   pwa: PwaPort;
   useCases: {
+    assets: AssetUseCases;
     auth: AuthUseCases;
     jobs: JobUseCases;
     projects: ProjectUseCases;

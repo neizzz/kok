@@ -342,6 +342,10 @@ export class MongoJobRepository implements JobRepository {
     await this.col.updateOne({ _id }, { $set: rest });
   }
 
+  async deleteById(id: string): Promise<void> {
+    await this.col.deleteOne({ _id: id });
+  }
+
   async claimNextQueued(now: Date): Promise<Job | null> {
     const doc = await this.col.findOneAndUpdate(
       {
@@ -455,6 +459,10 @@ export class MongoCheckpointRepository implements CheckpointRepository {
       { job_id: jobId, status: 'pending' },
       { $set: { status: 'expired', decided_at: now } },
     );
+  }
+
+  async deleteByJobId(jobId: string): Promise<void> {
+    await this.col.deleteMany({ job_id: jobId });
   }
 
   async insert(checkpoint: Checkpoint): Promise<void> {

@@ -86,6 +86,11 @@ export function registerJobRoutes(app: FastifyInstance, deps: JobRoutesDeps): vo
     return presentJobDetail(detail, settings);
   });
 
+  app.delete<{ Params: { jobId: string } }>('/api/jobs/:jobId', async (request, reply) => {
+    await deps.jobExecution.deleteJob(request.params.jobId);
+    reply.status(204).send();
+  });
+
   app.post<{ Params: { jobId: string } }>(
     '/api/jobs/:jobId/next-steps',
     async (request, reply) => {

@@ -219,6 +219,52 @@ describe('Kok Studio API Integration (Feed Decisions & n8n Integration)', () => 
     expect((discardResp.json() as { status: string }).status).toBe('discarded');
   });
 
+  it('permanently deletes only discarded jobs', async () => {
+    const makeFeed = async (title: string) => {
+      const resp = await app.server.inject({
+        method: 'POST',
+        url: '/api/webhooks/n8n/feed',
+        headers: { 'X-Webhook-Secret': 'test-secret' },
+        payload: {
+          source_name: '테크 뉴스',
+          n8n_workflow_id: 'wf-1',
+          n8n_execution_id: 'exec-201',
+          artifact: { content_type: 'markdown', title, body: '- 포인트' },
+          next_steps: [
+            {
+              id: 'publish-blog',
+              label: '블로그 발행',
+              description: '블로그 초안으로 변환 후 발행',
+              webhook_url: '/webhook/publish-blog',
+            },
+          ],
+        },
+      });
+      expect(resp.statusCode).toBe(201);
+      return (resp.json() as { job_id: string }).job_id;
+    };
+
+    const activeJobId = await makeFeed('삭제 금지 항목');
+    const blocked = await app.server.inject({ method: 'DELETE', url: `/api/jobs/${activeJobId}` });
+    expect(blocked.statusCode).toBe(409);
+
+    const discardedJobId = await makeFeed('영구 삭제 항목');
+    const discardResp = await app.server.inject({
+      method: 'POST',
+      url: `/api/jobs/${discardedJobId}/discard`,
+    });
+    expect(discardResp.statusCode).toBe(200);
+
+    const deleteResp = await app.server.inject({
+      method: 'DELETE',
+      url: `/api/jobs/${discardedJobId}`,
+    });
+    expect(deleteResp.statusCode).toBe(204);
+
+    const gone = await app.server.inject({ method: 'GET', url: `/api/jobs/${discardedJobId}` });
+    expect(gone.statusCode).toBe(404);
+  });
+
   it('supports Wait-node checkpoint resume and tolerates expired Wait node on discard', async () => {
     const cpResp = await app.server.inject({
       method: 'POST',
