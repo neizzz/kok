@@ -6,7 +6,10 @@
       "name": "Webhook Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [180, 220],
+      "position": [
+        180,
+        220
+      ],
       "webhookId": "holobox-new-persona",
       "parameters": {
         "httpMethod": "POST",
@@ -20,7 +23,10 @@
       "name": "Execute Workflow Trigger",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
-      "position": [180, 400],
+      "position": [
+        180,
+        400
+      ],
       "parameters": {
         "inputSource": "passthrough"
       }
@@ -30,9 +36,12 @@
       "name": "Prepare Persona Design Prompt",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [440, 300],
+      "position": [
+        440,
+        300
+      ],
       "parameters": {
-        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\nconst parent = payload.parent_artifact ?? null;\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\n\nconst systemPrompt = [\n  '당신은 Holobox AI 가상 방송 스튜디오의 캐릭터 디렉터입니다.',\n  '기존 방송인 3인(vivi=심야 라디오 진행자, ttori=8살 초등학생 장난꾸러기, bongpro=코인 차트 직장인)과 겹치지 않는 매력적인 신규 페르소나를 설계하세요.',\n  '아래 출력 형식을 정확히 지키세요 (전체 JSON 래핑 금지, 헤더 + 마크다운):',\n  'PERSONA_ID: 영문소문자-하이픈(예: haneul)',\n  'PERSONA_NAME: 한국어 표시명',\n  'MV_PRESET: retro-mv | recess-notebook | coin-chart 중 하나',\n  'TITLE: [신규 방송인] 이름 (id) — 한줄 컨셉',\n  'TAGS: Holobox, 신규페르소나, 키워드',\n  '---',\n  '- 핵심 요약 불릿 1 (피드 카드용)',\n  '- 핵심 요약 불릿 2',\n  '- 핵심 요약 불릿 3',\n  '',\n  '## 1. `<id>.jsonc` 초안 (PersonaFile 9축 traits: kindness, insight, detail, humor, quirkiness, intensity, formality, finance, memeUsage 포함)',\n  '## 2. `voice.jsonc` 초안 (supertonic-3, voice F1~F5/M1~M5, processing.kind natural|youthful|restless)',\n  '## 3. 기존 3인과의 차별화 및 데뷔 전략',\n  '## 4. Holobox 적용 체크리스트'\n].join('\\n');\n\nconst userPrompt = [\n  instruction ? `사용자 지침 (최우선 반영): ${instruction}` : '사용자 지침: 기존 3인과 차별화되는 새로운 Holobox 방송인을 제안해 주세요.',\n  inputs.name ? `- 희망 이름: ${inputs.name}` : '',\n  inputs.id ? `- 희망 ID: ${inputs.id}` : '',\n  inputs.role ? `- 희망 역할: ${inputs.role}` : '',\n  parent?.title ? `- 참고 원본 피드 제목: ${parent.title}` : '',\n  parent?.body ? `\\n[참고 원본 피드 요약]\\n${String(parent.body).slice(0, 1400)}` : ''\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    project_name: inputs.project_name || 'Holobox 신규 방송인 개발',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    llm_url: inputs.llm_url || 'http://host.docker.internal:8080/v1/chat/completions',\n    llm_model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n    instruction,\n    routedReason,\n    fallback_name: inputs.name || '소미',\n    fallback_id: inputs.id || 'somi',\n    llm_request: {\n      model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n      temperature: 0.75,\n      max_tokens: 6144,\n      reasoning_effort: 'low',\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
+        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\nconst parent = payload.parent_artifact ?? null;\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\n\nconst systemPrompt = [\n  '당신은 Holobox AI 가상 방송 스튜디오의 캐릭터 디렉터입니다.',\n  '기존 방송인 3인(vivi=심야 라디오 진행자, ttori=8살 초등학생 장난꾸러기, bongpro=코인 차트 직장인)과 겹치지 않는 매력적인 신규 페르소나를 설계하세요.',\n  '아래 출력 형식을 정확히 지키세요 (전체 JSON 래핑 금지, 모바일 가독성을 위해 마크다운 표(|...|) 사용 금지 — 소제목·불릿 리스트·코드블록으로 작성):',\n  'PERSONA_ID: 영문소문자-하이픈(예: haneul)',\n  'PERSONA_NAME: 한국어 표시명',\n  'MV_PRESET: retro-mv | recess-notebook | coin-chart 중 하나',\n  'TITLE: [신규 방송인] 이름 (id) — 한줄 컨셉',\n  'TAGS: Holobox, 신규페르소나, 키워드',\n  '---',\n  '- 핵심 요약 불릿 1 (피드 카드용)',\n  '- 핵심 요약 불릿 2',\n  '- 핵심 요약 불릿 3',\n  '',\n  '## 1. `<id>.jsonc` 초안 (PersonaFile 9축 traits: kindness, insight, detail, humor, quirkiness, intensity, formality, finance, memeUsage 포함)',\n  '## 2. `voice.jsonc` 초안 (supertonic-3, voice F1~F5/M1~M5, processing.kind natural|youthful|restless)',\n  '## 3. 기존 3인과의 차별화 및 데뷔 전략',\n  '## 4. Holobox 적용 체크리스트'\n].join('\\n');\n\nconst userPrompt = [\n  instruction ? `사용자 지침 (최우선 반영): ${instruction}` : '사용자 지침: 기존 3인과 차별화되는 새로운 Holobox 방송인을 제안해 주세요.',\n  inputs.name ? `- 희망 이름: ${inputs.name}` : '',\n  inputs.id ? `- 희망 ID: ${inputs.id}` : '',\n  inputs.role ? `- 희망 역할: ${inputs.role}` : '',\n  parent?.title ? `- 참고 원본 피드 제목: ${parent.title}` : '',\n  parent?.body ? `\\n[참고 원본 피드 요약]\\n${String(parent.body).slice(0, 1400)}` : ''\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    project_name: inputs.project_name || 'Holobox 신규 방송인 개발',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    llm_url: inputs.llm_url || 'http://host.docker.internal:8080/v1/chat/completions',\n    llm_model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n    instruction,\n    routedReason,\n    fallback_name: inputs.name || '소미',\n    fallback_id: inputs.id || 'somi',\n    llm_request: {\n      model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n      temperature: 0.75,\n      max_tokens: 6144,\n      reasoning_effort: 'low',\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
       }
     },
     {
@@ -40,7 +49,10 @@
       "name": "Design New Persona (LLM)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [720, 300],
+      "position": [
+        720,
+        300
+      ],
       "parameters": {
         "method": "POST",
         "url": "={{ $json.llm_url }}",
@@ -70,7 +82,10 @@
       "name": "Format Persona Feed Payload",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1000, 300],
+      "position": [
+        1000,
+        300
+      ],
       "parameters": {
         "jsCode": "const ctx = $('Prepare Persona Design Prompt').first().json;\nconst llmResp = $input.first()?.json ?? {};\nconst raw = String(llmResp?.choices?.[0]?.message?.content || '').trim();\n\nconst sepIdx = raw.search(/^---\\s*$/m);\nconst header = sepIdx !== -1 ? raw.slice(0, sepIdx) : '';\nconst body = (sepIdx !== -1 ? raw.slice(sepIdx).replace(/^---\\s*\\r?\\n?/, '') : raw).trim();\n\nconst pick = (key) => {\n  const m = header.match(new RegExp(`^${key}:\\\\s*(.+)$`, 'im'));\n  return m ? m[1].trim() : '';\n};\n\nconst id = (pick('PERSONA_ID') || ctx.fallback_id).toLowerCase().replace(/[^a-z0-9-]/g, '') || 'new-host';\nconst name = pick('PERSONA_NAME') || ctx.fallback_name;\nconst mvRaw = pick('MV_PRESET').toLowerCase();\nconst mvPreset = ['retro-mv', 'recess-notebook', 'coin-chart'].includes(mvRaw) ? mvRaw : 'retro-mv';\nconst previewPersona = mvPreset === 'recess-notebook' ? 'ttori' : mvPreset === 'coin-chart' ? 'bongpro' : 'vivi';\nconst title = pick('TITLE') || `[신규 방송인] ${name} (${id}) 페르소나 개발 기획안`;\nconst parsedTags = pick('TAGS').split(/[,，]/).map((s) => s.trim().replace(/^#+/, '')).filter(Boolean);\nconst tags = Array.from(new Set(['Holobox', '신규페르소나', name, ...parsedTags])).slice(0, 4);\n\nreturn [{\n  json: {\n    ...ctx,\n    artifact: {\n      content_type: 'markdown',\n      title,\n      body: body || `- 신규 방송인 ${name} 기획 생성 결과가 비어 있습니다.`,\n      media: [],\n      metadata: {\n        category: '신규 방송인 개발',\n        persona_id: id,\n        music_video_preset: mvPreset,\n        llm_model: llmResp?.model || ctx.llm_model,\n        instruction: ctx.instruction || null,\n        routed_reason: ctx.routedReason || null,\n        tags,\n        holobox_embed: {\n          persona: previewPersona,\n          theme: previewPersona,\n          personas: ['vivi', 'ttori', 'bongpro'],\n          overlay: false,\n          fit: 'fill',\n          align: 'auto',\n          preview_note: `신규 페르소나 '${id}' (${mvPreset} 프리뷰 무대)`\n        }\n      }\n    }\n  }\n}];"
       }
@@ -80,7 +95,10 @@
       "name": "Push Feed to Kok",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1280, 300],
+      "position": [
+        1280,
+        300
+      ],
       "parameters": {
         "method": "POST",
         "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/feed",
@@ -106,19 +124,59 @@
   ],
   "connections": {
     "Webhook Trigger": {
-      "main": [[{ "node": "Prepare Persona Design Prompt", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Prepare Persona Design Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Execute Workflow Trigger": {
-      "main": [[{ "node": "Prepare Persona Design Prompt", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Prepare Persona Design Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Prepare Persona Design Prompt": {
-      "main": [[{ "node": "Design New Persona (LLM)", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Design New Persona (LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Design New Persona (LLM)": {
-      "main": [[{ "node": "Format Persona Feed Payload", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Format Persona Feed Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Format Persona Feed Payload": {
-      "main": [[{ "node": "Push Feed to Kok", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Push Feed to Kok",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {

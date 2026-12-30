@@ -1,18 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
+  Camera,
   Dices,
   ExternalLink,
   Layers,
   Loader2,
   MessageSquare,
   Music,
+  RefreshCw,
   Sparkles,
   Square,
+  Wand2,
 } from 'lucide-react';
 import {
+  buildHoloboxEmbedExternalHref,
   buildHoloboxEmbedIframeSrc,
   HOLOBOX_PERSONA_LABELS,
   resolveHoloboxEmbedBaseUrl,
+  type HoloboxCameraPresetId,
   type HoloboxEmbedConfig,
   type HoloboxPersonaId,
 } from '../../domain/entities/artifact.ts';
@@ -24,6 +30,58 @@ interface HoloboxStageEmbedProps {
 }
 
 const ALL_PERSONAS: HoloboxPersonaId[] = ['vivi', 'ttori', 'bongpro'];
+const STAGE_THEME_LABELS: Record<HoloboxPersonaId, string> = {
+  vivi: '하늘',
+  ttori: '노을',
+  bongpro: '밤바다',
+};
+
+const QUICK_CAMERAS: { id: 'timeline' | HoloboxCameraPresetId | 'default'; label: string }[] = [
+  { id: 'timeline', label: '자동연출' },
+  { id: 'front-close', label: '클로즈업' },
+  { id: 'front-full', label: '전신' },
+  { id: 'low-angle', label: '로우' },
+  { id: 'orbit-right', label: '오빗' },
+  { id: 'dutch-tilt', label: '틸트' },
+  { id: 'default', label: '고정' },
+];
+
+const MAX_CACHED_BLOBS = 8;
+const binaryBlobCache = new Map<string, Promise<Blob>>();
+
+function fetchBinaryBlobCached(
+  url: string,
+  fallbackMime: string,
+  forceReload = false,
+): Promise<Blob> {
+  if (forceReload) {
+    binaryBlobCache.delete(url);
+  }
+  const existing = binaryBlobCache.get(url);
+  if (existing) {
+    return existing;
+  }
+
+  const request = fetch(url, { credentials: 'same-origin' })
+    .then(async (response) => {
+      if (!response.ok) {
+        throw new Error(`파일을 불러오지 못했습니다 (HTTP ${response.status})`);
+      }
+      const raw = await response.blob();
+      return raw.type ? raw : new Blob([raw], { type: fallbackMime });
+    })
+    .catch((err) => {
+      binaryBlobCache.delete(url);
+      throw err;
+    });
+
+  if (binaryBlobCache.size >= MAX_CACHED_BLOBS) {
+    const oldestKey = binaryBlobCache.keys().next().value;
+    if (oldestKey) binaryBlobCache.delete(oldestKey);
+  }
+  binaryBlobCache.set(url, request);
+  return request;
+}
 
 export function HoloboxStageEmbed({
   config,
@@ -32,16 +90,40 @@ export function HoloboxStageEmbed({
 }: HoloboxStageEmbedProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const autoPlayedRef = useRef(false);
+  const sentVrmKeyRef = useRef<string | null>(null);
+  const sentProdKeyRef = useRef<string | null>(null);
+  const sentVrmaKeyRef = useRef<string | null>(null);
+
+  const isCustomVrm = Boolean(config.vrmUrl);
+  const hasProduction = Boolean(
+    config.stageProduction || config.backdropUrl || config.cameraTimeline || config.vrmaUrl,
+  );
 
   const [isReady, setIsReady] = useState(false);
   const [avatarStatus, setAvatarStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [activePersona, setActivePersona] = useState<HoloboxPersonaId>(config.persona);
+  const [activeTheme, setActiveTheme] = useState<HoloboxPersonaId>(config.theme);
   const [overlayOn, setOverlayOn] = useState<boolean>(config.overlay);
   const [isDancing, setIsDancing] = useState(false);
+  const [productionEnabled, setProductionEnabled] = useState(true);
+  const [activeCam, setActiveCam] = useState<'timeline' | HoloboxCameraPresetId | 'default'>(
+    config.cameraTimeline ? 'timeline' : 'default',
+  );
 
-  const { src, targetOrigin } = useMemo(() => {
+  const [vrmBlob, setVrmBlob] = useState<Blob | null>(null);
+  const [vrmaBlob, setVrmaBlob] = useState<Blob | null>(null);
+  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
+  const [backdropBlob, setBackdropBlob] = useState<Blob | null>(null);
+  const [vrmDownloadState, setVrmDownloadState] = useState<'idle' | 'downloading' | 'loaded' | 'error'>(
+    isCustomVrm ? 'downloading' : 'idle',
+  );
+  const [vrmError, setVrmError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const { src, externalHref, targetOrigin } = useMemo(() => {
     const viewerHostname = typeof window !== 'undefined' ? window.location.hostname : '';
     const viewerProtocol = typeof window !== 'undefined' ? window.location.protocol : 'http:';
+    const viewerOrigin = typeof window !== 'undefined' ? window.location.origin : undefined;
     const configuredBaseUrl =
       (import.meta.env.VITE_HOLOBOX_EMBED_URL as string | undefined)?.trim() || undefined;
 
@@ -51,17 +133,97 @@ export function HoloboxStageEmbed({
       viewerProtocol,
       configuredBaseUrl,
     });
-    return buildHoloboxEmbedIframeSrc(config, baseUrl);
+    const built = buildHoloboxEmbedIframeSrc(config, baseUrl);
+    const ext = buildHoloboxEmbedExternalHref(config, baseUrl, viewerOrigin);
+    return { src: built.src, externalHref: ext, targetOrigin: built.targetOrigin };
   }, [config]);
 
   useEffect(() => {
     setIsReady(false);
     setAvatarStatus('loading');
     setActivePersona(config.persona);
+    setActiveTheme(config.theme);
     setOverlayOn(config.overlay);
     setIsDancing(false);
+    setProductionEnabled(true);
+    setActiveCam(config.cameraTimeline ? 'timeline' : 'default');
+    setVrmError(null);
     autoPlayedRef.current = false;
-  }, [src, config.persona, config.overlay]);
+    sentVrmKeyRef.current = null;
+    sentProdKeyRef.current = null;
+    sentVrmaKeyRef.current = null;
+  }, [src, config.persona, config.theme, config.overlay, config.cameraTimeline]);
+
+  // Fetch custom VRM blob
+  useEffect(() => {
+    if (!config.vrmUrl) {
+      setVrmBlob(null);
+      setVrmDownloadState('idle');
+      setVrmError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setVrmBlob(null);
+    setVrmDownloadState('downloading');
+    setVrmError(null);
+    sentVrmKeyRef.current = null;
+
+    void fetchBinaryBlobCached(config.vrmUrl, 'model/gltf-binary', reloadNonce > 0).then(
+      (blob) => {
+        if (cancelled) return;
+        setVrmBlob(blob);
+        setVrmDownloadState('loaded');
+      },
+      (err: unknown) => {
+        if (cancelled) return;
+        setVrmDownloadState('error');
+        setAvatarStatus('error');
+        setVrmError(err instanceof Error ? err.message : 'VRM 파일을 불러오지 못했습니다.');
+      },
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [config.vrmUrl, reloadNonce]);
+
+  // Fetch optional VRMA / Backdrop / Audio blobs in parallel
+  useEffect(() => {
+    let cancelled = false;
+    setVrmaBlob(null);
+    setAudioBlob(null);
+    setBackdropBlob(null);
+    sentProdKeyRef.current = null;
+    sentVrmaKeyRef.current = null;
+
+    if (config.vrmaUrl) {
+      void fetchBinaryBlobCached(config.vrmaUrl, 'model/gltf-binary', reloadNonce > 0)
+        .then((blob) => {
+          if (!cancelled) setVrmaBlob(blob);
+        })
+        .catch(() => {});
+    }
+    if (config.audioUrl) {
+      const mime = config.audioUrl.toLowerCase().endsWith('.wav') ? 'audio/wav' : 'audio/mpeg';
+      void fetchBinaryBlobCached(config.audioUrl, mime, reloadNonce > 0)
+        .then((blob) => {
+          if (!cancelled) setAudioBlob(blob);
+        })
+        .catch(() => {});
+    }
+    if (config.backdropUrl) {
+      void fetchBinaryBlobCached(config.backdropUrl, 'image/png', reloadNonce > 0)
+        .then((blob) => {
+          if (!cancelled) setBackdropBlob(blob);
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [config.vrmaUrl, config.audioUrl, config.backdropUrl, reloadNonce]);
 
   const postCommand = useCallback(
     (payload: Record<string, unknown>) => {
@@ -90,9 +252,7 @@ export function HoloboxStageEmbed({
       const state = data.state as Record<string, unknown> | undefined;
 
       if (type === 'ready' || type === 'state') {
-        if (type === 'ready') {
-          setIsReady(true);
-        }
+        setIsReady(true);
         if (state && typeof state.avatarStatus === 'string') {
           if (
             state.avatarStatus === 'loading' ||
@@ -100,6 +260,9 @@ export function HoloboxStageEmbed({
             state.avatarStatus === 'error'
           ) {
             setAvatarStatus(state.avatarStatus);
+            if (state.avatarStatus === 'ready') {
+              setVrmError(null);
+            }
           }
         }
         if (
@@ -111,10 +274,26 @@ export function HoloboxStageEmbed({
         ) {
           setActivePersona(state.personaId);
         }
+        if (
+          state &&
+          typeof state.stageTheme === 'string' &&
+          (state.stageTheme === 'vivi' ||
+            state.stageTheme === 'ttori' ||
+            state.stageTheme === 'bongpro')
+        ) {
+          setActiveTheme(state.stageTheme);
+        }
       } else if (type === 'gesture-started') {
         setIsDancing(true);
       } else if (type === 'gesture-finished') {
         setIsDancing(false);
+      } else if (type === 'error' && data.code === 'avatar-load-failed') {
+        setAvatarStatus('error');
+        setVrmError(
+          typeof data.message === 'string' && data.message
+            ? data.message
+            : 'Holobox 무대에 VRM/모션을 로드하지 못했습니다.',
+        );
       }
     };
 
@@ -122,9 +301,70 @@ export function HoloboxStageEmbed({
     return () => window.removeEventListener('message', onMessage);
   }, [targetOrigin]);
 
+  // Send custom VRM avatar when ready
+  useEffect(() => {
+    if (!config.vrmUrl || !isReady || !vrmBlob) return;
+    const sendKey = `${src}::${config.vrmUrl}::${reloadNonce}`;
+    if (sentVrmKeyRef.current === sendKey) return;
+    sentVrmKeyRef.current = sendKey;
+
+    setAvatarStatus('loading');
+    setVrmError(null);
+    postCommand({
+      type: 'set-avatar',
+      avatar: vrmBlob,
+      label: config.customAvatarName,
+      theme: config.theme,
+    });
+  }, [config.vrmUrl, config.customAvatarName, config.theme, isReady, vrmBlob, src, reloadNonce, postCommand]);
+
+  // Send stage production spec + backdrop + camera timeline when ready
+  useEffect(() => {
+    if (!isReady) return;
+    if (!config.stageProduction && !config.cameraTimeline && !backdropBlob) return;
+    if (config.backdropUrl && !backdropBlob) return;
+
+    const prodKey = `${src}::${Boolean(backdropBlob)}::${reloadNonce}`;
+    if (sentProdKeyRef.current === prodKey) return;
+    sentProdKeyRef.current = prodKey;
+
+    postCommand({
+      type: 'set-production',
+      stageSpec: config.stageProduction ?? null,
+      backdrop: backdropBlob ?? null,
+      cameraTimeline: config.cameraTimeline ?? null,
+      resetClock: true,
+    });
+  }, [
+    isReady,
+    src,
+    reloadNonce,
+    config.stageProduction,
+    config.cameraTimeline,
+    config.backdropUrl,
+    backdropBlob,
+    postCommand,
+  ]);
+
+  // Auto-play extracted VRMA motion once avatar is ready
+  useEffect(() => {
+    if (!isReady || avatarStatus !== 'ready' || !vrmaBlob) return;
+    const vrmaKey = `${src}::${config.vrmaUrl}::${reloadNonce}`;
+    if (sentVrmaKeyRef.current === vrmaKey) return;
+    sentVrmaKeyRef.current = vrmaKey;
+
+    setIsDancing(true);
+    postCommand({
+      type: 'play-vrma',
+      motion: vrmaBlob,
+      loop: true,
+      ...(audioBlob ? { audio: audioBlob } : {}),
+    });
+  }, [isReady, avatarStatus, vrmaBlob, audioBlob, src, config.vrmaUrl, reloadNonce, postCommand]);
+
   useEffect(() => {
     if (!isReady || avatarStatus !== 'ready' || autoPlayedRef.current) return;
-    if (!config.initialAction) return;
+    if (!config.initialAction || config.vrmaUrl) return;
 
     autoPlayedRef.current = true;
     if (config.initialAction === 'dance') {
@@ -146,16 +386,66 @@ export function HoloboxStageEmbed({
         ],
       });
     }
-  }, [isReady, avatarStatus, config.initialAction, postCommand]);
+  }, [isReady, avatarStatus, config.initialAction, config.vrmaUrl, postCommand]);
 
   const handlePersonaChange = (personaId: HoloboxPersonaId) => {
     setActivePersona(personaId);
+    setActiveTheme(personaId);
     setAvatarStatus('loading');
     postCommand({
       type: 'set-persona',
       personaId,
       syncStageTheme: true,
     });
+  };
+
+  const handleStageThemeChange = (themeId: HoloboxPersonaId) => {
+    setActiveTheme(themeId);
+    postCommand({
+      type: 'set-stage',
+      theme: themeId,
+    });
+  };
+
+  const handleCameraSelect = (cam: 'timeline' | HoloboxCameraPresetId | 'default') => {
+    setActiveCam(cam);
+    if (cam === 'default') {
+      postCommand({ type: 'set-camera-timeline', timeline: null });
+    } else if (cam === 'timeline') {
+      if (config.cameraTimeline) {
+        postCommand({ type: 'set-camera-timeline', timeline: config.cameraTimeline });
+      } else {
+        postCommand({ type: 'set-camera-preset', preset: 'auto-showcase', duration: 20 });
+      }
+    } else {
+      postCommand({ type: 'set-camera-preset', preset: cam, transition: 'smooth', duration: 8 });
+    }
+  };
+
+  const handleToggleProductionFx = () => {
+    const next = !productionEnabled;
+    setProductionEnabled(next);
+    if (next) {
+      postCommand({
+        type: 'set-production',
+        stageSpec: config.stageProduction ?? null,
+        backdrop: backdropBlob ?? null,
+        resetClock: true,
+      });
+    } else {
+      postCommand({
+        type: 'set-production',
+        stageSpec: null,
+        backdrop: null,
+        resetClock: false,
+      });
+    }
+  };
+
+  const handleRetryVrm = () => {
+    setAvatarStatus('loading');
+    setVrmError(null);
+    setReloadNonce((n) => n + 1);
   };
 
   const handleToggleOverlay = () => {
@@ -169,9 +459,18 @@ export function HoloboxStageEmbed({
     });
   };
 
-  const handlePlayDance = (loop: boolean) => {
+  const handlePlayDanceOrVrma = () => {
     setIsDancing(true);
-    postCommand({ type: 'play-dance', loop });
+    if (vrmaBlob) {
+      postCommand({
+        type: 'play-vrma',
+        motion: vrmaBlob,
+        loop: true,
+        ...(audioBlob ? { audio: audioBlob } : {}),
+      });
+    } else {
+      postCommand({ type: 'play-dance', loop: false });
+    }
   };
 
   const handlePlaySpeechMotion = () => {
@@ -215,11 +514,17 @@ export function HoloboxStageEmbed({
   };
 
   const switcherPersonas =
-    variant === 'detail'
+    !isCustomVrm && variant === 'detail'
       ? ALL_PERSONAS
-      : config.personas.length > 1
+      : !isCustomVrm && config.personas.length > 1
         ? config.personas
         : [];
+
+  const loadingText = isCustomVrm
+    ? vrmDownloadState === 'downloading'
+      ? 'VRM 아바타 다운로드 중...'
+      : 'Holobox 무대에 VRM 올리는 중...'
+    : 'Holobox 무대 불러오는 중...';
 
   return (
     <div className="rounded-lg overflow-hidden border border-line bg-ink shadow-xs">
@@ -227,7 +532,16 @@ export function HoloboxStageEmbed({
         <iframe
           ref={iframeRef}
           src={src}
-          title={`Holobox 무대 (${HOLOBOX_PERSONA_LABELS[activePersona]})`}
+          onLoad={() => {
+            if (!isReady) {
+              postCommand({ type: 'get-state' });
+            }
+          }}
+          title={
+            isCustomVrm
+              ? `Holobox 무대 (${config.customAvatarName || 'VRM 아바타'})`
+              : `Holobox 무대 (${HOLOBOX_PERSONA_LABELS[activePersona]})`
+          }
           loading="lazy"
           allow="autoplay"
           className={`w-full h-full border-0 block ${disablePointerEvents ? 'pointer-events-none' : ''}`}
@@ -236,7 +550,26 @@ export function HoloboxStageEmbed({
         {avatarStatus === 'loading' && (
           <div className="pointer-events-none absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-charcoal/80 text-soft text-[11px] font-medium backdrop-blur-xs">
             <Loader2 className="w-3 h-3 animate-spin" />
-            Holobox 무대 불러오는 중...
+            {loadingText}
+          </div>
+        )}
+
+        {avatarStatus === 'error' && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-ink/80 px-4 text-center backdrop-blur-xs">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-clay-line">
+              <AlertCircle className="w-4 h-4" />
+              <span>{vrmError || '아바타를 불러오지 못했습니다.'}</span>
+            </div>
+            {(isCustomVrm || hasProduction) && (
+              <button
+                type="button"
+                onClick={handleRetryVrm}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-gold text-ink text-xs font-semibold hover:opacity-90 transition-opacity"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                다시 불러오기
+              </button>
+            )}
           </div>
         )}
 
@@ -247,7 +580,7 @@ export function HoloboxStageEmbed({
         )}
 
         <a
-          href={src}
+          href={externalHref}
           target="_blank"
           rel="noreferrer"
           title="Holobox 임베드 새 탭에서 열기"
@@ -258,87 +591,149 @@ export function HoloboxStageEmbed({
         </a>
       </div>
 
-      <div className="px-3 py-2 bg-charcoal border-t border-charcoal flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {switcherPersonas.length > 0 ? (
-            switcherPersonas.map((pid) => (
+      <div className="px-3 py-2 bg-charcoal border-t border-charcoal space-y-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {isCustomVrm ? (
+              <>
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-gold px-1.5">
+                  <Sparkles className="w-3 h-3 text-gold" />
+                  {config.customAvatarName || 'VRM 아바타'}
+                </span>
+                {variant === 'detail' &&
+                  ALL_PERSONAS.map((tid) => (
+                    <button
+                      key={tid}
+                      type="button"
+                      onClick={() => handleStageThemeChange(tid)}
+                      className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                        activeTheme === tid
+                          ? 'bg-gold text-ink font-semibold'
+                          : 'bg-charcoal text-line-soft hover:bg-body'
+                      }`}
+                    >
+                      {STAGE_THEME_LABELS[tid]}
+                    </button>
+                  ))}
+              </>
+            ) : switcherPersonas.length > 0 ? (
+              switcherPersonas.map((pid) => (
+                <button
+                  key={pid}
+                  type="button"
+                  onClick={() => handlePersonaChange(pid)}
+                  className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                    activePersona === pid
+                      ? 'bg-gold text-ink'
+                      : 'bg-charcoal text-line-soft hover:bg-body'
+                  }`}
+                >
+                  {HOLOBOX_PERSONA_LABELS[pid]}
+                </button>
+              ))
+            ) : (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-line px-1.5">
+                <Sparkles className="w-3 h-3 text-gold" />
+                {HOLOBOX_PERSONA_LABELS[activePersona]} 무대
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => (isDancing ? handleStop() : handlePlayDanceOrVrma())}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                isDancing
+                  ? 'bg-clay/20 text-clay-line border border-clay/40 hover:bg-clay/30'
+                  : 'bg-charcoal text-line hover:bg-body'
+              }`}
+            >
+              {isDancing ? <Square className="w-3 h-3" /> : <Music className="w-3 h-3" />}
+              {isDancing ? '정지' : vrmaBlob ? 'VRMA 춤' : '춤'}
+            </button>
+
+            {(config.stageProduction || config.backdropUrl) && (
               <button
-                key={pid}
                 type="button"
-                onClick={() => handlePersonaChange(pid)}
-                className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                  activePersona === pid
-                    ? 'bg-gold text-ink'
-                    : 'bg-charcoal text-line-soft hover:bg-body'
+                onClick={handleToggleProductionFx}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                  productionEnabled
+                    ? 'bg-gold/20 text-gold border border-gold/40'
+                    : 'bg-charcoal text-line hover:bg-body'
                 }`}
               >
-                {HOLOBOX_PERSONA_LABELS[pid]}
+                <Wand2 className="w-3 h-3" />
+                무대연출
               </button>
-            ))
-          ) : (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-line px-1.5">
-              <Sparkles className="w-3 h-3 text-gold" />
-              {HOLOBOX_PERSONA_LABELS[activePersona]} 무대
+            )}
+
+            <button
+              type="button"
+              onClick={handleToggleOverlay}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                overlayOn
+                  ? 'bg-olive/20 text-olive-line border border-olive/40'
+                  : 'bg-charcoal text-line hover:bg-body'
+              }`}
+            >
+              <Layers className="w-3 h-3" />
+              오버레이
+            </button>
+
+            {variant === 'detail' && (
+              <>
+                <button
+                  type="button"
+                  onClick={handlePlaySpeechMotion}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-charcoal text-line hover:bg-body text-[11px] font-medium transition-colors"
+                >
+                  <MessageSquare className="w-3 h-3" />
+                  몸짓
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSuperChat}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-gold/20 text-gold border border-gold/30 hover:bg-gold/30 text-[11px] font-medium transition-colors"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  슈퍼챗
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSpinRoulette}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-charcoal text-line hover:bg-body text-[11px] font-medium transition-colors"
+                >
+                  <Dices className="w-3 h-3" />
+                  룰렛
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {(variant === 'detail' || Boolean(config.cameraTimeline)) && (
+          <div className="flex items-center gap-1 flex-wrap pt-1 border-t border-white/10">
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-line-soft mr-1">
+              <Camera className="w-3 h-3 text-gold" />
+              카메라
             </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <button
-            type="button"
-            onClick={() => (isDancing ? handleStop() : handlePlayDance(false))}
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${
-              isDancing
-                ? 'bg-clay/20 text-clay-line border border-clay/40 hover:bg-clay/30'
-                : 'bg-charcoal text-line hover:bg-body'
-            }`}
-          >
-            {isDancing ? <Square className="w-3 h-3" /> : <Music className="w-3 h-3" />}
-            {isDancing ? '정지' : '춤'}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleToggleOverlay}
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${
-              overlayOn
-                ? 'bg-olive/20 text-olive-line border border-olive/40'
-                : 'bg-charcoal text-line hover:bg-body'
-            }`}
-          >
-            <Layers className="w-3 h-3" />
-            오버레이
-          </button>
-
-          {variant === 'detail' && (
-            <>
+            {QUICK_CAMERAS.map((cam) => (
               <button
+                key={cam.id}
                 type="button"
-                onClick={handlePlaySpeechMotion}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-charcoal text-line hover:bg-body text-[11px] font-medium transition-colors"
+                onClick={() => handleCameraSelect(cam.id)}
+                className={`px-2 py-0.5 rounded text-[10px] font-medium transition-colors ${
+                  activeCam === cam.id
+                    ? 'bg-gold text-ink font-semibold'
+                    : 'bg-ink/60 text-line-soft hover:bg-body'
+                }`}
               >
-                <MessageSquare className="w-3 h-3" />
-                몸짓
+                {cam.label}
               </button>
-              <button
-                type="button"
-                onClick={handleSuperChat}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-gold/20 text-gold border border-gold/30 hover:bg-gold/30 text-[11px] font-medium transition-colors"
-              >
-                <Sparkles className="w-3 h-3" />
-                슈퍼챗
-              </button>
-              <button
-                type="button"
-                onClick={handleSpinRoulette}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-charcoal text-line hover:bg-body text-[11px] font-medium transition-colors"
-              >
-                <Dices className="w-3 h-3" />
-                룰렛
-              </button>
-            </>
-          )}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

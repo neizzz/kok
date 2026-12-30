@@ -15,6 +15,7 @@ import {
 } from '../../src/domain/entities/appInfo.ts';
 import {
   buildCardPreview,
+  buildHoloboxEmbedExternalHref,
   buildHoloboxEmbedIframeSrc,
   extractBullets,
   extractHoloboxEmbed,
@@ -279,6 +280,116 @@ describe('Domain Entities & Business Rules', () => {
   it('returns null Holobox embed for non-Holobox feeds', () => {
     const regularJob = makeJob();
     assert.equal(extractHoloboxEmbed(regularJob, regularJob.final_artifact), null);
+  });
+
+  it('extracts custom VRM embed for generated VRM artifacts even when preview images exist', () => {
+    const vrmJob = makeJob({
+      source_name: 'Holobox 로컬 VRM 생성기 (MLX + MIA + Blender)',
+      final_artifact: {
+        content_type: 'markdown',
+        title: '[VRM 생성 완료] 네비 (navi) 3D 아바타 패키지',
+        body: '- VRM 완료',
+        media: [
+          { type: 'image', url: '/vrm-files/navi-1/textured_preview.png', caption: '프리뷰' },
+          { type: 'file', url: '/vrm-files/navi-1/navi.vrm', caption: 'navi.vrm' },
+        ],
+        metadata: {
+          category: 'VRM',
+          persona_id: 'navi',
+          persona_name: '네비',
+          vrm_url: '/vrm-files/navi-1/navi.vrm',
+        },
+      },
+    });
+
+    const embed = extractHoloboxEmbed(vrmJob, vrmJob.final_artifact);
+    assert.ok(embed);
+    assert.equal(embed.vrmUrl, '/vrm-files/navi-1/navi.vrm');
+    assert.equal(embed.customAvatarName, '네비 (navi)');
+    assert.equal(embed.initialAction, null);
+
+    const built = buildHoloboxEmbedIframeSrc(embed, 'http://127.0.0.1:4100/embed');
+    assert.match(built.src, /deferAvatar=1/);
+    assert.doesNotMatch(built.src, /vrm=/);
+
+    const ext = buildHoloboxEmbedExternalHref(
+      embed,
+      'https://holobox.cchsv.me/embed',
+      'https://kok.cchsv.me',
+    );
+    assert.match(ext, /vrm=https%3A%2F%2Fkok\.cchsv\.me%2Fvrm-files%2Fnavi-1%2Fnavi\.vrm/);
+    assert.doesNotMatch(ext, /deferAvatar=1/);
+
+    const illuJob = makeJob({
+      source_name: 'Holobox 외형·보이스 생성기 (ComfyUI + TTS)',
+      final_artifact: {
+        content_type: 'markdown',
+        title: '[외형·보이스 시안] 야연 일러스트 5안',
+        body: '- 일러스트',
+        media: [
+          { type: 'image', url: '/vrm-files/yayeon-1/illustration.png', caption: '시안 #1' },
+        ],
+        metadata: { category: '외형·보이스', persona_id: 'yayeon' },
+      },
+    });
+    assert.equal(extractHoloboxEmbed(illuJob, illuJob.final_artifact), null);
+  });
+
+  it('extracts VRMA, camera timeline, stage production spec, and published productionId cleanly', () => {
+    const prodJob = makeJob({
+      source_name: 'Holobox 영상·카메라·무대 연출 생성기',
+      final_artifact: {
+        content_type: 'markdown',
+        title: '[무대 연출] 네온 쇼케이스',
+        body: '- 무대 연출',
+        media: [
+          { type: 'image', url: '/vrm-files/stage-1/backdrop.png', caption: '백드롭' },
+          { type: 'file', url: '/vrm-files/vrma-1/motion.vrma', caption: 'VRMA' },
+        ],
+        metadata: {
+          category: '무대·연출',
+          persona_id: 'vivi',
+          vrma_url: '/vrm-files/vrma-1/motion.vrma',
+          backdrop_url: '/vrm-files/stage-1/backdrop.png',
+          camera_timeline: {
+            loop: true,
+            totalDuration: 12,
+            cues: [{ at: 0, duration: 4, preset: 'orbit-right', transition: 'smooth' }],
+          },
+          stage_spec: {
+            baseTheme: 'bongpro',
+            particles: 'sparkles',
+            stageRing: true,
+          },
+        },
+      },
+    });
+    const embed = extractHoloboxEmbed(prodJob, prodJob.final_artifact);
+    assert.ok(embed);
+    assert.equal(embed.vrmaUrl, '/vrm-files/vrma-1/motion.vrma');
+    assert.equal(embed.backdropUrl, '/vrm-files/stage-1/backdrop.png');
+    assert.equal(embed.cameraTimeline?.cues.length, 1);
+    assert.equal(embed.stageProduction?.particles, 'sparkles');
+    assert.equal(embed.theme, 'bongpro');
+
+    const publishedJob = makeJob({
+      source_name: 'Holobox 운영 배포기',
+      final_artifact: {
+        content_type: 'markdown',
+        title: '[운영 반영 완료] 네온 쇼케이스',
+        body: '- 완료',
+        media: [],
+        metadata: {
+          category: '운영반영',
+          production_id: 'neon-showcase-1234',
+          holobox_embed: { production_id: 'neon-showcase-1234', persona: 'vivi' },
+        },
+      },
+    });
+    const pubEmbed = extractHoloboxEmbed(publishedJob, publishedJob.final_artifact);
+    assert.ok(pubEmbed);
+    const builtPub = buildHoloboxEmbedIframeSrc(pubEmbed, 'http://127.0.0.1:4100/embed');
+    assert.match(builtPub.src, /production=neon-showcase-1234/);
   });
 
   it('builds instruction inputs and auto-route webhook payload cleanly', () => {

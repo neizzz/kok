@@ -6,7 +6,10 @@
       "name": "Webhook Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [180, 220],
+      "position": [
+        180,
+        220
+      ],
       "webhookId": "holobox-trend-performance",
       "parameters": {
         "httpMethod": "POST",
@@ -20,7 +23,10 @@
       "name": "Execute Workflow Trigger",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
-      "position": [180, 400],
+      "position": [
+        180,
+        400
+      ],
       "parameters": {
         "inputSource": "passthrough"
       }
@@ -30,9 +36,12 @@
       "name": "Prepare Performance LLM Prompt",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [440, 300],
+      "position": [
+        440,
+        300
+      ],
       "parameters": {
-        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\nconst parent = payload.parent_artifact ?? null;\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\n\nconst trendTitle = inputs.trend_title || parent?.title || '숏폼 바이럴 댄스 · 밈 송 챌린지';\nconst requestedTargets = Array.isArray(inputs.target_personas)\n  ? inputs.target_personas.filter((p) => ['vivi', 'ttori', 'bongpro'].includes(p))\n  : [];\n\nlet targetPersonas = requestedTargets;\nif (targetPersonas.length === 0) {\n  const explicitId = String(inputs.persona_id || '').toLowerCase();\n  if (['vivi', 'ttori', 'bongpro'].includes(explicitId)) {\n    targetPersonas = [explicitId];\n  } else {\n    const mentioned = [];\n    if (/비비|vivi/i.test(instruction)) mentioned.push('vivi');\n    if (/또리|ttori/i.test(instruction)) mentioned.push('ttori');\n    if (/봉프로|bongpro/i.test(instruction)) mentioned.push('bongpro');\n    if (mentioned.length > 0) targetPersonas = mentioned;\n    else if (['vivi', 'ttori', 'bongpro'].includes(String(parent?.metadata?.persona_id || ''))) {\n      targetPersonas = [String(parent.metadata.persona_id)];\n    } else {\n      targetPersonas = ['vivi', 'ttori', 'bongpro'];\n    }\n  }\n}\n\nconst personaSpecs = {\n  vivi: '비비(vivi): retro-mv, 차분한 해요체, memeUsage 2/10(절제), 로파이·어쿠스틱/부드러운 입반주 어울림',\n  ttori: '또리(ttori): recess-notebook, 8살 장난꾸러기 반말, quirkiness 10, memeUsage 6/10, 발랄한 챌린지·허밍 입반주 어울림',\n  bongpro: '봉프로(bongpro): coin-chart, 코인 직장인 반말, memeUsage 9/10, intensity 9/10, 훅(Hook) 강한 비트·떡상 세리머니·공연 WAV 어울림'\n};\n\nconst systemPrompt = [\n  '당신은 Holobox 가상 방송 스튜디오의 춤·노래 퍼포먼스 프로듀서입니다.',\n  'Holobox 생성 작업실(http://127.0.0.1:4110/admin/generate)의 실제 파이프라인(128MiB 이하 MP4 춤 추출 BVH+VRMA, 추출 구간 첫 후렴까지 자동 감지, 페르소나 입반주 humming.wav, RVC v2 가이드 보컬 변환 pitch_shift, 공연 음원 WAV 믹스, 독립 춤 뷰어 :4173 검수)을 기준으로 구체적인 제작안을 작성하세요.',\n  '아래 출력 형식을 정확히 지키세요 (JSON 사용 금지, 깔끔한 마크다운):',\n  'TITLE: 한 줄 제목',\n  'TAGS: Holobox, 트렌드챌린지, 키워드',\n  '---',\n  '- 핵심 요약 불릿 1 (피드 카드용)',\n  '- 핵심 요약 불릿 2',\n  '- 핵심 요약 불릿 3',\n  '',\n  '## 1. 방송인별 맞춤 각색 결과물 (오프닝 멘트 · 안무 구간 · 입반주/RVC 설정)',\n  '## 2. Holobox 생성 작업실 실행 순서'\n].join('\\n');\n\nconst userPrompt = [\n  `트렌드/소재: ${trendTitle}`,\n  `대상 방송인: ${targetPersonas.map((id) => personaSpecs[id]).join(' / ')}`,\n  instruction ? `사용자 지침 (최우선 반영): ${instruction}` : '사용자 지침: 각 방송인 성격에 맞는 차별화된 춤·노래 챌린지 제작안을 작성해 주세요.',\n  parent?.body ? `\\n[원본 피드 참고 내용]\\n${String(parent.body).slice(0, 1800)}` : ''\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    project_name: inputs.project_name || 'Holobox 트렌드 춤·노래',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    llm_url: inputs.llm_url || 'http://host.docker.internal:8080/v1/chat/completions',\n    llm_model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n    trendTitle,\n    targetPersonas,\n    instruction,\n    routedReason,\n    llm_request: {\n      model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n      temperature: 0.7,\n      max_tokens: 6144,\n      reasoning_effort: 'low',\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
+        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\nconst parent = payload.parent_artifact ?? null;\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\n\nconst trendTitle = inputs.trend_title || parent?.title || '숏폼 바이럴 댄스 · 밈 송 챌린지';\nconst requestedTargets = Array.isArray(inputs.target_personas)\n  ? inputs.target_personas.filter((p) => ['vivi', 'ttori', 'bongpro'].includes(p))\n  : [];\n\nlet targetPersonas = requestedTargets;\nif (targetPersonas.length === 0) {\n  const explicitId = String(inputs.persona_id || '').toLowerCase();\n  if (['vivi', 'ttori', 'bongpro'].includes(explicitId)) {\n    targetPersonas = [explicitId];\n  } else {\n    const mentioned = [];\n    if (/비비|vivi/i.test(instruction)) mentioned.push('vivi');\n    if (/또리|ttori/i.test(instruction)) mentioned.push('ttori');\n    if (/봉프로|bongpro/i.test(instruction)) mentioned.push('bongpro');\n    if (mentioned.length > 0) targetPersonas = mentioned;\n    else if (['vivi', 'ttori', 'bongpro'].includes(String(parent?.metadata?.persona_id || ''))) {\n      targetPersonas = [String(parent.metadata.persona_id)];\n    } else {\n      targetPersonas = ['vivi', 'ttori', 'bongpro'];\n    }\n  }\n}\n\nconst personaSpecs = {\n  vivi: '비비(vivi): retro-mv, 차분한 해요체, memeUsage 2/10(절제), 로파이·어쿠스틱/부드러운 입반주 어울림',\n  ttori: '또리(ttori): recess-notebook, 8살 장난꾸러기 반말, quirkiness 10, memeUsage 6/10, 발랄한 챌린지·허밍 입반주 어울림',\n  bongpro: '봉프로(bongpro): coin-chart, 코인 직장인 반말, memeUsage 9/10, intensity 9/10, 훅(Hook) 강한 비트·떡상 세리머니·공연 WAV 어울림'\n};\n\nconst systemPrompt = [\n  '당신은 Holobox 가상 방송 스튜디오의 춤·노래 퍼포먼스 프로듀서입니다.',\n  'Holobox 생성 작업실(http://127.0.0.1:4110/admin/generate)의 실제 파이프라인(128MiB 이하 MP4 춤 추출 BVH+VRMA, 추출 구간 첫 후렴까지 자동 감지, 페르소나 입반주 humming.wav, RVC v2 가이드 보컬 변환 pitch_shift, 공연 음원 WAV 믹스, 독립 춤 뷰어 :4173 검수)을 기준으로 구체적인 제작안을 작성하세요.',\n  '아래 출력 형식을 정확히 지키세요 (JSON 사용 금지, 모바일 가독성을 위해 마크다운 표(|...|) 사용 금지 — 소제목·번호 목록·불릿 리스트로 작성):',\n  'TITLE: 한 줄 제목',\n  'TAGS: Holobox, 트렌드챌린지, 키워드',\n  '---',\n  '- 핵심 요약 불릿 1 (피드 카드용)',\n  '- 핵심 요약 불릿 2',\n  '- 핵심 요약 불릿 3',\n  '',\n  '## 1. 방송인별 맞춤 각색 결과물 (오프닝 멘트 · 안무 구간 · 입반주/RVC 설정)',\n  '## 2. Holobox 생성 작업실 실행 순서'\n].join('\\n');\n\nconst userPrompt = [\n  `트렌드/소재: ${trendTitle}`,\n  `대상 방송인: ${targetPersonas.map((id) => personaSpecs[id]).join(' / ')}`,\n  instruction ? `사용자 지침 (최우선 반영): ${instruction}` : '사용자 지침: 각 방송인 성격에 맞는 차별화된 춤·노래 챌린지 제작안을 작성해 주세요.',\n  parent?.body ? `\\n[원본 피드 참고 내용]\\n${String(parent.body).slice(0, 1800)}` : ''\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    project_name: inputs.project_name || 'Holobox 트렌드 춤·노래',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    llm_url: inputs.llm_url || 'http://host.docker.internal:8080/v1/chat/completions',\n    llm_model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n    trendTitle,\n    targetPersonas,\n    instruction,\n    routedReason,\n    llm_request: {\n      model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n      temperature: 0.7,\n      max_tokens: 6144,\n      reasoning_effort: 'low',\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
       }
     },
     {
@@ -40,7 +49,10 @@
       "name": "Generate Performance Plan (LLM)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [720, 300],
+      "position": [
+        720,
+        300
+      ],
       "parameters": {
         "method": "POST",
         "url": "={{ $json.llm_url }}",
@@ -70,7 +82,10 @@
       "name": "Format Performance Feed Payload",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1000, 300],
+      "position": [
+        1000,
+        300
+      ],
       "parameters": {
         "jsCode": "const ctx = $('Prepare Performance LLM Prompt').first().json;\nconst llmResp = $input.first()?.json ?? {};\nconst raw = String(llmResp?.choices?.[0]?.message?.content || '').trim();\n\nconst sepIdx = raw.search(/^---\\s*$/m);\nconst header = sepIdx !== -1 ? raw.slice(0, sepIdx) : '';\nconst body = (sepIdx !== -1 ? raw.slice(sepIdx).replace(/^---\\s*\\r?\\n?/, '') : raw).trim();\nconst titleMatch = header.match(/^TITLE:\\s*(.+)$/im);\nconst tagsMatch = header.match(/^TAGS:\\s*(.+)$/im);\n\nconst targets = ctx.targetPersonas;\nconst leadPersona = targets[0] || 'vivi';\nconst title = (titleMatch ? titleMatch[1].trim() : '') || `[트렌드 춤·노래] ${ctx.trendTitle} — 방송인 맞춤 제작안`;\nconst parsedTags = tagsMatch ? tagsMatch[1].split(/[,，]/).map((s) => s.trim().replace(/^#+/, '')).filter(Boolean) : [];\nconst tags = Array.from(new Set(['춤노래', ...parsedTags.filter((t) => !/^holobox$/i.test(t))])).slice(0, 3);\n\nreturn [{\n  json: {\n    ...ctx,\n    artifact: {\n      content_type: 'markdown',\n      title,\n      body: body || '- 퍼포먼스 제작안 생성 결과가 비어 있습니다.',\n      media: [],\n      metadata: {\n        category: '춤·노래',\n        target_personas: targets,\n        llm_model: llmResp?.model || ctx.llm_model,\n        instruction: ctx.instruction || null,\n        routed_reason: ctx.routedReason || null,\n        tags,\n        holobox_embed: {\n          persona: leadPersona,\n          theme: leadPersona,\n          personas: targets,\n          overlay: false,\n          fit: 'fill',\n          align: 'auto',\n          initial_action: 'dance'\n        }\n      }\n    }\n  }\n}];"
       }
@@ -80,7 +95,10 @@
       "name": "Push Feed to Kok",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1280, 300],
+      "position": [
+        1280,
+        300
+      ],
       "parameters": {
         "method": "POST",
         "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/feed",
@@ -106,19 +124,59 @@
   ],
   "connections": {
     "Webhook Trigger": {
-      "main": [[{ "node": "Prepare Performance LLM Prompt", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Prepare Performance LLM Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Execute Workflow Trigger": {
-      "main": [[{ "node": "Prepare Performance LLM Prompt", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Prepare Performance LLM Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Prepare Performance LLM Prompt": {
-      "main": [[{ "node": "Generate Performance Plan (LLM)", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Generate Performance Plan (LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Generate Performance Plan (LLM)": {
-      "main": [[{ "node": "Format Performance Feed Payload", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Format Performance Feed Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Format Performance Feed Payload": {
-      "main": [[{ "node": "Push Feed to Kok", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Push Feed to Kok",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {

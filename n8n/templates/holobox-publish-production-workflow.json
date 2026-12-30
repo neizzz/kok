@@ -1,0 +1,110 @@
+{
+  "name": "[Holobox] 연출·모션·아바타 운영 최종 반영",
+  "nodes": [
+    {
+      "id": "node-hb-pub-webhook",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [160, 220],
+      "webhookId": "holobox-publish-production",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "holobox-publish-production",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-hb-pub-subwf",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [160, 400],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "node-hb-pub-prep",
+      "name": "Prepare Holobox Publish Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 300],
+      "parameters": {
+        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\nconst parent = payload.parent_artifact ?? null;\nconst meta = parent?.metadata ?? {};\nconst embed = (meta.holobox_embed && typeof meta.holobox_embed === 'object') ? meta.holobox_embed : {};\nconst actionId = String(payload.action_id || '').trim();\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\n\nconst rawPersona = String(inputs.persona_id || embed.persona || meta.persona_id || 'vivi').trim().toLowerCase();\nconst personaId = ['vivi', 'ttori', 'bongpro'].includes(rawPersona) ? rawPersona : 'vivi';\nconst title = String(inputs.title || parent?.title || 'Holobox 운영 연출 패키지').trim().slice(0, 180);\nconst customAvatarName = String(inputs.custom_avatar_name || embed.avatar_label || meta.persona_name || '').trim() || null;\n\nconst publishBody = {\n  ...(inputs.production_id ? { id: String(inputs.production_id) } : {}),\n  title,\n  description: instruction || `Kok 최종 승인 반영 (${parent?.title || title})`,\n  persona_id: personaId,\n  ...(customAvatarName ? { custom_avatar_name: customAvatarName } : {}),\n  source_job_id: payload.parent_job_id || payload.job_id || null,\n  camera_timeline: inputs.camera_timeline || embed.camera_timeline || meta.camera_timeline || null,\n  stage_spec: inputs.stage_spec || embed.stage_spec || meta.stage_spec || null,\n  vrma_path: inputs.vrma_path || meta.vrma_path || null,\n  vrma_url: inputs.vrma_url || embed.vrma_url || meta.vrma_url || null,\n  bvh_path: inputs.bvh_path || meta.bvh_path || null,\n  bvh_url: inputs.bvh_url || meta.bvh_url || null,\n  audio_path: inputs.audio_path || meta.audio_path || null,\n  audio_url: inputs.audio_url || embed.audio_url || meta.audio_url || null,\n  backdrop_path: inputs.backdrop_path || meta.backdrop_path || null,\n  backdrop_url: inputs.backdrop_url || embed.backdrop_url || meta.backdrop_url || null,\n  vrm_path: inputs.vrm_path || meta.vrm_path || null,\n  vrm_url: inputs.vrm_url || embed.vrm_url || meta.vrm_url || null,\n  activate: inputs.activate !== false,\n  trigger_play: actionId === 'publish-and-play-production' || inputs.trigger_play === true\n};\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    project_name: inputs.project_name || 'Holobox 운영 반영',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    pipeline_url: inputs.pipeline_url || 'http://host.docker.internal:8190',\n    persona_id: personaId,\n    title,\n    instruction,\n    publish_body: publishBody\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-hb-pub-run",
+      "name": "Publish Production to Holobox Stage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.pipeline_url }}/api/holobox/publish-production",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "Content-Type", "value": "application/json" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.publish_body) }}",
+        "options": { "timeout": 180000 }
+      }
+    },
+    {
+      "id": "node-hb-pub-build",
+      "name": "Build Publish Confirmation Feed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [940, 300],
+      "parameters": {
+        "jsCode": "const ctx = $('Prepare Holobox Publish Request').first().json;\nconst res = $input.first()?.json ?? {};\nconst prodId = res.production_id || 'unknown';\nconst uploaded = Array.isArray(res.uploaded_assets) ? res.uploaded_assets : [];\nconst manifest = res.manifest || {};\n\nconst body = [\n  `- **Holobox 운영 반영 완료**: 프로덕션 ID \\`${prodId}\\` (${res.activated ? '운영 무대 즉시 활성화됨' : '보관함 등록 완료'})`,\n  `- **업로드된 운영 에셋**: ${uploaded.length > 0 ? uploaded.map((a) => `\\`${a}\\``).join(', ') : '카메라·무대 연출 JSON 스펙'}`,\n  `- **실시간 방송 연동**: 열려 있는 OBS 방송 무대(\\`/stage\\`)와 조정실(\\`/control\\`)에 SSE로 즉시 반영되었습니다.${res.triggered ? ' (즉시 재생 트리거 전송 완료)' : ''}`,\n  '',\n  '## 운영 바로가기',\n  `- **OBS 운영 방송 무대**: ${res.urls?.stage || 'http://127.0.0.1:4100/stage'}`,\n  `- **방송 조정실 (운영 프로덕션 제어)**: ${res.urls?.control || 'http://127.0.0.1:4100/control'}`,\n  `- **운영 임베드 프리뷰**: ${res.urls?.public_embed || `https://holobox.cchsv.me/embed?production=${prodId}`}`,\n  '',\n  '## 반영 요약',\n  `- **제목**: ${manifest.title || ctx.title}`,\n  `- **카메라 컷 수**: ${manifest.cameraTimeline?.cues?.length ?? 0}컷`,\n  `- **무대 연출**: ${manifest.stageSpec ? `파티클 ${manifest.stageSpec.particles || 'none'} · BPM ${manifest.stageSpec.strobeBpm ?? 0}` : '기본 무대'}`\n].join('\\n');\n\nreturn [{\n  json: {\n    callback_base_url: ctx.callback_base_url,\n    callback_token: ctx.callback_token,\n    job_id: ctx.job_id,\n    source_name: 'Holobox 운영 배포기',\n    project_name: ctx.project_name,\n    artifact: {\n      content_type: 'markdown',\n      title: `[운영 반영 완료] ${manifest.title || ctx.title}`,\n      body,\n      media: [],\n      metadata: {\n        category: '운영반영',\n        production_id: prodId,\n        activated: Boolean(res.activated),\n        triggered: Boolean(res.triggered),\n        uploaded_assets: uploaded,\n        persona_id: ctx.persona_id,\n        tags: ['운영반영', 'Holobox', '프로덕션'],\n        holobox_embed: {\n          production_id: prodId,\n          persona: ctx.persona_id,\n          theme: manifest.stageSpec?.baseTheme || ctx.persona_id,\n          overlay: false,\n          fit: 'fill',\n          align: 'auto',\n          preview_note: `운영 적용 중 · ${prodId}`\n        }\n      }\n    }\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-hb-pub-push",
+      "name": "Push Confirmation to Kok",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1200, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/feed",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-Webhook-Secret", "value": "={{ $json.callback_token }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, source_name: $json.source_name, project_name: $json.project_name, n8n_workflow_id: $workflow.id, n8n_execution_id: $execution.id, resume_url: '', artifact: $json.artifact, next_steps: [{ id: 'new-stage-production', label: '새 카메라·무대 연출 생성', description: '다른 컨셉의 카메라 타임라인·무대 연출 패키지 생성', webhook_url: '/webhook/holobox-stage-production' }] }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [[{ "node": "Prepare Holobox Publish Request", "type": "main", "index": 0 }]]
+    },
+    "Execute Workflow Trigger": {
+      "main": [[{ "node": "Prepare Holobox Publish Request", "type": "main", "index": 0 }]]
+    },
+    "Prepare Holobox Publish Request": {
+      "main": [[{ "node": "Publish Production to Holobox Stage", "type": "main", "index": 0 }]]
+    },
+    "Publish Production to Holobox Stage": {
+      "main": [[{ "node": "Build Publish Confirmation Feed", "type": "main", "index": 0 }]]
+    },
+    "Build Publish Confirmation Feed": {
+      "main": [[{ "node": "Push Confirmation to Kok", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

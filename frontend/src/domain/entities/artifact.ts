@@ -24,6 +24,71 @@ export interface CardPreviewData {
 
 export type HoloboxPersonaId = 'vivi' | 'ttori' | 'bongpro';
 
+export type HoloboxCameraPresetId =
+  | 'front-close'
+  | 'front-medium'
+  | 'front-full'
+  | 'low-angle'
+  | 'high-angle'
+  | 'side-left'
+  | 'side-right'
+  | 'orbit-left'
+  | 'orbit-right'
+  | 'dolly-in'
+  | 'dolly-out'
+  | 'dutch-tilt'
+  | 'auto-showcase';
+
+export interface HoloboxCameraCue {
+  at: number;
+  duration: number;
+  preset: HoloboxCameraPresetId;
+  transition?: 'cut' | 'smooth';
+  fov?: number;
+  shake?: number;
+  heightOffset?: number;
+  distanceScale?: number;
+}
+
+export interface HoloboxCameraTimeline {
+  loop?: boolean;
+  totalDuration?: number;
+  cues: HoloboxCameraCue[];
+}
+
+export interface HoloboxStageProductionSpec {
+  baseTheme?: HoloboxPersonaId;
+  skyHorizon?: string;
+  skyZenith?: string;
+  skyGlow?: string;
+  fogColor?: string;
+  darkness?: number;
+  keyLightColor?: string;
+  keyLightIntensity?: number;
+  fillLightColor?: string;
+  fillLightIntensity?: number;
+  spotLeftColor?: string;
+  spotRightColor?: string;
+  spotIntensity?: number;
+  strobeBpm?: number;
+  mirrorBall?: boolean;
+  stageRing?: boolean;
+  floorGlowColor?: string;
+  particles?: 'none' | 'sparkles' | 'confetti' | 'neon-rain' | 'petals' | 'embers';
+  particleColor?: string;
+  particleDensity?: number;
+  backdropOpacity?: number;
+  cues?: Array<{
+    at: number;
+    darkness?: number;
+    spotLeftColor?: string;
+    spotRightColor?: string;
+    spotIntensity?: number;
+    floorGlowColor?: string;
+    particleColor?: string;
+  }>;
+}
+
 export interface HoloboxOverlayChatMessage {
   displayName: string;
   text: string;
@@ -32,6 +97,14 @@ export interface HoloboxOverlayChatMessage {
 
 export interface HoloboxEmbedConfig {
   embedUrl?: string;
+  vrmUrl?: string;
+  customAvatarName?: string;
+  vrmaUrl?: string;
+  audioUrl?: string;
+  backdropUrl?: string;
+  cameraTimeline?: HoloboxCameraTimeline;
+  stageProduction?: HoloboxStageProductionSpec;
+  productionId?: string;
   persona: HoloboxPersonaId;
   theme: HoloboxPersonaId;
   personas: HoloboxPersonaId[];
@@ -101,6 +174,55 @@ function parseSampleChat(raw: unknown): HoloboxOverlayChatMessage[] {
   return items;
 }
 
+function extractUrlByExt(
+  artifact: ArtifactPayload | null | undefined,
+  candidates: unknown[],
+  extPattern: RegExp,
+  mediaType?: MediaItem['type'],
+): string | undefined {
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim()) {
+      return candidate.trim();
+    }
+  }
+  if (Array.isArray(artifact?.media)) {
+    const matched = artifact.media.find((m) => {
+      if (typeof m.url !== 'string' || !m.url.trim()) return false;
+      if (mediaType && m.type !== mediaType) return false;
+      return extPattern.test(m.url.trim());
+    });
+    if (matched?.url?.trim()) {
+      return matched.url.trim();
+    }
+  }
+  return undefined;
+}
+
+function extractVrmUrl(
+  artifact: ArtifactPayload | null | undefined,
+  explicit: Record<string, unknown> | null,
+): string | undefined {
+  return extractUrlByExt(artifact, [explicit?.vrm_url, artifact?.metadata?.vrm_url], /\.vrm(?:$|\?)/i);
+}
+
+function extractCameraTimeline(
+  raw: unknown,
+): HoloboxCameraTimeline | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  if (!Array.isArray(obj.cues) || obj.cues.length === 0) return undefined;
+  return obj as unknown as HoloboxCameraTimeline;
+}
+
+function extractStageProduction(
+  raw: unknown,
+): HoloboxStageProductionSpec | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  if (Object.keys(obj).length === 0) return undefined;
+  return obj as HoloboxStageProductionSpec;
+}
+
 export function extractHoloboxEmbed(
   source: { title?: string; source_name?: string; inputs?: Record<string, unknown> } | undefined,
   artifact: ArtifactPayload | null | undefined,
@@ -118,15 +240,45 @@ export function extractHoloboxEmbed(
     ? meta.tags.filter((t): t is string => typeof t === 'string').map((t) => t.toLowerCase())
     : [];
 
+  const vrmUrl = extractVrmUrl(artifact, explicit);
+  const vrmaUrl = extractUrlByExt(
+    artifact,
+    [explicit?.vrma_url, meta.vrma_url],
+    /\.vrma(?:$|\?)/i,
+  );
+  const audioUrl = extractUrlByExt(
+    artifact,
+    [explicit?.audio_url, meta.audio_url],
+    /\.(?:mp3|wav|ogg|m4a)(?:$|\?)/i,
+    'audio',
+  );
+  const backdropUrl =
+    (typeof explicit?.backdrop_url === 'string' && explicit.backdrop_url.trim()) ||
+    (typeof meta.backdrop_url === 'string' && meta.backdrop_url.trim()) ||
+    undefined;
+  const cameraTimeline =
+    extractCameraTimeline(explicit?.camera_timeline) ?? extractCameraTimeline(meta.camera_timeline);
+  const stageProduction =
+    extractStageProduction(explicit?.stage_spec) ?? extractStageProduction(meta.stage_spec);
+  const productionId =
+    (typeof explicit?.production_id === 'string' && explicit.production_id.trim()) ||
+    (typeof meta.production_id === 'string' && meta.production_id.trim()) ||
+    undefined;
+
+  const hasRichStageAsset = Boolean(
+    vrmUrl || vrmaUrl || backdropUrl || cameraTimeline || stageProduction || productionId,
+  );
+
   const hasGeneratedImage = Array.isArray(artifact?.media)
     ? artifact.media.some((m) => m.type === 'image' && Boolean(m.url))
     : false;
-  if (!explicit && hasGeneratedImage) {
+  if (!explicit && !hasRichStageAsset && hasGeneratedImage) {
     return null;
   }
 
   const isHoloboxRelated =
     Boolean(explicit) ||
+    hasRichStageAsset ||
     typeof meta.holobox_embed_url === 'string' ||
     sourceName.includes('holobox') ||
     tags.some((t) => t.includes('holobox')) ||
@@ -162,14 +314,41 @@ export function extractHoloboxEmbed(
     collectedPersonas.unshift(persona);
   }
 
-  const theme: HoloboxPersonaId = toValidPersona(explicit?.theme) ?? persona;
+  const theme: HoloboxPersonaId =
+    toValidPersona(explicit?.theme) ??
+    toValidPersona(stageProduction?.baseTheme) ??
+    persona;
+
+  const rawPersonaName =
+    (typeof explicit?.avatar_label === 'string' && explicit.avatar_label.trim()) ||
+    (typeof meta.persona_name === 'string' && meta.persona_name.trim()) ||
+    '';
+  const rawPersonaIdStr = typeof rawPersonaId === 'string' ? rawPersonaId.trim() : '';
+  const customAvatarName = vrmUrl
+    ? rawPersonaName && rawPersonaIdStr && rawPersonaName.toLowerCase() !== rawPersonaIdStr.toLowerCase()
+      ? `${rawPersonaName} (${rawPersonaIdStr})`
+      : rawPersonaName || rawPersonaIdStr || '생성된 VRM 아바타'
+    : undefined;
 
   let previewNote: string | undefined =
     typeof explicit?.preview_note === 'string' && explicit.preview_note.trim()
       ? explicit.preview_note.trim()
       : undefined;
 
-  if (!previewNote && typeof rawPersonaId === 'string' && rawPersonaId.trim() && !toValidPersona(rawPersonaId)) {
+  if (!previewNote && vrmUrl) {
+    previewNote = `생성된 VRM · ${customAvatarName}`;
+  } else if (!previewNote && (vrmaUrl || cameraTimeline || stageProduction)) {
+    const parts: string[] = [];
+    if (vrmaUrl) parts.push('VRMA 모션');
+    if (cameraTimeline) parts.push(`카메라 ${cameraTimeline.cues.length}컷`);
+    if (stageProduction || backdropUrl) parts.push('무대 연출');
+    previewNote = parts.join(' · ');
+  } else if (
+    !previewNote &&
+    typeof rawPersonaId === 'string' &&
+    rawPersonaId.trim() &&
+    !toValidPersona(rawPersonaId)
+  ) {
     previewNote = `신규 페르소나 '${rawPersonaId.trim()}' (프리뷰 무대: ${HOLOBOX_PERSONA_LABELS[persona]})`;
   }
 
@@ -186,9 +365,11 @@ export function extractHoloboxEmbed(
   ) {
     initialAction = explicit.initial_action;
   } else if (
-    categoryText.includes('춤') ||
-    categoryText.includes('노래') ||
-    titleText.includes('챌린지')
+    !vrmUrl &&
+    !vrmaUrl &&
+    (categoryText.includes('춤') ||
+      categoryText.includes('노래') ||
+      titleText.includes('챌린지'))
   ) {
     initialAction = 'dance';
   }
@@ -202,6 +383,14 @@ export function extractHoloboxEmbed(
 
   return {
     embedUrl: explicitUrl,
+    vrmUrl,
+    customAvatarName,
+    vrmaUrl,
+    audioUrl,
+    backdropUrl,
+    cameraTimeline,
+    stageProduction,
+    productionId,
     persona,
     theme,
     personas: collectedPersonas,
@@ -250,10 +439,47 @@ export function buildHoloboxEmbedIframeSrc(
   url.searchParams.set('overlay', config.overlay ? '1' : '0');
   url.searchParams.set('fit', config.fit);
   url.searchParams.set('align', config.align);
+  if (config.productionId && !config.vrmUrl && !config.vrmaUrl && !config.stageProduction) {
+    url.searchParams.set('production', config.productionId);
+  } else if (config.vrmUrl) {
+    url.searchParams.set('deferAvatar', '1');
+    if (config.customAvatarName) {
+      url.searchParams.set('avatarLabel', config.customAvatarName);
+    }
+  }
   return {
     src: url.toString(),
     targetOrigin: url.origin,
   };
+}
+
+export function buildHoloboxEmbedExternalHref(
+  config: HoloboxEmbedConfig,
+  baseUrl: string,
+  viewerOrigin?: string,
+): string {
+  const url = new URL(baseUrl);
+  url.searchParams.set('persona', config.persona);
+  url.searchParams.set('theme', config.theme);
+  url.searchParams.set('overlay', config.overlay ? '1' : '0');
+  url.searchParams.set('fit', config.fit);
+  url.searchParams.set('align', config.align);
+  if (config.productionId) {
+    url.searchParams.set('production', config.productionId);
+  } else if (config.vrmUrl) {
+    try {
+      const resolvedVrm = viewerOrigin
+        ? new URL(config.vrmUrl, viewerOrigin).toString()
+        : config.vrmUrl;
+      url.searchParams.set('vrm', resolvedVrm);
+    } catch {
+      url.searchParams.set('vrm', config.vrmUrl);
+    }
+    if (config.customAvatarName) {
+      url.searchParams.set('avatarLabel', config.customAvatarName);
+    }
+  }
+  return url.toString();
 }
 
 function stripMarkdown(line: string): string {
