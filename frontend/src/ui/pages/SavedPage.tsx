@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import { formatRelativeTime, formatSavedDateLabel } from '../../domain/entities/artifact.ts';
 import {
-  buildCountLabel,
   enrichJobsForList,
   filterAndSortJobs,
   statusStatsCount,
@@ -32,10 +31,6 @@ const STATUS_OPTIONS: Array<{ key: '' | JobStatus; label: string }> = [
   { key: 'discarded', label: '폐기됨' },
   { key: 'failed', label: '실패' },
 ];
-
-const STATUS_LABEL_MAP = Object.fromEntries(
-  STATUS_OPTIONS.map((opt) => [opt.key, opt.label]),
-) as Record<'' | JobStatus, string>;
 
 export function SavedPage() {
   const qc = useQueryClient();
@@ -96,13 +91,6 @@ export function SavedPage() {
     [enrichedJobs, projects, sortOrder],
   );
 
-  const statusLabel =
-    viewMode === 'saved' ? '저장됨' : activeStatusFilter === '' ? '전체 기록' : STATUS_LABEL_MAP[activeStatusFilter];
-  const countLabel = buildCountLabel({
-    label: statusLabel,
-    shown: filteredJobs.length,
-    total: jobs.length,
-  });
   const sortLabel =
     sortOrder === 'asc' ? '오래된 순' : viewMode === 'saved' ? '최근 저장된 순' : '최근 업데이트 순';
 
@@ -247,19 +235,13 @@ export function SavedPage() {
 
   return (
     <div className="max-w-3xl mx-auto space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         {navigationType === 'PUSH' ? (
           <BackButton to="/" label="피드로 돌아가기" />
         ) : (
           <span />
         )}
-        <div className="flex items-center gap-1">
-          {!isLoading && <span className="text-xs text-paper/60 tracking-wide">{countLabel}</span>}
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between gap-2 flex-wrap text-xs text-paper/60 pt-1.5">
-        <div className="flex items-center gap-3 flex-wrap">
+        <div className="ml-auto flex items-center gap-3 flex-wrap text-xs text-paper/60">
           <label className="inline-flex items-center gap-1.5">
             <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-paper/50">
               상태

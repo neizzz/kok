@@ -89,6 +89,9 @@
 .markdown-body p {
   @apply text-paper/85 leading-relaxed mb-3;
 }
+.markdown-body a {
+  @apply text-gold underline decoration-gold/50 underline-offset-2 hover:text-gold-line transition-colors;
+}
 .markdown-body ul {
   @apply list-disc pl-5 mb-3 space-y-1 text-paper/85;
 }

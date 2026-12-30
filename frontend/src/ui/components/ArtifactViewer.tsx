@@ -3,9 +3,11 @@ import remarkGfm from 'remark-gfm';
 import { Code2, Eye, Pencil } from 'lucide-react';
 import {
   extractHoloboxEmbed,
+  extractRigViewer,
   type ArtifactPayload,
 } from '../../domain/entities/artifact.ts';
 import { HoloboxStageEmbed } from './HoloboxStageEmbed.tsx';
+import { RigComparePlayer } from './RigComparePlayer.tsx';
 
 export type ArtifactViewTab = 'preview' | 'edit' | 'json';
 
@@ -61,16 +63,18 @@ export function ArtifactViewer({
   onTabChange,
   onChange,
 }: ArtifactViewerProps) {
-  const holoboxEmbed = extractHoloboxEmbed(
-    { source_name: sourceName, title: jobTitle },
-    artifact,
-  );
+  const rigViewer = extractRigViewer(artifact);
+  const holoboxEmbed = rigViewer
+    ? null
+    : extractHoloboxEmbed({ source_name: sourceName, title: jobTitle }, artifact);
   const activeTab: ArtifactViewTab = tab === 'edit' && !editable ? 'preview' : tab;
 
   return (
     <div>
         {activeTab === 'preview' && (
           <div className="space-y-5">
+            {rigViewer && <RigComparePlayer config={rigViewer} />}
+
             {holoboxEmbed && (
               <HoloboxStageEmbed config={holoboxEmbed} variant="detail" />
             )}
@@ -113,7 +117,16 @@ export function ArtifactViewer({
 
             {artifact.content_type === 'markdown' ? (
               <div className="markdown-body">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  components={{
+                    a: ({ href, children, ...props }) => (
+                      <a href={href} target="_blank" rel="noreferrer" {...props}>
+                        {children}
+                      </a>
+                    ),
+                  }}
+                >
                   {artifact.body || '_본문 내용이 비어 있습니다._'}
                 </ReactMarkdown>
               </div>

@@ -79,6 +79,11 @@ export default defineConfig({
         target: 'http://localhost:24200',
         changeOrigin: true,
       },
+      '/vrm-files': {
+        target: 'http://127.0.0.1:8190',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/vrm-files/, '/files'),
+      },
     },
   },
 });

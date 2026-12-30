@@ -4,6 +4,48 @@ export interface MediaItem {
   caption: string;
 }
 
+export interface SourceLinkItem {
+  id?: string;
+  type: string;
+  category?: string;
+  title: string;
+  source?: string;
+  stats?: string;
+  contentSource?: string;
+  url: string;
+}
+
+export interface RigExpressionStat {
+  key: string;
+  label: string;
+  peak: number;
+  avg: number;
+}
+
+export interface RigViewerConfig {
+  videoUrl: string;
+  audioUrl?: string;
+  thumbnailUrl?: string;
+  rigDataUrl: string;
+  vrmaUrl?: string;
+  bvhUrl?: string;
+  sourceUrl?: string;
+  title: string;
+  channel?: string;
+  durationSec: number;
+  fps: number;
+  frameCount: number;
+  width: number;
+  height: number;
+  hasBody: boolean;
+  hasFace: boolean;
+  bodyDetectionRate: number;
+  faceDetectionRate: number;
+  estimatedBpm?: number;
+  defaultRigMode: 'both' | 'body' | 'face';
+  topExpressions: RigExpressionStat[];
+}
+
 export interface ArtifactPayload {
   content_type: 'markdown' | 'text' | 'html' | 'json' | 'media';
   title: string;
@@ -20,6 +62,7 @@ export interface CardPreviewData {
   bullets: string[];
   tags: string[];
   holoboxEmbed: HoloboxEmbedConfig | null;
+  rigViewer: RigViewerConfig | null;
 }
 
 export type HoloboxPersonaId = 'vivi' | 'ttori' | 'bongpro';
@@ -605,6 +648,118 @@ export function extractThumbnailUrl(artifact: ArtifactPayload | null | undefined
   return extractMediaImages(artifact)[0]?.url ?? null;
 }
 
+export function extractSourceLinks(
+  artifact: ArtifactPayload | null | undefined,
+): SourceLinkItem[] {
+  const raw = artifact?.metadata?.source_links;
+  if (!Array.isArray(raw)) return [];
+
+  const links: SourceLinkItem[] = [];
+  const seen = new Set<string>();
+
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    const url = typeof obj.url === 'string' ? obj.url.trim() : '';
+    if (!url || !/^https?:\/\//i.test(url) || seen.has(url)) continue;
+    seen.add(url);
+
+    const title = typeof obj.title === 'string' ? obj.title.trim() : '';
+    const type = typeof obj.type === 'string' && obj.type.trim() ? obj.type.trim() : '링크';
+    const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : undefined;
+    const category =
+      typeof obj.category === 'string' && obj.category.trim() ? obj.category.trim() : undefined;
+    const source =
+      typeof obj.source === 'string' && obj.source.trim() ? obj.source.trim() : undefined;
+    const stats =
+      typeof obj.stats === 'string' && obj.stats.trim() && obj.stats.trim() !== '-'
+        ? obj.stats.trim()
+        : undefined;
+    const contentSource =
+      typeof obj.content_source === 'string' && obj.content_source.trim()
+        ? obj.content_source.trim()
+        : undefined;
+
+    links.push({
+      id,
+      type,
+      category,
+      title: title || url,
+      source,
+      stats,
+      contentSource,
+      url,
+    });
+  }
+
+  return links;
+}
+
+export function extractRigViewer(
+  artifact: ArtifactPayload | null | undefined,
+): RigViewerConfig | null {
+  const raw = artifact?.metadata?.rig_viewer;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+
+  const videoUrl = typeof obj.video_url === 'string' ? obj.video_url.trim() : '';
+  const rigDataUrl = typeof obj.rig_data_url === 'string' ? obj.rig_data_url.trim() : '';
+  if (!videoUrl || !rigDataUrl) return null;
+
+  const optStr = (v: unknown): string | undefined =>
+    typeof v === 'string' && v.trim() ? v.trim() : undefined;
+  const optNum = (v: unknown, fallback: number): number =>
+    typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+
+  const rawMode = optStr(obj.rig_mode)?.toLowerCase();
+  const defaultRigMode: 'both' | 'body' | 'face' =
+    rawMode === 'body' || rawMode === 'face' ? rawMode : 'both';
+
+  const topExpressions: RigExpressionStat[] = [];
+  if (Array.isArray(obj.top_expressions)) {
+    for (const entry of obj.top_expressions) {
+      if (!entry || typeof entry !== 'object') continue;
+      const e = entry as Record<string, unknown>;
+      const key = optStr(e.key);
+      if (!key) continue;
+      topExpressions.push({
+        key,
+        label: optStr(e.label) ?? key,
+        peak: Math.max(0, Math.min(1, optNum(e.peak, 0))),
+        avg: Math.max(0, Math.min(1, optNum(e.avg, 0))),
+      });
+    }
+  }
+
+  const bpmRaw = typeof obj.estimated_bpm === 'number' && Number.isFinite(obj.estimated_bpm) && obj.estimated_bpm > 0
+    ? Math.round(obj.estimated_bpm)
+    : undefined;
+
+  return {
+    videoUrl,
+    audioUrl: optStr(obj.audio_url),
+    thumbnailUrl: optStr(obj.thumbnail_url),
+    rigDataUrl,
+    vrmaUrl: optStr(obj.vrma_url),
+    bvhUrl: optStr(obj.bvh_url),
+    sourceUrl: optStr(obj.source_url),
+    title: optStr(obj.title) ?? artifact?.title ?? '쇼츠 리깅 비교',
+    channel: optStr(obj.channel),
+    durationSec: Math.max(0, optNum(obj.duration_sec, 0)),
+    fps: Math.max(1, Math.min(60, Math.round(optNum(obj.fps, 24)))),
+    frameCount: Math.max(0, Math.round(optNum(obj.frame_count, 0))),
+    width: Math.max(1, Math.round(optNum(obj.width, 540))),
+    height: Math.max(1, Math.round(optNum(obj.height, 960))),
+    hasBody: obj.has_body !== false,
+    hasFace: obj.has_face !== false,
+    bodyDetectionRate: Math.max(0, Math.min(1, optNum(obj.body_detection_rate, 0))),
+    faceDetectionRate: Math.max(0, Math.min(1, optNum(obj.face_detection_rate, 0))),
+    estimatedBpm: bpmRaw,
+    defaultRigMode,
+    topExpressions,
+  };
+}
+
 export function buildCardPreview(
   source: { title: string; source_name: string; inputs: Record<string, unknown> },
   artifact: ArtifactPayload | null | undefined,
@@ -618,10 +773,11 @@ export function buildCardPreview(
   const category = metaCategory || source.source_name || '컨텐츠';
   const title = artifact?.title?.trim() || source.title;
   const mediaImages = extractMediaImages(artifact);
-  const thumbnailUrl = mediaImages[0]?.url ?? null;
+  const rigViewer = extractRigViewer(artifact);
+  const thumbnailUrl = mediaImages[0]?.url ?? rigViewer?.thumbnailUrl ?? null;
   const bullets = extractBullets(artifact?.body, maxBullets);
   const tags = extractTags(artifact, source.inputs);
-  const holoboxEmbed = extractHoloboxEmbed(source, artifact);
+  const holoboxEmbed = rigViewer ? null : extractHoloboxEmbed(source, artifact);
 
   return {
     category,
@@ -631,6 +787,7 @@ export function buildCardPreview(
     bullets,
     tags,
     holoboxEmbed,
+    rigViewer,
   };
 }
 

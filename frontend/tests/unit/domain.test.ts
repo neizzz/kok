@@ -19,6 +19,8 @@ import {
   buildHoloboxEmbedIframeSrc,
   extractBullets,
   extractHoloboxEmbed,
+  extractRigViewer,
+  extractSourceLinks,
   formatRelativeTime,
   formatSavedDateLabel,
   resolveHoloboxEmbedBaseUrl,
@@ -91,16 +93,27 @@ describe('Domain Entities & Business Rules', () => {
     assert.equal(formatSavedDateLabel('2026-12-15T02:00:00.000Z', now), '3일 전 저장');
   });
 
-  it('computes swipe queue excluding dismissed and skipped items while pruning stale skips', () => {
+  it('computes swipe queue excluding in-flight and skipped items while pruning stale skips', () => {
     const jobs = [makeJob({ id: 'j1' }), makeJob({ id: 'j2' }), makeJob({ id: 'j3' })];
     const result = computeSwipeQueue({
       waitingJobs: jobs,
       skippedIds: ['j1', 'gone-id'],
-      dismissedIds: ['j2'],
+      inFlightJobIds: ['j2'],
     });
 
     assert.deepEqual(result.visibleJobs.map((j) => j.id), ['j3']);
     assert.deepEqual(result.validSkippedIds, ['j1']);
+  });
+
+  it('hides jobs with in-flight decisions even while the server list still returns them', () => {
+    const jobs = [makeJob({ id: 'j1' }), makeJob({ id: 'j2' })];
+    const result = computeSwipeQueue({
+      waitingJobs: jobs,
+      skippedIds: [],
+      inFlightJobIds: ['j1'],
+    });
+
+    assert.deepEqual(result.visibleJobs.map((j) => j.id), ['j2']);
   });
 
   it('builds category tabs and filters/sorts saved jobs', () => {
@@ -500,5 +513,131 @@ describe('Count labels and filter tab labels', () => {
   it('uses distinct labels for the project and category "all" tabs', () => {
     assert.equal(buildCategoryTabs([])[0]?.label, '모든 유형');
     assert.equal(buildProjectFilterTabs([], [])[0]?.label, '모든 프로젝트');
+  });
+
+  it('extracts deduplicated valid http(s) source links from artifact metadata', () => {
+    const links = extractSourceLinks({
+      content_type: 'markdown',
+      title: '엔터·밈 리포트',
+      body: '본문',
+      media: [],
+      metadata: {
+        source_links: [
+          {
+            id: 'V1',
+            type: 'YouTube Shorts',
+            category: '밈·숏폼',
+            title: '요즘 난리난 챌린지',
+            source: '밈채널',
+            stats: '조회수 45만회',
+            content_source: '자막+설명',
+            url: 'https://www.youtube.com/shorts/abc12345678',
+          },
+          {
+            id: 'V1-dup',
+            type: 'YouTube Shorts',
+            title: '중복 링크',
+            url: 'https://www.youtube.com/shorts/abc12345678',
+          },
+          {
+            id: 'BAD',
+            type: '기사',
+            title: '잘못된 프로토콜',
+            url: 'javascript:alert(1)',
+          },
+          {
+            id: 'A1',
+            type: '기사',
+            category: '소비문화·핫플',
+            title: '편의점 두바이 초콜릿 후속 신상 품절대란',
+            source: '컬처뉴스',
+            stats: '-',
+            url: 'https://example.com/news/1',
+          },
+        ],
+      },
+    });
+
+    assert.equal(links.length, 2);
+    assert.deepEqual(links[0], {
+      id: 'V1',
+      type: 'YouTube Shorts',
+      category: '밈·숏폼',
+      title: '요즘 난리난 챌린지',
+      source: '밈채널',
+      stats: '조회수 45만회',
+      contentSource: '자막+설명',
+      url: 'https://www.youtube.com/shorts/abc12345678',
+    });
+    assert.deepEqual(links[1], {
+      id: 'A1',
+      type: '기사',
+      category: '소비문화·핫플',
+      title: '편의점 두바이 초콜릿 후속 신상 품절대란',
+      source: '컬처뉴스',
+      stats: undefined,
+      contentSource: undefined,
+      url: 'https://example.com/news/1',
+    });
+  });
+
+  it('extracts rig viewer config for synchronized shorts skeleton and face rigging feeds', () => {
+    const rigArtifact = {
+      content_type: 'markdown' as const,
+      title: '[쇼츠 리깅] 댄스 챌린지',
+      body: '- 뼈대 96% · 얼굴 92% 추출 완료',
+      media: [],
+      metadata: {
+        category: '리깅·모션',
+        rig_viewer: {
+          video_url: '/vrm-files/rig-123/source.mp4',
+          audio_url: '/vrm-files/rig-123/audio.mp3',
+          thumbnail_url: '/vrm-files/rig-123/thumbnail.jpg',
+          rig_data_url: '/vrm-files/rig-123/rig_data.json',
+          source_url: 'https://www.youtube.com/shorts/abc12345678',
+          title: '댄스 챌린지 쇼츠',
+          duration_sec: 16.5,
+          fps: 24,
+          frame_count: 396,
+          width: 540,
+          height: 960,
+          has_body: true,
+          has_face: true,
+          body_detection_rate: 0.96,
+          face_detection_rate: 0.92,
+          estimated_bpm: 126,
+          rig_mode: 'both',
+          top_expressions: [
+            { key: 'mouthSmileLeft', label: '미소(좌)', peak: 0.85, avg: 0.41 },
+          ],
+        },
+      },
+    };
+
+    const rig = extractRigViewer(rigArtifact);
+    assert.ok(rig);
+    assert.equal(rig.videoUrl, '/vrm-files/rig-123/source.mp4');
+    assert.equal(rig.rigDataUrl, '/vrm-files/rig-123/rig_data.json');
+    assert.equal(rig.estimatedBpm, 126);
+    assert.equal(rig.defaultRigMode, 'both');
+    assert.equal(rig.topExpressions.length, 1);
+    assert.equal(rig.topExpressions[0]?.peak, 0.85);
+
+    const preview = buildCardPreview(
+      { title: 'fallback', source_name: '쇼츠 리깅', inputs: {} },
+      rigArtifact,
+    );
+    assert.ok(preview.rigViewer);
+    assert.equal(preview.thumbnailUrl, '/vrm-files/rig-123/thumbnail.jpg');
+    assert.equal(preview.holoboxEmbed, null);
+
+    // Missing required rig_data_url returns null
+    assert.equal(
+      extractRigViewer({
+        ...rigArtifact,
+        metadata: { rig_viewer: { video_url: '/vrm-files/rig-123/source.mp4' } },
+      }),
+      null,
+    );
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Bookmark,
@@ -25,6 +25,8 @@ export interface SwipeDeckItem {
   detail?: JobDetail;
   pendingCheckpoint?: Checkpoint;
   isLoadingDetail: boolean;
+  detailError: boolean;
+  retryDetail?: () => void;
 }
 
 interface SwipeCardDeckProps {
@@ -81,10 +83,44 @@ function CardFace({
         {preview.title}
       </h2>
 
-      {preview.holoboxEmbed ? (
+      {preview.rigViewer ? (
+        <div className="relative rounded-lg overflow-hidden border border-line bg-[#0b101d] aspect-[16/10]">
+          {preview.rigViewer.thumbnailUrl ? (
+            <img
+              src={preview.rigViewer.thumbnailUrl}
+              alt={preview.rigViewer.title}
+              draggable={false}
+              className="w-full h-full object-cover opacity-85"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center text-xs text-paper/60">
+              원본 영상 ↔ 뼈대·얼굴 리깅 비교
+            </div>
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/35 flex flex-col justify-between p-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="px-2 py-0.5 rounded-full bg-gold text-ink text-[10px] font-extrabold">
+                원본 ↔ 리깅 비교 플레이어
+              </span>
+              {preview.rigViewer.estimatedBpm && (
+                <span className="px-2 py-0.5 rounded-full bg-black/70 text-amber-300 text-[10px] font-semibold">
+                  ~{preview.rigViewer.estimatedBpm} BPM
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-white">
+              <span className="font-semibold">
+                뼈대 {Math.round(preview.rigViewer.bodyDetectionRate * 100)}% · 얼굴{' '}
+                {Math.round(preview.rigViewer.faceDetectionRate * 100)}%
+              </span>
+              <span className="text-[10px] text-gold font-medium">탭해서 나란히 재생 &gt;</span>
+            </div>
+          </div>
+        </div>
+      ) : preview.holoboxEmbed ? (
         <HoloboxStageEmbed config={preview.holoboxEmbed} variant="card" disablePointerEvents />
       ) : preview.mediaImages.length > 1 ? (
-        <div data-no-card-nav className="space-y-2">
+        <div className="space-y-2">
           {(() => {
             const safeIdx = Math.min(mediaIdx, preview.mediaImages.length - 1);
             const currentImg = preview.mediaImages[safeIdx] ?? preview.mediaImages[0];
@@ -154,21 +190,36 @@ function CardFace({
         )
       )}
 
-      <div className="flex-1 min-h-0 space-y-3">
-      {item.isLoadingDetail ? (
+      <div className="flex-1 min-h-0 space-y-3 overflow-hidden">
+      {item.detailError ? (
+        <div data-no-card-nav className="py-6 flex flex-col items-center gap-2 text-xs text-faint">
+          <span>컨텐츠 상세를 불러오지 못했습니다. 스와이프는 상세 로드 후 가능합니다.</span>
+          {item.retryDetail && (
+            <button
+              type="button"
+              onClick={item.retryDetail}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-line-soft bg-white hover:bg-cream text-charcoal text-xs font-semibold transition-colors"
+            >
+              <Loader2 className="w-3 h-3" />
+              다시 시도
+            </button>
+          )}
+        </div>
+      ) : item.isLoadingDetail ? (
         <div className="py-6 flex items-center justify-center gap-2 text-xs text-faint">
           <Loader2 className="w-4 h-4 animate-spin" />
           컨텐츠 내용을 불러오는 중...
         </div>
       ) : preview.bullets.length > 0 ? (
-        <ul className="space-y-2 text-sm text-body leading-relaxed">
+        <div className="line-clamp-5 break-words text-sm text-body leading-relaxed">
           {preview.bullets.map((line, idx) => (
-            <li key={idx} className="flex items-start gap-2">
-              <span className="text-faint mt-0.5 shrink-0">•</span>
-              <span className="line-clamp-2 break-words">{line}</span>
-            </li>
+            <Fragment key={idx}>
+              <span className="text-faint">• </span>
+              {line}
+              {idx < preview.bullets.length - 1 && <br />}
+            </Fragment>
           ))}
-        </ul>
+        </div>
       ) : (
         <p className="text-sm text-faint py-2">
           요약 본문이 없습니다. 카드를 눌러 상세 화면에서 전체 컨텐츠를 확인하세요.
@@ -189,18 +240,6 @@ function CardFace({
         </div>
       )}
 
-      {preview.tags.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {preview.tags.slice(0, 3).map((tag) => (
-            <span
-              key={tag}
-              className="inline-flex items-center px-1.5 py-0.5 rounded bg-soft text-[10px] font-medium text-muted"
-            >
-              {tag}
-            </span>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -257,6 +296,7 @@ export function SwipeCardDeck({
     moved: boolean;
   } | null>(null);
   const exitTimerRef = useRef<number | null>(null);
+  const pendingExitRunRef = useRef<(() => void) | null>(null);
 
   const activeJobId = activeItem?.job.id;
 
@@ -273,6 +313,9 @@ export function SwipeCardDeck({
       if (exitTimerRef.current !== null) {
         window.clearTimeout(exitTimerRef.current);
       }
+      const pendingRun = pendingExitRunRef.current;
+      pendingExitRunRef.current = null;
+      if (pendingRun) pendingRun();
     };
   }, []);
 
@@ -318,10 +361,32 @@ export function SwipeCardDeck({
     setExitAction(action);
     setDragX(action === 'approve' ? FLY_OUT_X : -FLY_OUT_X);
 
+    if (exitTimerRef.current !== null) {
+      window.clearTimeout(exitTimerRef.current);
+    }
+    pendingExitRunRef.current = () => onDecide(activeItem, action);
     exitTimerRef.current = window.setTimeout(() => {
-      onDecide(activeItem, action);
+      exitTimerRef.current = null;
+      const pendingRun = pendingExitRunRef.current;
+      pendingExitRunRef.current = null;
+      if (pendingRun) pendingRun();
     }, 220);
   };
+
+  const sawSubmittingRef = useRef(false);
+  useEffect(() => {
+    if (isSubmitting) {
+      sawSubmittingRef.current = true;
+      return;
+    }
+    if (!sawSubmittingRef.current) return;
+    sawSubmittingRef.current = false;
+    if (exitAction !== null) {
+      setExitAction(null);
+      setDragX(0);
+      setIsDragging(false);
+    }
+  }, [isSubmitting, exitAction]);
 
   useEffect(() => {
     if (!activeItem) return;
@@ -348,8 +413,6 @@ export function SwipeCardDeck({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   });
-
-  if (!activeItem) return null;
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!canInteract) return;
@@ -393,7 +456,7 @@ export function SwipeCardDeck({
 
     if (wasTap) {
       setDragX(0);
-      navigate(`/jobs/${activeItem.job.id}`);
+      if (activeItem) navigate(`/jobs/${activeItem.job.id}`);
       return;
     }
 
@@ -442,7 +505,7 @@ export function SwipeCardDeck({
   const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
   return (
-    <div className="w-full max-w-md mx-auto flex-1 sm:flex-none flex flex-col items-center">
+    <div className={`w-full max-w-md mx-auto flex flex-col items-center ${items.length > 0 ? 'flex-1 sm:flex-none' : 'flex-none'}`}>
       <div className="relative mb-2 w-full flex items-center justify-center gap-2">
         {(statusItems.length > 0 || skippedCount > 0) && (
           <div className="absolute left-0 flex items-center gap-1">
@@ -473,13 +536,7 @@ export function SwipeCardDeck({
           </div>
         )}
         <span className="text-xs font-medium tracking-wide text-paper/60">
-          {remainingCount > 0 ? (
-            <>
-              남은 피드 <span className="text-sm font-extrabold text-gold">{remainingCount}</span>개
-            </>
-          ) : (
-            '마지막 피드'
-          )}
+          남은 피드 <span className="text-sm font-extrabold text-gold">{remainingCount}</span>개
         </span>
         {items.length > 1 ? (
           <button
@@ -505,6 +562,7 @@ export function SwipeCardDeck({
         )}
       </div>
 
+      {deckCards.length > 0 && (
       <div className="relative isolate w-full flex-1 min-h-0">
         {deckCards.map((item, idx) => {
           const isFront = idx === 0;
@@ -548,10 +606,12 @@ export function SwipeCardDeck({
                 transition: isDragging
                   ? 'border-color 150ms ease, box-shadow 150ms ease'
                   : `transform 260ms ${EASE}, left 260ms ${EASE}, right 260ms ${EASE}, top 260ms ${EASE}, bottom 260ms ${EASE}, opacity 220ms ease 40ms, border-color 150ms ease, box-shadow 150ms ease`,
-                opacity: isFront && exitAction ? 0 : 1,
+                opacity: isFront ? (exitAction ? 0 : 1) : 1,
                 zIndex: isFront ? 30 : isPromoted ? 25 : 20 - idx * 10,
               }}
-              className={`flex flex-col select-none touch-none rounded-[10px] bg-white overflow-hidden ${
+              className={`flex flex-col select-none touch-none rounded-[10px] overflow-hidden ${
+                isFront || isPromoted ? 'bg-[#efeadd]' : idx === 1 ? 'bg-[#d2cec3]' : 'bg-[#a7a297]'
+              } ${
                 isFront ? (isDragging ? 'cursor-grabbing' : 'cursor-pointer') : 'pointer-events-none'
               } ${
                 isFront
@@ -590,6 +650,7 @@ export function SwipeCardDeck({
           );
         })}
       </div>
+      )}
 
       {activeVisualIntent && (
         <div

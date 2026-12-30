@@ -38,7 +38,6 @@ export function Layout() {
   });
 
   const waitingCount = stats?.waiting_review ?? 0;
-  const savedCount = stats?.completed ?? 0;
 
   const bottomNavClass = ({ isActive }: { isActive: boolean }) =>
     `relative flex flex-col items-center justify-center gap-0.5 py-2 px-1 text-[11px] font-medium tracking-wide transition-colors ${
@@ -107,8 +106,7 @@ export function Layout() {
           <NavLink
             to="/saved"
             className={bottomNavClass}
-            aria-label={savedCount > 0 ? `저장함 · 저장됨 ${savedCount}건` : '저장함'}
-            title={savedCount > 0 ? `저장됨 ${savedCount}건` : undefined}
+            aria-label="저장함"
           >
             {({ isActive }) => (
               <>
@@ -117,14 +115,7 @@ export function Layout() {
                     isActive ? 'bg-white text-ink' : ''
                   }`}
                 >
-                  <span className="relative">
-                    <Bookmark className="w-5 h-5" />
-                    {savedCount > 0 && (
-                      <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-gold text-ink">
-                        {savedCount > 99 ? '99+' : savedCount}
-                      </span>
-                    )}
-                  </span>
+                  <Bookmark className="w-5 h-5" />
                 </span>
                 <span>저장함</span>
               </>

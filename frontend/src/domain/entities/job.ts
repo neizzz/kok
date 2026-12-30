@@ -194,20 +194,24 @@ export function canExecuteAction(
   return Boolean(checkpoint && checkpoint.available_actions.includes(action));
 }
 
+/**
+ * in-flight(판단 제출 후 서버 반영 대기 중)인 job은 목록에 남아 있어도 큐에서 제외한다.
+ * 이 필터는 컴포넌트 로컬 state가 아니라 캐시/레지스트리 기반이라 화면 전환 후에도 유효하다.
+ */
 export function computeSwipeQueue(params: {
   waitingJobs: Job[];
   skippedIds: string[];
-  dismissedIds: string[];
+  inFlightJobIds: string[];
 }): { visibleJobs: Job[]; validSkippedIds: string[] } {
   const waitingIdSet = new Set(params.waitingJobs.map((j) => j.id));
-  const dismissedSet = new Set(params.dismissedIds);
+  const inFlightSet = new Set(params.inFlightJobIds);
   const validSkippedIds = params.skippedIds.filter(
-    (id) => waitingIdSet.has(id) && !dismissedSet.has(id),
+    (id) => waitingIdSet.has(id) && !inFlightSet.has(id),
   );
   const skippedSet = new Set(validSkippedIds);
 
   const visibleJobs = params.waitingJobs.filter(
-    (j) => !dismissedSet.has(j.id) && !skippedSet.has(j.id),
+    (j) => !inFlightSet.has(j.id) && !skippedSet.has(j.id),
   );
 
   return { visibleJobs, validSkippedIds };

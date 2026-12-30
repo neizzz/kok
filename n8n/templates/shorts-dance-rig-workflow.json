@@ -1,0 +1,512 @@
+{
+  "id": "ShortsDanceRig01",
+  "name": "[Rigging] 댄스 챌린지 · 리듬 쇼츠 뼈대·얼굴 리깅",
+  "nodes": [
+    {
+      "id": "node-rig-webhook",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        140,
+        220
+      ],
+      "webhookId": "shorts-dance-rig",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "shorts-dance-rig",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-rig-subwf",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        140,
+        400
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "node-rig-prepare",
+      "name": "Prepare Rigging Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        380,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\nconst parent = payload.parent_artifact ?? null;\nconst pMeta = parent?.metadata ?? {};\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\n\nfunction extractVideoUrlFromText(text) {\n  const s = String(text || '');\n  const m = s.match(/https?:\\/\\/(?:www\\.|m\\.)?(?:youtube\\.com\\/(?:shorts\\/[\\w-]+|watch\\?[^\\s)]*v=[\\w-]+)|youtu\\.be\\/[\\w-]+|tiktok\\.com\\/[^\\s)]+|instagram\\.com\\/reel\\/[^\\s)]+|[^\\s)]+\\.mp4(?:\\?[^\\s)]*)?)/i);\n  return m ? m[0].replace(/[),.;]+$/, '') : null;\n}\n\nconst DANCE_RE = /(댄스|챌린지|안무|춤|dance|challenge|choreo|리듬|비트|커버|포인트|아이돌|틱톡|릴스|쇼츠|shorts|rhythm)/i;\n\n// 1. Resolve direct video input (explicit input -> URL in instruction -> parent source_links -> parent body)\nlet videoPath = inputs.video_path || pMeta.video_path || null;\nlet videoBase64 = inputs.video_base64 || null;\nlet videoUrl = inputs.video_url || pMeta.video_url || extractVideoUrlFromText(instruction) || null;\nlet fallbackUrls = Array.isArray(inputs.fallback_video_urls)\n  ? inputs.fallback_video_urls.filter((u) => typeof u === 'string' && u.trim())\n  : [];\n\nlet inheritedTitle = inputs.title || null;\nlet inheritedChannel = null;\n\nif (!videoUrl && !videoPath && !videoBase64 && Array.isArray(pMeta.source_links)) {\n  const videoLinks = pMeta.source_links.filter((item) => {\n    const u = String(item?.url || '');\n    return /youtube\\.com\\/(?:shorts|watch)|youtu\\.be|tiktok\\.com|instagram\\.com\\/reel|\\.mp4/i.test(u);\n  });\n  // Prioritize /shorts/ + dance/challenge keywords\n  videoLinks.sort((a, b) => {\n    const score = (x) => {\n      const u = String(x?.url || '');\n      const t = String(x?.title || '');\n      let s = 0;\n      if (/\\/shorts\\//i.test(u)) s += 5;\n      if (DANCE_RE.test(t)) s += 4;\n      if (/영상|쇼츠|Shorts/i.test(String(x?.type || ''))) s += 2;\n      return s;\n    };\n    return score(b) - score(a);\n  });\n  if (videoLinks.length > 0) {\n    videoUrl = String(videoLinks[0].url).trim();\n    inheritedTitle = inheritedTitle || String(videoLinks[0].title || '').trim() || null;\n    inheritedChannel = String(videoLinks[0].source || '').trim() || null;\n    fallbackUrls = videoLinks.slice(1, 5).map((x) => String(x.url).trim());\n  }\n}\n\nif (!videoUrl && !videoPath && !videoBase64 && parent?.body) {\n  videoUrl = extractVideoUrlFromText(parent.body);\n}\n\n// 2. Rig mode & focus keyword\nlet rigMode = String(inputs.rig_mode || '').trim().toLowerCase();\nif (!['both', 'body', 'face'].includes(rigMode)) {\n  if (/얼굴만|표정만|페이스만|face\\s*only/i.test(instruction)) rigMode = 'face';\n  else if (/뼈대만|골격만|전신만|body\\s*only|skeleton\\s*only/i.test(instruction)) rigMode = 'body';\n  else rigMode = 'both';\n}\n\nconst includeBody = inputs.include_body !== undefined ? Boolean(inputs.include_body) : rigMode !== 'face';\nconst includeFace = inputs.include_face !== undefined ? Boolean(inputs.include_face) : rigMode !== 'body';\nconst extractVrma = inputs.extract_vrma === true && includeBody;\n\nconst rawFocus = String(inputs.focus_keyword || '').trim();\nconst strippedInst = instruction\n  .replace(/https?:\\/\\/\\S+/g, '')\n  .replace(/(요즘|유행하는|유행|리드미컬한|리드미컬|리듬|짧은|쇼츠형|컨텐츠|콘텐츠|위주로|1인|단독|솔로|혼자|사람이|한명만|나오는걸|최대한|찾아서|자동\\s*탐색|자동|탐색해서|탐색|댄스|챌린지|쇼츠|리깅|뼈대|골격|얼굴|표정|추출해줘|추출|분석|해줘|해\\s*줘|만들어줘|워크플로|영상|사운드|나란히|재생|프로그레스|테스트|진행|해야돼|와|과|의|을|를|이|가|은|는|에|에서|으로|로|도|만)/g, ' ')\n  .replace(/[^\\p{L}\\p{N}\\s]/gu, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim();\nconst cleanedInstKeyword = rawFocus || (strippedInst.length >= 2 && strippedInst.length <= 24 ? strippedInst : '');\n\nconst queryDance = cleanedInstKeyword\n  ? `${cleanedInstKeyword} solo dance shorts`\n  : 'solo kpop dance challenge shorts';\nconst queryRhythm = 'dance challenge solo shorts';\n\nconst fps = Math.max(12, Math.min(30, Number(inputs.fps) || 24));\nconst maxDurationSec = Math.max(5, Math.min(45, Number(inputs.max_duration_sec) || 25));\nconst startSeconds = Number.isFinite(Number(inputs.start_seconds)) ? Math.max(0, Number(inputs.start_seconds)) : 0;\nconst endSeconds = Number.isFinite(Number(inputs.end_seconds)) && Number(inputs.end_seconds) > startSeconds\n  ? Number(inputs.end_seconds)\n  : null;\n\nconst hasDirectVideo = Boolean(videoPath || videoUrl || videoBase64);\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    project_name: inputs.project_name || '쇼츠 뼈대·얼굴 리깅',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    pipeline_url: inputs.pipeline_url || 'http://host.docker.internal:8190',\n    llm_url: inputs.llm_url || 'http://host.docker.internal:8080/v1/chat/completions',\n    llm_model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n    instruction,\n    routed_reason: routedReason,\n    focus_keyword: cleanedInstKeyword,\n    query_dance: queryDance,\n    query_rhythm: queryRhythm,\n    has_direct_video: hasDirectVideo,\n    video_path: videoPath,\n    video_url: videoUrl,\n    video_base64: videoBase64,\n    fallback_video_urls: fallbackUrls,\n    inherited_title: inheritedTitle,\n    inherited_channel: inheritedChannel,\n    rig_mode: rigMode,\n    include_body: includeBody,\n    include_face: includeFace,\n    extract_vrma: extractVrma,\n    require_solo: inputs.require_solo !== undefined ? Boolean(inputs.require_solo) : !hasDirectVideo,\n    fps,\n    max_duration_sec: maxDurationSec,\n    start_seconds: startSeconds,\n    end_seconds: endSeconds,\n    persona_id: String(inputs.persona_id || pMeta.persona_id || 'vivi').trim().toLowerCase()\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-rig-has-video",
+      "name": "Has Direct Video Input?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        620,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "cond-rig-direct-video",
+              "leftValue": "={{ $json.has_direct_video }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-rig-yt-dance",
+      "name": "Search Dance Challenge Shorts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        420
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://www.youtube.com/results?search_query={{ encodeURIComponent($json.query_dance) }}&sp=EgIIAw%3D%3D",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "ko-KR,ko;q=0.9,en;q=0.8"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 25000,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "node-rig-yt-rhythm",
+      "name": "Search Rhythmic Kpop Shorts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        420
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://www.youtube.com/results?search_query={{ encodeURIComponent($('Prepare Rigging Request').first().json.query_rhythm) }}&sp=EgIIAw%3D%3D",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "ko-KR,ko;q=0.9,en;q=0.8"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 25000,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "node-rig-filter",
+      "name": "Filter Rhythmic Dance Candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        420
+      ],
+      "parameters": {
+        "jsCode": "const ctx = $('Prepare Rigging Request').first().json;\n\nfunction extractAssignedJson(html, marker) {\n  const s = String(html || '');\n  const idx = s.indexOf(marker);\n  if (idx === -1) return null;\n  const start = s.indexOf('{', idx);\n  if (start === -1) return null;\n  let depth = 0, inStr = false, esc = false;\n  for (let i = start; i < s.length; i++) {\n    const ch = s[i];\n    if (inStr) {\n      if (esc) { esc = false; continue; }\n      if (ch === '\\\\') { esc = true; continue; }\n      if (ch === '\"') inStr = false;\n    } else {\n      if (ch === '\"') inStr = true;\n      else if (ch === '{') depth++;\n      else if (ch === '}') {\n        depth--;\n        if (depth === 0) {\n          try { return JSON.parse(s.slice(start, i + 1)); } catch { return null; }\n        }\n      }\n    }\n  }\n  return null;\n}\n\nfunction readText(obj) {\n  if (!obj) return '';\n  if (typeof obj === 'string') return obj;\n  if (obj.simpleText) return String(obj.simpleText);\n  if (Array.isArray(obj.runs)) return obj.runs.map((r) => r.text || '').join('');\n  if (obj.content) return String(obj.content);\n  return '';\n}\n\nfunction parseKoreanViews(raw) {\n  const s = String(raw || '').replace(/,/g, '').trim();\n  const mMan = s.match(/([\\d.]+)\\s*만/);\n  if (mMan) return Math.round(parseFloat(mMan[1]) * 10000);\n  const mCheon = s.match(/([\\d.]+)\\s*천/);\n  if (mCheon) return Math.round(parseFloat(mCheon[1]) * 1000);\n  const mK = s.match(/([\\d.]+)\\s*[Kk]/);\n  if (mK) return Math.round(parseFloat(mK[1]) * 1000);\n  const mM = s.match(/([\\d.]+)\\s*[Mm]/);\n  if (mM) return Math.round(parseFloat(mM[1]) * 1000000);\n  const mNum = s.match(/(\\d+)/);\n  return mNum ? Number(mNum[1]) : 0;\n}\n\nfunction parseLengthSec(text) {\n  const m = String(text || '').trim().match(/^(?:(\\d+):)?(\\d+):(\\d+)$/);\n  if (!m) return null;\n  return (Number(m[1] || 0) * 3600) + (Number(m[2]) * 60) + Number(m[3]);\n}\n\nfunction extractCandidates(html, sourceTag) {\n  const data = extractAssignedJson(html, 'var ytInitialData =') || extractAssignedJson(html, 'ytInitialData =');\n  if (!data) return [];\n  const results = [];\n  const seen = new Set();\n\n  function walk(node) {\n    if (!node || typeof node !== 'object') return;\n    if (Array.isArray(node)) {\n      for (const item of node) walk(item);\n      return;\n    }\n\n    if (node.shortsLockupViewModel) {\n      const m = node.shortsLockupViewModel;\n      const vid = m.onTap?.innertubeCommand?.reelWatchEndpoint?.videoId || m.entityId?.replace(/^shorts-shelf-item-/, '');\n      if (vid && /^[\\w-]{11}$/.test(vid) && !seen.has(vid)) {\n        seen.add(vid);\n        const title = readText(m.overlayMetadata?.primaryText) || readText(m.accessibilityText).split(',')[0] || '';\n        const viewsText = readText(m.overlayMetadata?.secondaryText) || '';\n        results.push({\n          videoId: vid,\n          url: `https://www.youtube.com/shorts/${vid}`,\n          title: title.trim(),\n          channel: '',\n          viewsText: viewsText.trim(),\n          views: parseKoreanViews(viewsText),\n          isShort: true,\n          durationSec: 25,\n          sourceTag\n        });\n      }\n    }\n\n    if (node.reelItemRenderer) {\n      const r = node.reelItemRenderer;\n      const vid = r.videoId;\n      if (vid && /^[\\w-]{11}$/.test(vid) && !seen.has(vid)) {\n        seen.add(vid);\n        const title = readText(r.headline) || '';\n        const viewsText = readText(r.viewCountText) || '';\n        results.push({\n          videoId: vid,\n          url: `https://www.youtube.com/shorts/${vid}`,\n          title: title.trim(),\n          channel: '',\n          viewsText: viewsText.trim(),\n          views: parseKoreanViews(viewsText),\n          isShort: true,\n          durationSec: 25,\n          sourceTag\n        });\n      }\n    }\n\n    if (node.videoRenderer) {\n      const v = node.videoRenderer;\n      const vid = v.videoId;\n      if (vid && /^[\\w-]{11}$/.test(vid) && !seen.has(vid)) {\n        seen.add(vid);\n        const title = readText(v.title);\n        const channel = readText(v.ownerText) || readText(v.longBylineText);\n        const viewsText = readText(v.shortViewCountText) || readText(v.viewCountText);\n        const lenText = readText(v.lengthText);\n        const durSec = parseLengthSec(lenText);\n        const navUrl = String(v.navigationEndpoint?.commandMetadata?.webCommandMetadata?.url || '');\n        const isShort = navUrl.includes('/shorts/') || /#shorts|쇼츠/i.test(title) || (durSec !== null && durSec <= 65);\n        results.push({\n          videoId: vid,\n          url: isShort ? `https://www.youtube.com/shorts/${vid}` : `https://www.youtube.com/watch?v=${vid}`,\n          title: title.trim(),\n          channel: channel.trim(),\n          viewsText: viewsText.trim(),\n          views: parseKoreanViews(viewsText),\n          isShort,\n          durationSec: durSec,\n          sourceTag\n        });\n      }\n    }\n\n    for (const v of Object.values(node)) {\n      if (v && typeof v === 'object') walk(v);\n    }\n  }\n\n  walk(data);\n  return results;\n}\n\nlet html1 = '', html2 = '';\ntry { html1 = String($('Search Dance Challenge Shorts').first()?.json?.data || ''); } catch {}\ntry { html2 = String($('Search Rhythmic Kpop Shorts').first()?.json?.data || ''); } catch {}\n\nconst mergedMap = new Map();\nfor (const item of [...extractCandidates(html1, 'dance-kr'), ...extractCandidates(html2, 'rhythm-kpop')]) {\n  if (!item.title || !item.videoId) continue;\n  if (!mergedMap.has(item.videoId)) mergedMap.set(item.videoId, item);\n}\n\nconst DANCE_POS_RE = /(댄스|챌린지|안무|춤|dance|challenge|choreo|커버댄스|포인트안무|리듬|비트|틱톡|쇼츠|shorts|릴스|kpop|아이돌|직캠|dancer|dc\\b)/i;\nconst SOLO_POS_RE = /(솔로|1인|혼자|단독|solo|rehears|practice|연습실|거울모드|one\\s*take|learned\\s+this\\s+dance|in\\s+my\\s+room|home\\s+gym)/i;\nconst BAD_RE = /(모음|컴필레이션|compilation|mashup|매시업|1시간|30분|뉴스|사건|사고|정치|강의|튜토리얼|해설|반응|리액션|reaction|live\\s*stream|플레이리스트|playlist|bgm|오디오|가사)/i;\nconst CROWD_EXCLUDE_RE = /(춤추는곰돌|afstarz|dancingbear|랜덤댄스|랜덤\\s*플레이|타이머댄스|rpd\\b|in\\s*public|kpopinpublic|버스킹|군무|단체|멤버\\s*전원|듀엣|duet|duo\\b|trio\\b|커플|couple|sisters|friends|친구랑|엄마랑|오빠|동생|가족|crew\\b|group\\b|team\\b|teacher|student|battle|vs\\b|with\\s+|ft\\.|feat\\.|flash\\s*mob|2인|3인|4인|5인|조합)/i;\n\nconst scored = Array.from(mergedMap.values())\n  .filter((c) => c.durationSec === null || c.durationSec <= 75)\n  .filter((c) => {\n    const t = `${c.title} ${c.channel}`;\n    return !CROWD_EXCLUDE_RE.test(t) && !BAD_RE.test(t);\n  })\n  .map((c) => {\n    const t = `${c.title} ${c.channel}`;\n    let score = 0;\n    if (c.isShort) score += 10;\n    if (DANCE_POS_RE.test(t)) score += 8;\n    if (SOLO_POS_RE.test(t)) score += 8;\n    if (/챌린지|challenge/i.test(t)) score += 4;\n    if (/댄스|dance|안무|choreo/i.test(t)) score += 4;\n    if (c.durationSec !== null && c.durationSec >= 8 && c.durationSec <= 45) score += 4;\n    score += Math.min(5, Math.log10(Math.max(10, c.views)));\n    return { ...c, score: Number(score.toFixed(2)) };\n  })\n  .filter((c) => c.score > 2)\n  .sort((a, b) => b.score - a.score)\n  .slice(0, 12);\n\nif (scored.length === 0) {\n  throw new Error('유튜브에서 적합한 1인 단독 댄스 챌린지·리듬 쇼츠 후보를 찾지 못했습니다. video_url을 직접 지정하거나 focus_keyword를 바꿔 시도하세요.');\n}\n\nconst candidateLines = scored.map((c, idx) =>\n  `[${idx}] ${c.title} | 채널: ${c.channel || '미상'} | 조회: ${c.viewsText || '-'} | 쇼츠: ${c.isShort ? 'Y' : 'N'} | URL: ${c.url}`\n).join('\\n');\n\nconst systemPrompt = [\n  '당신은 1인 단독 댄스 모션캡처(뼈대 33관절 + 얼굴 표정 리깅)를 위한 쇼츠 영상 큐레이터입니다.',\n  '최우선 조건: 반드시 카메라 화면에 사람이 딱 1명만(솔로 댄서) 나오는 단독 댄스 챌린지·솔로 커버·연습실/방 안 쇼츠를 고르세요.',\n  '길거리 랜덤댄스·버스킹·다인원·커플·듀엣·배경 행인이 많을 것 같은 제목은 절대 선택하지 마세요.',\n  'fallback_indices에도 가능한 한 1인 단독일 확률이 높은 후보를 순서대로 최대 7개까지 넣으세요 (파이프라인이 실제 화면에서 인원수를 재검증합니다).',\n  '반드시 유효한 JSON 객체만 출력하세요 (코드펜스 금지):',\n  '{',\n  '  \"best_index\": 0,',\n  '  \"fallback_indices\": [1, 2, 3, 4, 5, 6, 7],',\n  '  \"reason\": \"1인 단독 댄스 리깅 적합성 및 리듬·표정 관점 선정 이유 (1~2문장)\",',\n  '  \"start_seconds\": 0,',\n  '  \"max_duration_sec\": 20',\n  '}'\n].join('\\n');\n\nconst userPrompt = [\n  ctx.instruction ? `사용자 요청: ${ctx.instruction}` : '사용자 요청: 댄스 챌린지·리드미컬한 쇼츠 위주 뼈대·얼굴 리깅',\n  `리깅 모드: ${ctx.rig_mode} (body=${ctx.include_body}, face=${ctx.include_face})`,\n  '',\n  '[후보 목록]',\n  candidateLines\n].join('\\n');\n\nreturn [{\n  json: {\n    ...ctx,\n    candidates: scored,\n    llm_select_request: {\n      model: ctx.llm_model,\n      temperature: 0.2,\n      max_tokens: 512,\n      reasoning_effort: 'low',\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-rig-select-llm",
+      "name": "Select Best Dance Short (LLM)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1600,
+        420
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.llm_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Host",
+              "value": "localhost:8080"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.llm_select_request) }}",
+        "options": {
+          "timeout": 60000
+        }
+      }
+    },
+    {
+      "id": "node-rig-resolve",
+      "name": "Resolve Selected Video",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        420
+      ],
+      "parameters": {
+        "jsCode": "const ctx = $('Filter Rhythmic Dance Candidates').first().json;\nconst llmResp = $input.first()?.json ?? {};\nconst raw = String(llmResp?.choices?.[0]?.message?.content || '').trim();\n\nfunction parseJsonSafe(text) {\n  const cleaned = text.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/i, '').trim();\n  try { return JSON.parse(cleaned); } catch {}\n  const a = cleaned.indexOf('{');\n  const b = cleaned.lastIndexOf('}');\n  if (a !== -1 && b > a) {\n    try { return JSON.parse(cleaned.slice(a, b + 1)); } catch {}\n  }\n  return {};\n}\n\nconst parsed = parseJsonSafe(raw);\nconst candidates = Array.isArray(ctx.candidates) ? ctx.candidates : [];\nconst bestIdx = Number.isInteger(parsed.best_index) && parsed.best_index >= 0 && parsed.best_index < candidates.length\n  ? parsed.best_index\n  : 0;\nconst chosen = candidates[bestIdx] || candidates[0];\n\nconst fbIndices = Array.isArray(parsed.fallback_indices)\n  ? parsed.fallback_indices.filter((i) => Number.isInteger(i) && i >= 0 && i < candidates.length && i !== bestIdx)\n  : [];\nconst remaining = candidates\n  .map((_, i) => i)\n  .filter((i) => i !== bestIdx && !fbIndices.includes(i));\nconst orderedFallbacks = [...fbIndices, ...remaining]\n  .slice(0, 7)\n  .map((i) => candidates[i].url);\n\nconst startSec = Number.isFinite(Number(parsed.start_seconds)) && ctx.start_seconds === 0\n  ? Math.max(0, Math.min(20, Number(parsed.start_seconds)))\n  : ctx.start_seconds;\nconst maxDur = Number.isFinite(Number(parsed.max_duration_sec))\n  ? Math.max(10, Math.min(ctx.max_duration_sec || 25, Number(parsed.max_duration_sec)))\n  : ctx.max_duration_sec;\n\nreturn [{\n  json: {\n    ...ctx,\n    video_url: chosen.url,\n    fallback_video_urls: orderedFallbacks,\n    selected_title: chosen.title,\n    selected_channel: chosen.channel || null,\n    selected_views: chosen.viewsText || null,\n    selection_reason: String(parsed.reason || '리드미컬한 댄스 챌린지 쇼츠로 뼈대·얼굴 리깅 적합도가 가장 높아 선정').trim(),\n    start_seconds: startSec,\n    max_duration_sec: maxDur,\n    candidate_links: candidates.slice(0, 6).map((c, idx) => ({\n      id: `S${idx + 1}`,\n      type: c.isShort ? '쇼츠 후보' : '영상 후보',\n      category: '댄스·리듬',\n      title: c.title,\n      source: c.channel || 'YouTube',\n      stats: c.viewsText || '-',\n      url: c.url\n    }))\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-rig-merge",
+      "name": "Merge Selected Video",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const ctx = $('Prepare Rigging Request').first().json;\nconst incoming = $input.first()?.json ?? {};\n\nconst videoUrl = incoming.video_url || ctx.video_url || null;\nconst videoPath = incoming.video_path || ctx.video_path || null;\nconst videoBase64 = incoming.video_base64 || ctx.video_base64 || null;\nconst fallbackUrls = Array.isArray(incoming.fallback_video_urls) && incoming.fallback_video_urls.length > 0\n  ? incoming.fallback_video_urls\n  : (ctx.fallback_video_urls || []);\n\nconst title = incoming.selected_title || ctx.inherited_title || '댄스 챌린지 · 리듬 쇼츠 리깅';\nconst startSeconds = incoming.start_seconds ?? ctx.start_seconds ?? 0;\nconst maxDurationSec = incoming.max_duration_sec ?? ctx.max_duration_sec ?? 25;\n\nconst rigRequestBody = {\n  ...(videoPath ? { video_path: videoPath } : {}),\n  ...(videoUrl ? { video_url: videoUrl } : {}),\n  ...(videoBase64 ? { video_base64: videoBase64 } : {}),\n  ...(fallbackUrls.length > 0 ? { fallback_video_urls: fallbackUrls } : {}),\n  title,\n  source_url: videoUrl || null,\n  persona_id: ctx.persona_id || 'dance-rig',\n  start_seconds: startSeconds,\n  ...(ctx.end_seconds !== null ? { end_seconds: ctx.end_seconds } : {}),\n  max_duration_sec: maxDurationSec,\n  fps: ctx.fps || 24,\n  include_body: ctx.include_body !== false,\n  include_face: ctx.include_face !== false,\n  require_solo: ctx.require_solo !== false,\n  extract_vrma: ctx.extract_vrma === true\n};\n\nreturn [{\n  json: {\n    ...ctx,\n    video_url: videoUrl,\n    video_path: videoPath,\n    selected_title: title,\n    selected_channel: incoming.selected_channel || ctx.inherited_channel || null,\n    selected_views: incoming.selected_views || null,\n    selection_reason: incoming.selection_reason || (ctx.has_direct_video ? '지정된 쇼츠·영상 입력을 직접 리깅 분석했습니다.' : ''),\n    candidate_links: incoming.candidate_links || [],\n    rig_request_body: rigRequestBody\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-rig-run-pipeline",
+      "name": "Run Skeleton & Face Rigging Pipeline",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2320,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.pipeline_url }}/api/shorts-rig",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.rig_request_body) }}",
+        "options": {
+          "timeout": 360000
+        }
+      }
+    },
+    {
+      "id": "node-rig-analysis-prompt",
+      "name": "Build Rigging Analysis Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2560,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const ctx = $('Merge Selected Video').first().json;\nconst rig = $input.first()?.json ?? {};\n\nconst bodyPct = Math.round((Number(rig.body_detection_rate) || 0) * 100);\nconst facePct = Math.round((Number(rig.face_detection_rate) || 0) * 100);\nconst topExpr = Array.isArray(rig.top_expressions)\n  ? rig.top_expressions.slice(0, 5).map((e) => `${e.label}(최대 ${Math.round((e.peak || 0) * 100)}%)`).join(', ')\n  : '감지된 표정 없음';\n\nconst systemPrompt = [\n  '당신은 숏폼 댄스 챌린지·버추얼 아바타 모션/페이스 리깅 전문 디렉터입니다.',\n  '추출된 뼈대(33관절)와 얼굴 표정(ARKit BlendShape) 리깅 통계를 바탕으로 간결하고 실용적인 한국어 검수 리포트를 작성하세요.',\n  '반드시 아래 형식을 지키세요 (마크다운 표 사용 금지 — 불릿 리스트와 소제목만 사용):',\n  'TITLE: [쇼츠 리깅] 짧은 핵심 제목',\n  'TAGS: 댄스리깅, 쇼츠모션, 표정트래킹',\n  '---',\n  '- 핵심 요약 1 (리듬/BPM·영상 길이·모션 특징)',\n  '- 핵심 요약 2 (뼈대 추적률·얼굴 표정 리깅 주요 포인트)',\n  '- 핵심 요약 3 (원본과 나란히 비교 시 확인할 구간 또는 Holobox/아바타 활용 팁)',\n  '',\n  '## 1. 댄스·리듬 동작 & 표정 리깅 분석',\n  '## 2. 아바타 리타게팅 · 쇼츠 재활용 가이드'\n].join('\\n');\n\nconst userPrompt = [\n  `영상 제목: ${rig.title || ctx.selected_title}`,\n  `채널/업로더: ${rig.video_meta?.uploader || ctx.selected_channel || '미상'}`,\n  ctx.selection_reason ? `선정 사유: ${ctx.selection_reason}` : '',\n  `리깅 길이: ${rig.duration_sec}초 (${rig.frame_count}프레임 @ ${rig.fps}fps, ${rig.width}x${rig.height})`,\n  `추정 리듬 BPM: ${rig.estimated_bpm ? rig.estimated_bpm + ' BPM' : '측정 불가'}`,\n  `뼈대(33관절) 추적률: ${bodyPct}% | 얼굴(BlendShape) 추적률: ${facePct}%`,\n  `주요 표정 변화: ${topExpr}`,\n  `Holobox VRMA 변환 상태: ${rig.vrma_status || 'skipped'}`,\n  ctx.instruction ? `사용자 지침: ${ctx.instruction}` : ''\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    ...ctx,\n    rig_result: rig,\n    llm_report_request: {\n      model: ctx.llm_model,\n      temperature: 0.45,\n      max_tokens: 1536,\n      reasoning_effort: 'low',\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-rig-analysis-llm",
+      "name": "Analyze Rigging & Rhythm (LLM)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2800,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.llm_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Host",
+              "value": "localhost:8080"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.llm_report_request) }}",
+        "options": {
+          "timeout": 90000
+        }
+      }
+    },
+    {
+      "id": "node-rig-build-feed",
+      "name": "Build Rigging Feed Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3040,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const ctx = $('Build Rigging Analysis Prompt').first().json;\nconst llmResp = $input.first()?.json ?? {};\nconst rig = ctx.rig_result || {};\nconst raw = String(llmResp?.choices?.[0]?.message?.content || '').trim();\n\nconst sepIdx = raw.search(/^---\\s*$/m);\nconst header = sepIdx !== -1 ? raw.slice(0, sepIdx) : '';\nconst llmBody = (sepIdx !== -1 ? raw.slice(sepIdx).replace(/^---\\s*\\r?\\n?/, '') : raw).trim();\nconst titleMatch = header.match(/^TITLE:\\s*(.+)$/im);\nconst tagsMatch = header.match(/^TAGS:\\s*(.+)$/im);\n\nconst bodyPct = Math.round((Number(rig.body_detection_rate) || 0) * 100);\nconst facePct = Math.round((Number(rig.face_detection_rate) || 0) * 100);\nconst finalTitle = (titleMatch ? titleMatch[1].trim() : '') || `[쇼츠 리깅] ${rig.title || ctx.selected_title}`;\nconst parsedTags = tagsMatch\n  ? tagsMatch[1].split(/[,，]/).map((s) => s.trim().replace(/^#+/, '')).filter(Boolean)\n  : [];\nconst tags = Array.from(new Set(['쇼츠리깅', '뼈대얼굴', ...parsedTags])).slice(0, 4);\n\nconst topExprLines = Array.isArray(rig.top_expressions) && rig.top_expressions.length > 0\n  ? rig.top_expressions.slice(0, 6).map((e) => `- **${e.label}** (\\`${e.key}\\`): 최대 ${Math.round((e.peak || 0) * 100)}% · 평균 ${Math.round((e.avg || 0) * 100)}%`)\n  : ['- 얼굴 표정 BlendShape 미감지 (전신 원거리 또는 얼굴 가림)'];\n\nconst soloCheck = rig.solo_check || null;\nconst soloLine = soloCheck\n  ? `- **1인 단독 검증**: 단독 프레임 **${Math.round((soloCheck.solo_frame_ratio || 0) * 100)}%** · 평균 검출 인원 **${soloCheck.avg_person_count ?? '?'}명** (${soloCheck.checked_candidates ?? 1}개 후보 검증, 다인원 제외 ${Array.isArray(soloCheck.rejected_multi_person) ? soloCheck.rejected_multi_person.length : 0}건)`\n  : null;\n\nconst statsSection = [\n  '',\n  '## 리깅 추출 스펙',\n  `- **길이 · 해상도**: ${rig.duration_sec ?? '?'}초 · ${rig.frame_count ?? '?'}프레임 (${rig.fps ?? 24}fps) · ${rig.width ?? '?'}×${rig.height ?? '?'}`,\n  `- **트래킹 커버리지**: 뼈대(33관절) **${bodyPct}%** · 얼굴(BlendShape 31종+고개각) **${facePct}%**`,\n  soloLine,\n  `- **추정 리듬(BPM)**: ${rig.estimated_bpm ? `약 **${rig.estimated_bpm} BPM**` : '자동 측정 없음'}`,\n  `- **Holobox VRMA/BVH**: ${rig.urls?.vrma ? '추출 완료 (아래 다운로드 및 Holobox 무대 연출 연결 가능)' : `미생성 (${rig.vrma_status || 'skipped'})`}`,\n  `- **처리 소요 시간**: ${rig.timings?.total_sec ?? '?'}초 (영상 확보·1인검증 ${rig.timings?.acquire_sec ?? 0}s · 리깅 추출 ${rig.timings?.rig_extract_sec ?? 0}s)`,\n  '',\n  '## 주요 얼굴 표정 리깅 Top',\n  ...topExprLines,\n  '',\n  '> 상단 **원본 영상/사운드 ↔ 뼈대·얼굴 리깅 동기화 플레이어**에서 프로그레스 바를 드래그하거나 0.25x~1x 배속·프레임 단위 스텝으로 동작과 표정을 비교 검수하세요.'\n].filter((l) => l !== null).join('\\n');\n\nconst fullBody = (llmBody || `- ${rig.title || ctx.selected_title} 뼈대(${bodyPct}%)·얼굴(${facePct}%) 리깅 추출을 완료했습니다.`) + '\\n' + statsSection;\n\nconst sourceLinks = [];\nconst resolvedSourceUrl = rig.source_url || ctx.video_url;\nif (resolvedSourceUrl && /^https?:\\/\\//i.test(resolvedSourceUrl)) {\n  sourceLinks.push({\n    id: 'SRC',\n    type: '리깅 원본 쇼츠',\n    category: '댄스·리듬',\n    title: rig.title || ctx.selected_title || resolvedSourceUrl,\n    source: rig.video_meta?.uploader || ctx.selected_channel || 'YouTube',\n    stats: ctx.selected_views || (rig.estimated_bpm ? `${rig.estimated_bpm} BPM` : '-'),\n    url: resolvedSourceUrl\n  });\n}\nif (Array.isArray(ctx.candidate_links)) {\n  for (const item of ctx.candidate_links) {\n    if (item?.url && item.url !== resolvedSourceUrl) {\n      sourceLinks.push(item);\n    }\n  }\n}\n\nconst media = [];\nif (rig.urls?.rig_data) {\n  const kb = rig.rig_json_bytes ? ` (${Math.round(rig.rig_json_bytes / 1024)} KB)` : '';\n  media.push({ type: 'file', url: rig.urls.rig_data, caption: `뼈대·얼굴 리깅 데이터 (rig_data.json)${kb}` });\n}\nif (rig.urls?.vrma) {\n  media.push({ type: 'file', url: rig.urls.vrma, caption: 'VRM 1.0 애니메이션 (motion.vrma) 다운로드' });\n}\nif (rig.urls?.bvh) {\n  media.push({ type: 'file', url: rig.urls.bvh, caption: '3D 골격 모션 캡처 (motion.bvh) 다운로드' });\n}\nif (rig.urls?.audio) {\n  media.push({ type: 'audio', url: rig.urls.audio, caption: '추출된 원본 사운드 (audio.mp3)' });\n}\n\nconst rigViewerMeta = {\n  video_url: rig.urls?.video || null,\n  audio_url: rig.urls?.audio || null,\n  thumbnail_url: rig.urls?.thumbnail || null,\n  rig_data_url: rig.urls?.rig_data || null,\n  vrma_url: rig.urls?.vrma || null,\n  bvh_url: rig.urls?.bvh || null,\n  source_url: resolvedSourceUrl || null,\n  title: rig.title || ctx.selected_title || finalTitle,\n  channel: rig.video_meta?.uploader || ctx.selected_channel || null,\n  duration_sec: rig.duration_sec ?? 0,\n  fps: rig.fps ?? 24,\n  frame_count: rig.frame_count ?? 0,\n  width: rig.width ?? 540,\n  height: rig.height ?? 960,\n  has_body: Boolean(rig.has_body),\n  has_face: Boolean(rig.has_face),\n  body_detection_rate: Number(rig.body_detection_rate || 0),\n  face_detection_rate: Number(rig.face_detection_rate || 0),\n  estimated_bpm: rig.estimated_bpm ?? null,\n  rig_mode: ctx.rig_mode || 'both',\n  top_expressions: Array.isArray(rig.top_expressions) ? rig.top_expressions : []\n};\n\nconst feedPayload = {\n  job_id: ctx.job_id,\n  source_name: '쇼츠 뼈대·얼굴 리깅 파이프라인',\n  project_name: ctx.project_name,\n  n8n_workflow_id: $workflow.id,\n  n8n_execution_id: $execution.id,\n  resume_url: '',\n  artifact: {\n    content_type: 'markdown',\n    title: finalTitle,\n    body: fullBody,\n    media,\n    metadata: {\n      category: '리깅·모션',\n      rig_viewer: rigViewerMeta,\n      source_links: sourceLinks,\n      video_url: rig.urls?.video || null,\n      video_path: rig.files?.source_mp4 || null,\n      audio_url: rig.urls?.audio || null,\n      audio_path: rig.files?.audio_mp3 || null,\n      vrma_url: rig.urls?.vrma || null,\n      vrma_path: rig.files?.vrma || null,\n      bvh_url: rig.urls?.bvh || null,\n      bvh_path: rig.files?.bvh || null,\n      rig_data_url: rig.urls?.rig_data || null,\n      persona_id: ctx.persona_id || 'vivi',\n      estimated_bpm: rig.estimated_bpm ?? null,\n      body_detection_rate: rig.body_detection_rate ?? 0,\n      face_detection_rate: rig.face_detection_rate ?? 0,\n      llm_model: llmResp?.model || ctx.llm_model,\n      instruction: ctx.instruction || null,\n      routed_reason: ctx.routed_reason || null,\n      tags\n    }\n  },\n  next_steps: [\n    {\n      id: 'rig-to-stage-production',\n      label: '이 모션으로 Holobox 무대·카메라 연출 생성',\n      description: '추출된 VRMA/오디오를 Holobox 3D 무대·다중 카메라 타임라인 연출로 확장',\n      webhook_url: '/webhook/holobox-stage-production'\n    },\n    {\n      id: 'rig-another-dance-short',\n      label: '다른 댄스·리듬 쇼츠 추가 리깅',\n      description: '지침에 새 키워드나 쇼츠 URL을 입력해 추가 뼈대·얼굴 리깅 실행',\n      webhook_url: '/webhook/shorts-dance-rig'\n    },\n    {\n      id: 'rig-publish-holobox',\n      label: 'Holobox 운영 무대에 반영',\n      description: '추출된 모션과 오디오를 Holobox 운영 방송(/stage·/control)에 등록',\n      webhook_url: '/webhook/holobox-publish-production'\n    }\n  ]\n};\n\nreturn [{\n  json: {\n    callback_base_url: ctx.callback_base_url,\n    callback_token: ctx.callback_token,\n    feed_payload: feedPayload\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-rig-push",
+      "name": "Push Feed to Kok",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3280,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/feed",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{ $json.callback_token }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.feed_payload) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare Rigging Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare Rigging Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Rigging Request": {
+      "main": [
+        [
+          {
+            "node": "Has Direct Video Input?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Direct Video Input?": {
+      "main": [
+        [
+          {
+            "node": "Merge Selected Video",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Search Dance Challenge Shorts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Dance Challenge Shorts": {
+      "main": [
+        [
+          {
+            "node": "Search Rhythmic Kpop Shorts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Rhythmic Kpop Shorts": {
+      "main": [
+        [
+          {
+            "node": "Filter Rhythmic Dance Candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Rhythmic Dance Candidates": {
+      "main": [
+        [
+          {
+            "node": "Select Best Dance Short (LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Best Dance Short (LLM)": {
+      "main": [
+        [
+          {
+            "node": "Resolve Selected Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Selected Video": {
+      "main": [
+        [
+          {
+            "node": "Merge Selected Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Selected Video": {
+      "main": [
+        [
+          {
+            "node": "Run Skeleton & Face Rigging Pipeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Skeleton & Face Rigging Pipeline": {
+      "main": [
+        [
+          {
+            "node": "Build Rigging Analysis Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Rigging Analysis Prompt": {
+      "main": [
+        [
+          {
+            "node": "Analyze Rigging & Rhythm (LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Rigging & Rhythm (LLM)": {
+      "main": [
+        [
+          {
+            "node": "Build Rigging Feed Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Rigging Feed Payload": {
+      "main": [
+        [
+          {
+            "node": "Push Feed to Kok",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

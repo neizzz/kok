@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -36,20 +36,80 @@ import { Modal } from '../components/Modal.tsx';
 
 type SettingsSection = 'app' | 'n8n' | 'zerotrust' | null;
 
+const INFO_HINT_WIDTH = 224;
+const INFO_HINT_MARGIN = 8;
+const INFO_HINT_GAP = 6;
+
 function InfoHint({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const tipRef = useRef<HTMLSpanElement>(null);
+
+  const reposition = () => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const left = Math.max(
+      INFO_HINT_MARGIN,
+      Math.min(
+        rect.left + rect.width / 2 - INFO_HINT_WIDTH / 2,
+        Math.max(INFO_HINT_MARGIN, window.innerWidth - INFO_HINT_WIDTH - INFO_HINT_MARGIN),
+      ),
+    );
+    const above = rect.top >= window.innerHeight - rect.bottom;
+    setPos({ left, top: above ? rect.top - INFO_HINT_GAP : rect.bottom + INFO_HINT_GAP, above });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    reposition();
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (triggerRef.current?.contains(target) || tipRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('scroll', reposition, true);
+    window.addEventListener('resize', reposition);
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('scroll', reposition, true);
+      window.removeEventListener('resize', reposition);
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
   return (
-    <span className="relative inline-flex items-center align-middle">
+    <span className="inline-flex items-center align-middle">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
         className="p-0.5 rounded-full text-faint hover:text-gold-deep transition-colors"
         aria-label="도움말"
+        aria-expanded={open}
       >
         <Info className="w-3.5 h-3.5" />
       </button>
-      {open && (
-        <span className="absolute left-1/2 bottom-full z-10 mb-1.5 w-56 -translate-x-1/2 rounded-lg bg-ink px-3 py-2 text-[11px] leading-relaxed font-normal normal-case tracking-normal text-paper shadow-lg">
+      {open && pos && (
+        <span
+          ref={tipRef}
+          role="tooltip"
+          style={{
+            position: 'fixed',
+            left: pos.left,
+            top: pos.top,
+            width: INFO_HINT_WIDTH,
+            transform: pos.above ? 'translateY(-100%)' : undefined,
+            zIndex: 9999,
+          }}
+          className="block rounded-lg bg-ink px-3 py-2 text-left text-[11px] leading-relaxed font-normal normal-case tracking-normal text-paper shadow-lg"
+        >
           {text}
         </span>
       )}
@@ -219,9 +279,6 @@ export function SettingsPage() {
             <span className="inline-flex items-center px-2 py-0.5 rounded bg-soft text-charcoal text-[11px] font-mono font-semibold">
               {versionLabel}
             </span>
-            {pwaState.isInstalled && (
-              <CheckCircle2 className="w-4.5 h-4.5 text-olive" aria-label="앱으로 설치되어 실행 중" />
-            )}
           </span>
         </div>
 
@@ -260,10 +317,18 @@ export function SettingsPage() {
             type="button"
             disabled={!pwaState.hasUpdate}
             onClick={() => pwa.applyUpdate()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-ink hover:bg-brick disabled:opacity-40 disabled:hover:bg-ink text-paper text-sm font-semibold transition-colors"
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+              pwaState.hasUpdate
+                ? 'bg-gold-deep hover:bg-ink text-white'
+                : 'bg-olive-tint text-olive border border-olive-line cursor-default'
+            }`}
           >
-            <RefreshCw className="w-4 h-4" />
-            새 버전 설치
+            {pwaState.hasUpdate ? (
+              <Download className="w-3.5 h-3.5" />
+            ) : (
+              <Check className="w-3.5 h-3.5" />
+            )}
+            {pwaState.hasUpdate ? '새 버전 설치' : '설치됨'}
           </button>
         </div>
 
