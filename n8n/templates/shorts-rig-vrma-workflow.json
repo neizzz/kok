@@ -1,0 +1,183 @@
+{
+  "id": "ShortsRigVrma001",
+  "name": "[Rigging] 쇼츠 리깅 → VRMA 모션 추출",
+  "active": true,
+  "nodes": [
+    {
+      "id": "node-vrma-webhook",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        140,
+        220
+      ],
+      "webhookId": "shorts-rig-vrma",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "shorts-rig-vrma",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-vrma-subwf",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        140,
+        400
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "node-vrma-prepare",
+      "name": "Prepare VRMA Extraction Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\nconst parent = payload.parent_artifact ?? null;\nconst pMeta = parent?.metadata ?? {};\nconst pRig = (pMeta.rig_viewer && typeof pMeta.rig_viewer === 'object') ? pMeta.rig_viewer : {};\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\n\nconst videoPath = inputs.video_path || pMeta.video_path || null;\nconst videoUrl = inputs.video_url || pRig.video_url || pMeta.video_url || null;\nconst videoBase64 = inputs.video_base64 || null;\n\nif (!videoPath && !videoUrl && !videoBase64) {\n  throw new Error('VRMA 추출에 필요한 원본 영상(video_path 또는 video_url)이 없습니다. 쇼츠 리깅 피드에서 실행하거나 영상 경로/URL을 지정해 주세요.');\n}\n\n// Optional trim range (explicit inputs or parsed from instruction e.g. \"3초~15초\")\nlet startSeconds = Number.isFinite(Number(inputs.start_seconds)) ? Math.max(0, Number(inputs.start_seconds)) : null;\nlet endSeconds = Number.isFinite(Number(inputs.end_seconds)) ? Math.max(0, Number(inputs.end_seconds)) : null;\nif (startSeconds === null && endSeconds === null && instruction) {\n  const rangeMatch = instruction.match(/(\\d+(?:\\.\\d+)?)\\s*(?:초|s)?\\s*(?:~|-|부터)\\s*(\\d+(?:\\.\\d+)?)\\s*(?:초|s|까지)?/i);\n  if (rangeMatch) {\n    const a = Number(rangeMatch[1]);\n    const b = Number(rangeMatch[2]);\n    if (Number.isFinite(a) && Number.isFinite(b) && b > a) {\n      startSeconds = a;\n      endSeconds = b;\n    }\n  }\n}\nif (startSeconds !== null && (endSeconds === null || endSeconds <= startSeconds)) {\n  startSeconds = null;\n  endSeconds = null;\n}\n\nlet rawPersona = String(inputs.persona_id || '').trim().toLowerCase();\nif (!rawPersona && instruction) {\n  if (/또리|ttori/i.test(instruction)) rawPersona = 'ttori';\n  else if (/봉프로|bongpro/i.test(instruction)) rawPersona = 'bongpro';\n  else if (/비비|vivi/i.test(instruction)) rawPersona = 'vivi';\n}\nif (!rawPersona) {\n  rawPersona = String(pMeta.persona_id || 'vivi').trim().toLowerCase();\n}\nconst personaId = ['vivi', 'ttori', 'bongpro'].includes(rawPersona) ? rawPersona : 'vivi';\n\nconst rawFormat = String(inputs.format || '').trim().toLowerCase();\nconst format = rawFormat === 'bvh' ? 'bvh' : 'vrma';\n\nconst rawTitle = String(inputs.title || pRig.title || parent?.title || '쇼츠 댄스 모션').trim();\nconst cleanTitle = rawTitle.replace(/^\\[[^\\]]+\\]\\s*/, '').trim() || rawTitle;\n\nconst vrmaRequestBody = {\n  format,\n  persona_id: personaId,\n  name: cleanTitle,\n  ...(videoPath ? { video_path: videoPath } : (videoBase64 ? { video_base64: videoBase64 } : { video_url: videoUrl })),\n  ...(startSeconds !== null && endSeconds !== null ? { start_seconds: startSeconds, end_seconds: endSeconds } : {}),\n  poll_timeout_sec: Math.max(120, Math.min(1800, Number(inputs.poll_timeout_sec) || 900))\n};\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    parent_job_id: payload.parent_job_id || null,\n    project_name: inputs.project_name || '쇼츠 뼈대·얼굴 리깅',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    pipeline_url: inputs.pipeline_url || 'http://host.docker.internal:8190',\n    instruction,\n    routed_reason: routedReason,\n    persona_id: personaId,\n    format,\n    clean_title: cleanTitle,\n    start_seconds: startSeconds,\n    end_seconds: endSeconds,\n    video_path: videoPath,\n    parent_video_url: pRig.video_url || pMeta.video_url || null,\n    parent_audio_url: pRig.audio_url || pMeta.audio_url || null,\n    parent_audio_path: pMeta.audio_path || null,\n    parent_rig_data_url: pRig.rig_data_url || pMeta.rig_data_url || null,\n    parent_thumbnail_url: pRig.thumbnail_url || pMeta.thumbnail_url || null,\n    parent_source_url: pRig.source_url || pMeta.source_url || null,\n    parent_source_links: Array.isArray(pMeta.source_links) ? pMeta.source_links : [],\n    parent_duration_sec: pRig.duration_sec ?? pMeta.duration_sec ?? null,\n    parent_fps: pRig.fps ?? pMeta.fps ?? null,\n    parent_estimated_bpm: pRig.estimated_bpm ?? pMeta.estimated_bpm ?? null,\n    parent_body_detection_rate: pRig.body_detection_rate ?? pMeta.body_detection_rate ?? null,\n    parent_face_detection_rate: pRig.face_detection_rate ?? pMeta.face_detection_rate ?? null,\n    parent_has_body: pRig.has_body !== false,\n    parent_has_face: pRig.has_face !== false,\n    vrma_request_body: vrmaRequestBody\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-vrma-run",
+      "name": "Extract VRMA via Holobox Pipeline",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.pipeline_url }}/api/video-to-vrma",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.vrma_request_body) }}",
+        "options": {
+          "timeout": 900000
+        }
+      }
+    },
+    {
+      "id": "node-vrma-build",
+      "name": "Build VRMA Feed Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const ctx = $('Prepare VRMA Extraction Request').first().json;\nconst res = $input.first()?.json ?? {};\n\nconst vrmaUrl = res?.urls?.vrma || null;\nconst vrmaPath = res?.files?.vrma || null;\nconst bvhUrl = res?.urls?.bvh || null;\nconst bvhPath = res?.files?.bvh || null;\nconst audioUrl = res?.urls?.audio || ctx.parent_audio_url || null;\nconst audioPath = res?.files?.audio || ctx.parent_audio_path || null;\nconst manifestUrl = res?.urls?.manifest || null;\n\nif (!vrmaUrl && !bvhUrl) {\n  throw new Error('VRMA/BVH 파일이 생성되지 않았습니다. Holobox Studio 추출 결과를 확인하세요.');\n}\n\nconst bodyPct = ctx.parent_body_detection_rate != null ? Math.round(Number(ctx.parent_body_detection_rate) * 100) : null;\nconst facePct = ctx.parent_face_detection_rate != null ? Math.round(Number(ctx.parent_face_detection_rate) * 100) : null;\nconst clipLabel = (ctx.start_seconds !== null && ctx.end_seconds !== null)\n  ? `${ctx.start_seconds}s ~ ${ctx.end_seconds}s 구간 트림`\n  : (ctx.parent_duration_sec ? `전체 구간 (${ctx.parent_duration_sec}초)` : '전체 구간');\n\nconst outputsList = Array.isArray(res.outputs) && res.outputs.length > 0\n  ? res.outputs.map((o) => `\\`${o}\\``).join(', ')\n  : [vrmaUrl ? '`motion.vrma`' : null, bvhUrl ? '`motion.bvh`' : null, audioUrl ? '`audio.mp3`' : null].filter(Boolean).join(', ');\n\nconst reportObj = (res.report && typeof res.report === 'object') ? res.report : null;\nconst reportLine = reportObj\n  ? `- **모션 리포트**: ${Object.entries(reportObj).slice(0, 6).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ')}`\n  : null;\n\nconst body = [\n  `- **VRMA 모션 추출 완료**: \\`${ctx.clean_title}\\` (${clipLabel} · 소요 **${res.elapsed_sec ?? '?'}초**)`,\n  `- **생성된 에셋**: ${outputsList}`,\n  bodyPct !== null\n    ? `- **원본 쇼츠 리깅 스펙**: 뼈대 추적률 **${bodyPct}%**${facePct !== null ? ` · 얼굴 **${facePct}%**` : ''}${ctx.parent_estimated_bpm ? ` · 약 **${ctx.parent_estimated_bpm} BPM**` : ''}`\n    : `- **프리뷰 아바타**: ${ctx.persona_id}${ctx.parent_estimated_bpm ? ` · 약 **${ctx.parent_estimated_bpm} BPM**` : ''}`,\n  '',\n  '## 1. 추출 스펙 & 파일',\n  `- **VRM 1.0 애니메이션 (.vrma)**: ${vrmaUrl ? '추출 완료 (상단 3D 프리뷰 자동 재생 및 다운로드 가능)' : '미생성'}`,\n  `- **3D 골격 모션 (.bvh)**: ${bvhUrl ? '추출 완료 (다운로드 가능)' : '미생성'}`,\n  `- **오디오 트랙**: ${audioUrl ? '포함 (3D 프리뷰와 동기화 재생)' : '없음'}`,\n  `- **Studio Job ID**: \\`${res.studio_job_id || res.job_id || '-'}\\``,\n  reportLine,\n  '',\n  '## 2. 다음 활용 안내',\n  '- 상단 **Holobox 3D 프리뷰**에서 아바타가 추출된 VRMA 모션으로 춤추는 모습을 바로 검수하세요.',\n  '- 마음에 들면 **저장함 / Studio 에셋 보관**으로 영구 저장하거나, 아래 다음 단계로 **무대·카메라 연출 생성** 또는 **Holobox 운영 무대 반영**을 바로 진행할 수 있습니다.'\n].filter((line) => line !== null).join('\\n');\n\nconst media = [];\nif (vrmaUrl) {\n  media.push({ type: 'file', url: vrmaUrl, caption: 'VRM 1.0 애니메이션 (motion.vrma) 다운로드' });\n}\nif (bvhUrl) {\n  media.push({ type: 'file', url: bvhUrl, caption: '3D 골격 모션 캡처 (motion.bvh) 다운로드' });\n}\nif (audioUrl) {\n  media.push({ type: 'audio', url: audioUrl, caption: '퍼포먼스 오디오 (audio.mp3)' });\n}\nif (manifestUrl) {\n  media.push({ type: 'file', url: manifestUrl, caption: '모션 매니페스트 (manifest.json)' });\n}\n\nconst feedPayload = {\n  job_id: ctx.job_id,\n  source_name: '쇼츠 리깅 VRMA 추출기',\n  project_name: ctx.project_name,\n  n8n_workflow_id: $workflow.id,\n  n8n_execution_id: $execution.id,\n  resume_url: '',\n  artifact: {\n    content_type: 'markdown',\n    title: `[VRMA 추출] ${ctx.clean_title}`,\n    body,\n    media,\n    metadata: {\n      category: 'VRMA·모션',\n      persona_id: ctx.persona_id,\n      vrma_url: vrmaUrl,\n      vrma_path: vrmaPath,\n      bvh_url: bvhUrl,\n      bvh_path: bvhPath,\n      manifest_url: manifestUrl,\n      audio_url: audioUrl,\n      audio_path: audioPath,\n      video_url: ctx.parent_video_url,\n      video_path: res?.files?.source_mp4 || ctx.video_path || null,\n      rig_data_url: ctx.parent_rig_data_url,\n      thumbnail_url: ctx.parent_thumbnail_url,\n      source_url: ctx.parent_source_url,\n      source_links: ctx.parent_source_links,\n      duration_sec: ctx.parent_duration_sec,\n      fps: ctx.parent_fps,\n      estimated_bpm: ctx.parent_estimated_bpm,\n      has_body: ctx.parent_has_body,\n      has_face: ctx.parent_has_face,\n      body_detection_rate: ctx.parent_body_detection_rate,\n      face_detection_rate: ctx.parent_face_detection_rate,\n      vrma_elapsed_sec: res.elapsed_sec ?? null,\n      vrma_report: reportObj,\n      studio_job_id: res.studio_job_id || null,\n      instruction: ctx.instruction || null,\n      routed_reason: ctx.routed_reason || null,\n      tags: ['VRMA', '쇼츠리깅', '모션캡처'],\n      holobox_embed: {\n        persona: ctx.persona_id,\n        theme: ctx.persona_id,\n        ...(vrmaUrl ? { vrma_url: vrmaUrl } : {}),\n        ...(audioUrl ? { audio_url: audioUrl } : {}),\n        overlay: false,\n        fit: 'fill',\n        align: 'auto',\n        initial_action: vrmaUrl ? null : 'dance-loop',\n        preview_note: `VRMA 모션 · ${ctx.clean_title}`\n      }\n    }\n  },\n  next_steps: [\n    {\n      id: 'vrma-to-stage-production',\n      label: '이 VRMA로 Holobox 무대·카메라 연출 생성',\n      description: '추출된 VRMA 모션과 오디오에 맞춘 다중 카메라 워크·3D 무대 조명·백드롭 연출 생성',\n      webhook_url: '/webhook/holobox-stage-production'\n    },\n    {\n      id: 'vrma-publish-holobox',\n      label: '이 VRMA 모션을 Holobox 운영 무대에 반영',\n      description: '추출된 VRMA와 오디오를 Holobox 운영 방송(/stage·/control)에 등록',\n      webhook_url: '/webhook/holobox-publish-production'\n    },\n    {\n      id: 'vrma-reextract',\n      label: '구간·옵션 바꿔 VRMA 다시 추출',\n      description: '지침에 구간(예: 3초~15초)이나 프리뷰 아바타(비비/또리/봉프로)를 지정해 재추출',\n      webhook_url: '/webhook/shorts-rig-vrma'\n    }\n  ]\n};\n\nreturn [{\n  json: {\n    callback_base_url: ctx.callback_base_url,\n    callback_token: ctx.callback_token,\n    feed_payload: feedPayload\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-vrma-push",
+      "name": "Push Feed to Kok",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1180,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/feed",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{ $json.callback_token }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.feed_payload) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare VRMA Extraction Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare VRMA Extraction Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare VRMA Extraction Request": {
+      "main": [
+        [
+          {
+            "node": "Extract VRMA via Holobox Pipeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract VRMA via Holobox Pipeline": {
+      "main": [
+        [
+          {
+            "node": "Build VRMA Feed Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build VRMA Feed Payload": {
+      "main": [
+        [
+          {
+            "node": "Push Feed to Kok",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

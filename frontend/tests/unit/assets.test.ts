@@ -59,6 +59,48 @@ describe('Permanent Content Assets Domain & Studio Composition', () => {
     assert.equal(rigDraft.rig.audio?.url, '/vrm-files/rig-1/audio.mp3');
     assert.equal(rigDraft.rig.estimatedBpm, 124);
 
+    const vrmaOnlyDraft = extractAssetDraftFromJob({
+      jobId: 'job-vrma',
+      title: '[VRMA 추출] 챌린지 댄스',
+      sourceName: '쇼츠 리깅 VRMA 추출기',
+      artifact: {
+        content_type: 'markdown',
+        title: '[VRMA 추출] 챌린지 댄스',
+        body: '- VRMA 추출 완료',
+        media: [
+          { type: 'file', url: '/vrm-files/vrma-1/motion.vrma', caption: 'motion.vrma' },
+          { type: 'audio', url: '/vrm-files/vrma-1/audio.mp3', caption: 'audio.mp3' },
+        ],
+        metadata: {
+          category: 'VRMA·모션',
+          vrma_url: '/vrm-files/vrma-1/motion.vrma',
+          bvh_url: '/vrm-files/vrma-1/motion.bvh',
+          audio_url: '/vrm-files/vrma-1/audio.mp3',
+          video_url: '/vrm-files/rig-1/source.mp4',
+          rig_data_url: '/vrm-files/rig-1/rig_data.json',
+          thumbnail_url: '/vrm-files/rig-1/thumbnail.jpg',
+          source_url: 'https://www.youtube.com/shorts/abcdefghijk',
+          duration_sec: 18.4,
+          fps: 24,
+          estimated_bpm: 128,
+          holobox_embed: {
+            persona: 'vivi',
+            theme: 'vivi',
+            vrma_url: '/vrm-files/vrma-1/motion.vrma',
+            audio_url: '/vrm-files/vrma-1/audio.mp3',
+          },
+        },
+      },
+    });
+    assert.equal(vrmaOnlyDraft.suggestedKind, 'shorts_rig');
+    assert.equal(vrmaOnlyDraft.name, '챌린지 댄스');
+    assert.equal(vrmaOnlyDraft.rig.vrma?.url, '/vrm-files/vrma-1/motion.vrma');
+    assert.equal(vrmaOnlyDraft.rig.bvh?.url, '/vrm-files/vrma-1/motion.bvh');
+    assert.equal(vrmaOnlyDraft.rig.thumbnail?.url, '/vrm-files/rig-1/thumbnail.jpg');
+    assert.equal(vrmaOnlyDraft.rig.durationSec, 18.4);
+    assert.equal(vrmaOnlyDraft.rig.fps, 24);
+    assert.equal(vrmaOnlyDraft.rig.sourceUrl, 'https://www.youtube.com/shorts/abcdefghijk');
+
     const personaDraft = extractAssetDraftFromJob({
       jobId: 'job-persona',
       title: '[외형·보이스] 하늘 5시안',

@@ -464,7 +464,8 @@ export function extractAssetDraftFromJob(params: {
     asNonEmptyString(meta.video_url) ??
     media.find((m) => m.type === 'video')?.url ??
     null;
-  const rigThumbUrl = rigViewer?.thumbnailUrl ?? illustrations[0]?.url ?? null;
+  const rigThumbUrl =
+    rigViewer?.thumbnailUrl ?? asNonEmptyString(meta.thumbnail_url) ?? illustrations[0]?.url ?? null;
 
   // Extract Camera / Stage fields
   const cameraTimeline = holoboxEmbed?.cameraTimeline ?? null;
@@ -542,14 +543,14 @@ export function extractAssetDraftFromJob(params: {
       video: videoUrl ? { url: videoUrl, label: '원본 쇼츠 영상' } : null,
       rigData: rigDataUrl ? { url: rigDataUrl, label: '리깅 데이터 JSON', mime_type: 'application/json' } : null,
       thumbnail: rigThumbUrl ? { url: rigThumbUrl, label: '썸네일' } : null,
-      durationSec: rigViewer?.durationSec ?? null,
-      fps: rigViewer?.fps ?? null,
+      durationSec: rigViewer?.durationSec ?? asFiniteNumber(meta.duration_sec),
+      fps: rigViewer?.fps ?? asFiniteNumber(meta.fps),
       estimatedBpm: rigViewer?.estimatedBpm ?? asFiniteNumber(meta.estimated_bpm),
-      hasBody: rigViewer?.hasBody ?? true,
-      hasFace: rigViewer?.hasFace ?? true,
+      hasBody: rigViewer?.hasBody ?? (meta.has_body !== false),
+      hasFace: rigViewer?.hasFace ?? (meta.has_face !== false),
       bodyDetectionRate: rigViewer?.bodyDetectionRate ?? asFiniteNumber(meta.body_detection_rate),
       faceDetectionRate: rigViewer?.faceDetectionRate ?? asFiniteNumber(meta.face_detection_rate),
-      sourceUrl: rigViewer?.sourceUrl ?? null,
+      sourceUrl: rigViewer?.sourceUrl ?? asNonEmptyString(meta.source_url),
     },
     camera: {
       cameraTimeline,
