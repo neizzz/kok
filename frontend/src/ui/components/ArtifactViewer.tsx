@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Code2, Eye, Pencil } from 'lucide-react';
@@ -8,31 +7,31 @@ import {
 } from '../../domain/entities/artifact.ts';
 import { HoloboxStageEmbed } from './HoloboxStageEmbed.tsx';
 
+export type ArtifactViewTab = 'preview' | 'edit' | 'json';
+
 interface ArtifactViewerProps {
   artifact: ArtifactPayload;
   sourceName?: string;
   jobTitle?: string;
   editable?: boolean;
+  tab: ArtifactViewTab;
+  onTabChange: (tab: ArtifactViewTab) => void;
   onChange?: (updated: ArtifactPayload) => void;
 }
 
-export function ArtifactViewer({
-  artifact,
-  sourceName,
-  jobTitle,
-  editable = false,
+export function ArtifactTabSwitcher({
+  tab,
+  editable,
   onChange,
-}: ArtifactViewerProps) {
-  const [tab, setTab] = useState<'preview' | 'edit' | 'json'>('preview');
-  const holoboxEmbed = extractHoloboxEmbed(
-    { source_name: sourceName, title: jobTitle },
-    artifact,
-  );
-
-  const tabBtn = (key: 'preview' | 'edit' | 'json', label: string, icon: React.ReactNode) => (
+}: {
+  tab: ArtifactViewTab;
+  editable: boolean;
+  onChange: (tab: ArtifactViewTab) => void;
+}) {
+  const tabBtn = (key: ArtifactViewTab, label: string, icon: React.ReactNode) => (
     <button
       type="button"
-      onClick={() => setTab(key)}
+      onClick={() => onChange(key)}
       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
         tab === key
           ? 'bg-ink text-paper shadow-xs'
@@ -45,20 +44,32 @@ export function ArtifactViewer({
   );
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gold-deep">
-          산출물 · {artifact.content_type}
-        </div>
-        <div className="flex flex-wrap items-center gap-1 bg-white p-1 rounded-lg border border-line">
-          {tabBtn('preview', '미리보기', <Eye className="w-3.5 h-3.5" />)}
-          {editable && tabBtn('edit', '인라인 수정', <Pencil className="w-3.5 h-3.5" />)}
-          {tabBtn('json', 'Raw JSON', <Code2 className="w-3.5 h-3.5" />)}
-        </div>
-      </div>
+    <div className="inline-flex items-center gap-1 bg-white p-1 rounded-lg border border-line">
+      {tabBtn('preview', '미리보기', <Eye className="w-3.5 h-3.5" />)}
+      {editable && tabBtn('edit', '인라인 수정', <Pencil className="w-3.5 h-3.5" />)}
+      {tabBtn('json', 'Raw JSON', <Code2 className="w-3.5 h-3.5" />)}
+    </div>
+  );
+}
 
-      <div>
-        {tab === 'preview' && (
+export function ArtifactViewer({
+  artifact,
+  sourceName,
+  jobTitle,
+  editable = false,
+  tab,
+  onTabChange,
+  onChange,
+}: ArtifactViewerProps) {
+  const holoboxEmbed = extractHoloboxEmbed(
+    { source_name: sourceName, title: jobTitle },
+    artifact,
+  );
+  const activeTab: ArtifactViewTab = tab === 'edit' && !editable ? 'preview' : tab;
+
+  return (
+    <div>
+        {activeTab === 'preview' && (
           <div className="space-y-5">
             {holoboxEmbed && (
               <HoloboxStageEmbed config={holoboxEmbed} variant="detail" />
@@ -112,26 +123,10 @@ export function ArtifactViewer({
               </pre>
             )}
 
-            {artifact.metadata && Object.keys(artifact.metadata).length > 0 && (
-              <div className="pt-4 border-t border-white/15">
-                <div className="text-xs font-medium text-paper/60 mb-2">메타데이터</div>
-                <div className="flex flex-wrap gap-2">
-                  {Object.entries(artifact.metadata).map(([k, v]) => (
-                    <span
-                      key={k}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-soft text-xs text-body"
-                    >
-                      <span className="font-semibold text-muted">{k}:</span>
-                      <span>{typeof v === 'object' ? JSON.stringify(v) : String(v ?? '-')}</span>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         )}
 
-        {tab === 'edit' && editable && onChange && (
+        {activeTab === 'edit' && editable && onChange && (
           <div className="space-y-4">
             <div>
               <label className="block text-xs font-medium text-paper/70 mb-1">제목</label>
@@ -156,12 +151,11 @@ export function ArtifactViewer({
           </div>
         )}
 
-        {tab === 'json' && (
+        {activeTab === 'json' && (
           <pre className="bg-charcoal text-soft p-4 rounded-lg text-xs overflow-x-auto leading-relaxed">
             {JSON.stringify(artifact, null, 2)}
           </pre>
         )}
-      </div>
     </div>
   );
 }

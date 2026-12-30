@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
+import { Link, useNavigationType, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
   Bookmark,
   FolderKanban,
@@ -21,6 +20,7 @@ import {
 } from '../../domain/entities/job.ts';
 import { getProjectColorOption, type Project } from '../../domain/entities/project.ts';
 import { useAppServices } from '../app/AppServicesContext.tsx';
+import { BackButton } from '../components/BackButton.tsx';
 import { JobStatusBadge } from '../components/StatusBadge.tsx';
 
 const STATUS_OPTIONS: Array<{ key: '' | JobStatus; label: string }> = [
@@ -39,7 +39,6 @@ const STATUS_LABEL_MAP = Object.fromEntries(
 
 export function SavedPage() {
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const navigationType = useNavigationType();
   const { useCases, clock } = useAppServices();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -250,14 +249,7 @@ export function SavedPage() {
     <div className="max-w-3xl mx-auto space-y-3">
       <div className="flex items-center justify-between">
         {navigationType === 'PUSH' ? (
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="-ml-2 p-2 rounded-lg text-paper/70 hover:bg-white/10 transition-colors"
-            aria-label="피드로 돌아가기"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
+          <BackButton to="/" label="피드로 돌아가기" />
         ) : (
           <span />
         )}

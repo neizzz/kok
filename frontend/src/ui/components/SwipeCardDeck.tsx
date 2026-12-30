@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Bookmark,
   ChevronLeft,
   ChevronRight,
   Loader2,
+  Moon,
   Trash2,
 } from 'lucide-react';
 import { buildCardPreview, formatRelativeTime } from '../../domain/entities/artifact.ts';
@@ -29,6 +30,8 @@ export interface SwipeDeckItem {
 interface SwipeCardDeckProps {
   items: SwipeDeckItem[];
   skippedCount: number;
+  runningCount: number;
+  queuedCount: number;
   now: Date;
   isSubmitting: boolean;
   onDecide: (item: SwipeDeckItem, action: SwipeDecisionAction) => void;
@@ -56,7 +59,7 @@ function CardFace({
   const projectColor = item.project ? getProjectColorOption(item.project.color) : null;
 
   return (
-    <div className="flex-1 min-h-0 overflow-hidden px-4 pt-4 pb-3 space-y-3">
+    <div className="flex flex-col flex-1 min-h-0 overflow-hidden px-4 pt-4 pb-3 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="inline-flex items-center px-2 py-0.5 rounded bg-gold-tint text-[10px] font-bold tracking-wide text-gold-deep shrink-0">
@@ -151,6 +154,7 @@ function CardFace({
         )
       )}
 
+      <div className="flex-1 min-h-0 space-y-3">
       {item.isLoadingDetail ? (
         <div className="py-6 flex items-center justify-center gap-2 text-xs text-faint">
           <Loader2 className="w-4 h-4 animate-spin" />
@@ -169,6 +173,20 @@ function CardFace({
         <p className="text-sm text-faint py-2">
           요약 본문이 없습니다. 카드를 눌러 상세 화면에서 전체 컨텐츠를 확인하세요.
         </p>
+      )}
+      </div>
+
+      {preview.tags.length > 0 && (
+        <div className="shrink-0 pt-2 mt-auto flex flex-wrap gap-1.5 border-t border-soft">
+          {preview.tags.slice(0, 6).map((tag) => (
+            <span
+              key={tag}
+              className="inline-flex items-center px-1.5 py-0.5 rounded bg-soft text-[10px] font-medium text-muted"
+            >
+              #{tag}
+            </span>
+          ))}
+        </div>
       )}
 
       {preview.tags.length > 0 && (
@@ -214,6 +232,8 @@ function CardSkeleton() {
 export function SwipeCardDeck({
   items,
   skippedCount,
+  runningCount,
+  queuedCount,
   now,
   isSubmitting,
   onDecide,
@@ -223,10 +243,9 @@ export function SwipeCardDeck({
   const navigate = useNavigate();
   const activeItem = items[0];
   const remainingCount = Math.max(0, items.length - 1);
-  // 내비 배지(stats.waiting_review)와 같은 의미: 현재 카드·건너뛴 카드 포함 전체 검토 대기 건수
-  const totalWaitingCount = items.length + skippedCount;
 
   const [dragX, setDragX] = useState(0);
+  const [statusIdx, setStatusIdx] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [exitAction, setExitAction] = useState<'approve' | 'discard' | null>(null);
   const [activeMediaIdx, setActiveMediaIdx] = useState(0);
@@ -256,6 +275,35 @@ export function SwipeCardDeck({
       }
     };
   }, []);
+
+  const statusItems = [
+    runningCount > 0
+      ? {
+          key: 'running',
+          to: '/saved?view=all&status=running',
+          label: `진행 ${runningCount}건`,
+          cls: 'border-sea-line bg-sea-tint text-sea',
+          icon: <Loader2 className="w-3 h-3 animate-spin" />,
+        }
+      : null,
+    queuedCount > 0
+      ? {
+          key: 'queued',
+          to: '/saved?view=all&status=queued',
+          label: `예약 ${queuedCount}건`,
+          cls: 'border-gold-line bg-gold-tint text-gold-deep',
+          icon: <Moon className="w-3 h-3" />,
+        }
+      : null,
+  ].filter((s): s is NonNullable<typeof s> => s !== null);
+
+  useEffect(() => {
+    if (statusItems.length < 2) return;
+    const timer = window.setInterval(() => {
+      setStatusIdx((i) => (i + 1) % statusItems.length);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  });
 
   const canApprove = canExecuteAction(activeItem?.pendingCheckpoint, 'approve');
   const canDiscard = canExecuteAction(activeItem?.pendingCheckpoint, 'discard');
@@ -396,40 +444,59 @@ export function SwipeCardDeck({
   return (
     <div className="w-full max-w-md mx-auto flex-1 sm:flex-none flex flex-col items-center">
       <div className="relative mb-2 w-full flex items-center justify-center gap-2">
-        {skippedCount > 0 && (
-          <button
-            type="button"
-            disabled={!canInteract}
-            onClick={onRestorePrevious}
-            className="absolute left-0 inline-flex items-center gap-0.5 h-8 px-2.5 text-[11px] font-semibold text-paper/70 hover:text-gold transition-colors disabled:opacity-40"
-            title="건너뛴 카드로 복귀"
-          >
-            <ChevronLeft className="w-3.5 h-3.5" />
-            이전 {skippedCount}
-          </button>
+        {(statusItems.length > 0 || skippedCount > 0) && (
+          <div className="absolute left-0 flex items-center gap-1">
+            {statusItems.length > 0 && (
+              <Link
+                key={statusItems[statusIdx % statusItems.length]?.key}
+                to={statusItems[statusIdx % statusItems.length]?.to ?? '/'}
+                className={`rotating-status inline-flex items-center gap-1 h-7 px-2 rounded-full border text-[11px] font-semibold transition-colors ${
+                  statusItems[statusIdx % statusItems.length]?.cls ?? ''
+                }`}
+              >
+                {statusItems[statusIdx % statusItems.length]?.icon}
+                {statusItems[statusIdx % statusItems.length]?.label}
+              </Link>
+            )}
+            {skippedCount > 0 && (
+              <button
+                type="button"
+                disabled={!canInteract}
+                onClick={onRestorePrevious}
+                className="inline-flex items-center gap-0.5 h-8 px-2.5 text-[11px] font-semibold text-paper/70 hover:text-gold transition-colors disabled:opacity-40"
+                title="건너뛴 카드로 복귀"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                이전 {skippedCount}
+              </button>
+            )}
+          </div>
         )}
-        {remainingCount > 0 ? (
-          <>
-            <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">
-              Feed
-            </span>
-            <span className="text-xs font-medium text-paper/70">
-              검토 대기 <span className="font-bold text-paper">{totalWaitingCount}건</span>
-              <span className="mx-1.5 text-paper/40">·</span>
-              {skippedCount + 1} / {totalWaitingCount}
-            </span>
-          </>
-        ) : (
-          <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">
-            Last Card
-          </span>
-        )}
-        {items.length > 1 && (
+        <span className="text-xs font-medium tracking-wide text-paper/60">
+          {remainingCount > 0 ? (
+            <>
+              남은 피드 <span className="text-sm font-extrabold text-gold">{remainingCount}</span>개
+            </>
+          ) : (
+            '마지막 피드'
+          )}
+        </span>
+        {items.length > 1 ? (
           <button
             type="button"
             disabled={!canInteract}
             onClick={onSkipNext}
             className="absolute right-0 inline-flex items-center gap-0.5 h-8 px-2.5 text-[11px] font-semibold text-paper/70 hover:text-gold transition-colors disabled:opacity-40"
+            title="다음 카드로 넘기기"
+          >
+            건너뛰기
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled
+            className="absolute right-0 inline-flex items-center gap-0.5 h-8 px-2.5 text-[11px] font-semibold text-paper/70 opacity-40"
             title="다음 카드로 넘기기"
           >
             건너뛰기

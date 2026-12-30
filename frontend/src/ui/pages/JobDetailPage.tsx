@@ -1,28 +1,30 @@
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
-  ArrowLeft,
-  Bookmark,
   Clock,
   ExternalLink,
   FolderKanban,
   GitBranch,
   RefreshCw,
-  Trash2,
 } from 'lucide-react';
 import { getProjectColorOption } from '../../domain/entities/project.ts';
 import { useAppServices } from '../app/AppServicesContext.tsx';
-import { ArtifactViewer } from '../components/ArtifactViewer.tsx';
-import { DecisionPanel } from '../components/DecisionPanel.tsx';
+import { ArtifactViewer, ArtifactTabSwitcher, type ArtifactViewTab } from '../components/ArtifactViewer.tsx';
+import { BackButton } from '../components/BackButton.tsx';
+import { BottomSheet } from '../components/BottomSheet.tsx';
+import { DecisionPanel, NextStepsPanel } from '../components/DecisionPanel.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
-import { CheckpointStatusBadge, JobStatusBadge } from '../components/StatusBadge.tsx';
+import { JobStatusBadge } from '../components/StatusBadge.tsx';
 import { useJobReview } from '../hooks/useJobReview.ts';
 
 export function JobDetailPage() {
   const { jobId } = useParams<{ jobId: string }>();
   const navigate = useNavigate();
   const { useCases } = useAppServices();
+  const [artifactTab, setArtifactTab] = useState<ArtifactViewTab>('preview');
+  const [nextSheetOpen, setNextSheetOpen] = useState(false);
 
   const review = useJobReview(jobId, (childJobId) => navigate(`/jobs/${childJobId}`));
 
@@ -54,35 +56,41 @@ export function JobDetailPage() {
   const currentProjectColor = currentProject
     ? getProjectColorOption(currentProject.color)
     : null;
+  const metadataEntries = Object.entries(review.displayArtifact?.metadata ?? {});
+  const hasSidebar = job.child_jobs.length > 0 || (job.checkpoints.length === 0 && job.status === 'running');
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
       <div className="flex items-center gap-2 text-xs text-paper/55">
-        <Link
+        <BackButton
           to={job.status === 'completed' ? '/saved' : '/'}
-          className="inline-flex items-center gap-1 hover:text-paper"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          {job.status === 'completed' ? '저장함' : '컨텐츠 피드'}
-        </Link>
+          label={job.status === 'completed' ? '저장함으로 돌아가기' : '컨텐츠 피드로 돌아가기'}
+        />
         {job.parent_job_id && (
-          <>
-            <span>/</span>
-            <Link
+          <Link
               to={`/jobs/${job.parent_job_id}`}
               className="inline-flex items-center gap-1 text-gold-deep hover:underline"
             >
               <GitBranch className="w-3 h-3" />
               원본 컨텐츠로 이동
             </Link>
-          </>
         )}
       </div>
 
       <PageHeader
-        eyebrow="KOK · Content"
         title={<span className="break-words">{job.title}</span>}
-        meta={<JobStatusBadge status={job.status} />}
+        meta={
+          <span className="inline-flex items-center gap-2.5 flex-wrap">
+            <JobStatusBadge status={job.status} />
+            {review.displayArtifact && (
+              <ArtifactTabSwitcher
+                tab={artifactTab}
+                editable={review.isViewingPending}
+                onChange={setArtifactTab}
+              />
+            )}
+          </span>
+        }
         actions={
           <div className="flex flex-wrap items-center justify-end gap-2">
             {job.n8n_execution_id && (
@@ -133,149 +141,60 @@ export function JobDetailPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="order-2 lg:order-1 lg:col-span-4 space-y-4">
-          <div className="bg-white rounded-lg border border-line p-5 space-y-3">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gold-deep">
-              정보
-            </div>
-            <dl className="space-y-3 text-xs">
-              <div className="flex items-center justify-between gap-3">
-                <dt className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">
-                  프로젝트
-                </dt>
-                <dd className="min-w-0 flex items-center justify-end gap-1.5">
-                  {currentProjectColor ? (
-                    <span className={`w-2 h-2 rounded-full shrink-0 ${currentProjectColor.dotClass}`} />
-                  ) : (
-                    <FolderKanban className="w-3.5 h-3.5 text-faint shrink-0" />
-                  )}
-                  <select
-                    aria-label="컨텐츠 프로젝트 선택"
-                    value={currentProject ? currentProject.id : ''}
-                    disabled={review.isAssigningProject}
-                    onChange={(e) => {
-                      const nextId = e.target.value || null;
-                      const nextName = nextId
-                        ? projects.find((p) => p.id === nextId)?.name
-                        : undefined;
-                      review.assignProject(nextId, nextName);
-                    }}
-                    className="max-w-[170px] rounded border border-line bg-white px-2 py-1 text-xs font-medium text-body hover:border-line-soft focus:border-gold focus:outline-none disabled:opacity-50"
-                  >
-                    <option value="">미분류</option>
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">
-                  소스
-                </dt>
-                <dd className="text-right font-medium text-gold-deep truncate">
-                  {job.source_name}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">
-                  생성
-                </dt>
-                <dd className="text-right text-body">
-                  {new Date(job.created_at).toLocaleString('ko-KR')}
-                </dd>
-              </div>
-              {job.n8n_execution_id && (
-                <div className="flex items-center justify-between gap-3">
-                  <dt className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">
-                    실행
-                  </dt>
-                  <dd className="text-right font-mono text-body">#{job.n8n_execution_id}</dd>
+      <div className={hasSidebar ? 'grid grid-cols-1 lg:grid-cols-12 gap-6 items-start' : ''}>
+        {hasSidebar && (
+          <div className="order-2 lg:order-1 lg:col-span-4 space-y-4">
+            {job.child_jobs.length > 0 && (
+              <div className="bg-white rounded-lg border border-line shadow-xs p-5 space-y-2.5">
+                <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gold-deep">
+                  실행된 다음 단계 ({job.child_jobs.length})
                 </div>
-              )}
-            </dl>
-          </div>
-
-          {job.child_jobs.length > 0 && (
-            <div className="bg-white rounded-lg border border-line shadow-xs p-5 space-y-2.5">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gold-deep">
-                실행된 다음 단계 ({job.child_jobs.length})
-              </div>
-              <div className="space-y-2">
-                {job.child_jobs.map((child) => (
-                  <Link
-                    key={child.id}
-                    to={`/jobs/${child.id}`}
-                    className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-line hover:border-gold-line-strong hover:bg-cream transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-ink truncate">
-                        {child.title}
-                      </div>
-                      <div className="text-[11px] text-muted">
-                        {new Date(child.created_at).toLocaleString('ko-KR')}
-                      </div>
-                    </div>
-                    <JobStatusBadge status={child.status} />
-                  </Link>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {job.checkpoints.length > 0 && (
-            <div className="bg-white rounded-lg border border-line shadow-xs p-5 space-y-3">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gold-deep">
-                검토 이력 ({job.checkpoints.length})
-              </div>
-              <div className="space-y-2">
-                {job.checkpoints.map((cp) => {
-                  const active = review.selectedCp?.id === cp.id;
-                  return (
-                    <button
-                      key={cp.id}
-                      type="button"
-                      onClick={() => review.selectCheckpoint(cp)}
-                      className={`w-full text-left p-3 rounded-lg border transition-colors ${
-                        active
-                          ? 'border-ink bg-gold-tint/50'
-                          : 'border-line hover:bg-cream'
-                      }`}
+                <div className="space-y-2">
+                  {job.child_jobs.map((child) => (
+                    <Link
+                      key={child.id}
+                      to={`/jobs/${child.id}`}
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-line hover:border-gold-line-strong hover:bg-cream transition-colors"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-ink">
-                          v{cp.version} · {cp.step_name}
-                        </span>
-                        <CheckpointStatusBadge status={cp.status} />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-ink truncate">
+                          {child.title}
+                        </div>
+                        <div className="text-[11px] text-muted">
+                          {new Date(child.created_at).toLocaleString('ko-KR')}
+                        </div>
                       </div>
-                      <div className="text-[11px] text-muted mt-1">
-                        {new Date(cp.created_at).toLocaleString('ko-KR')}
-                      </div>
-                    </button>
-                  );
-                })}
+                      <JobStatusBadge status={child.status} />
+                    </Link>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {job.checkpoints.length === 0 && job.status === 'running' && (
-            <div className="bg-white rounded-lg border border-line shadow-xs p-5 text-xs text-muted flex items-center gap-2">
-              <Clock className="w-4 h-4 text-faint" />
-              n8n에서 컨텐츠를 처리 중입니다...
-            </div>
-          )}
-        </div>
+            {job.checkpoints.length === 0 && job.status === 'running' && (
+              <div className="bg-white rounded-lg border border-line shadow-xs p-5 text-xs text-muted flex items-center gap-2">
+                <Clock className="w-4 h-4 text-faint" />
+                n8n에서 컨텐츠를 처리 중입니다...
+              </div>
+            )}
+          </div>
+        )}
 
-        <div className="order-1 lg:order-2 lg:col-span-8 space-y-5">
+        <div
+          className={
+            hasSidebar
+              ? 'order-1 lg:order-2 lg:col-span-8 space-y-5'
+              : 'space-y-5'
+          }
+        >
           {review.displayArtifact ? (
             <ArtifactViewer
               artifact={review.displayArtifact}
               sourceName={job.source_name}
               jobTitle={job.title}
               editable={review.isViewingPending}
+              tab={artifactTab}
+              onTabChange={setArtifactTab}
               onChange={review.updateDraftArtifact}
             />
           ) : (
@@ -294,51 +213,100 @@ export function JobDetailPage() {
             isDiscarding={review.isDiscarding}
             onDecision={review.submitDecision}
             onDiscardJob={review.discardJob}
-            nextSteps={job.next_steps}
-            isTriggeringNextSteps={review.isTriggeringNextSteps}
-            onTriggerNextSteps={review.triggerNextSteps}
+            onOpenNextSteps={() => setNextSheetOpen(true)}
           />
 
-          {review.isViewingPending && <div aria-hidden="true" className="h-20 lg:hidden" />}
         </div>
       </div>
 
-      {review.isViewingPending && review.pendingCp && (
-        <div className="fixed inset-x-0 bottom-[calc(4.9rem+env(safe-area-inset-bottom))] z-20 lg:hidden px-3">
-          <div className="mx-auto max-w-md flex items-center gap-2 rounded-xl border border-gold-line bg-white/95 backdrop-blur shadow-xl shadow-ink/10 p-2 pl-3.5">
-            <div className="min-w-0 flex-1">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gold-deep">
-                검토 대기
-              </div>
-              <div className="text-xs font-bold text-ink truncate">
-                {review.pendingCp.step_name}
-              </div>
-            </div>
-            <button
-              type="button"
-              disabled={review.isSubmittingDecision}
-              onClick={() => {
-                if (window.confirm('이 컨텐츠를 버리시겠습니까?')) {
-                  review.submitDecision('discard');
-                }
-              }}
-              className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-full border border-clay-line text-clay hover:bg-clay hover:text-white disabled:opacity-40 text-xs font-semibold transition-colors"
-            >
-              <Trash2 className="w-4 h-4" />
-              버리기
-            </button>
-            <button
-              type="button"
-              disabled={review.isSubmittingDecision}
-              onClick={() => review.submitDecision('approve')}
-              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-ink hover:bg-brick disabled:opacity-40 text-paper text-xs font-semibold transition-colors"
-            >
-              <Bookmark className="w-4 h-4 fill-current" />
-              저장
-            </button>
+      <section className="space-y-3 pt-1">
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs rounded-lg border border-line bg-white p-4">
+          <div className="flex items-center justify-between gap-3">
+            <dt className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">
+              프로젝트
+            </dt>
+            <dd className="min-w-0 flex items-center justify-end gap-1.5">
+              {currentProjectColor ? (
+                <span className={`w-2 h-2 rounded-full shrink-0 ${currentProjectColor.dotClass}`} />
+              ) : (
+                <FolderKanban className="w-3.5 h-3.5 text-faint shrink-0" />
+              )}
+              <select
+                aria-label="컨텐츠 프로젝트 선택"
+                value={currentProject ? currentProject.id : ''}
+                disabled={review.isAssigningProject}
+                onChange={(e) => {
+                  const nextId = e.target.value || null;
+                  const nextName = nextId
+                    ? projects.find((p) => p.id === nextId)?.name
+                    : undefined;
+                  review.assignProject(nextId, nextName);
+                }}
+                className="max-w-[170px] rounded border border-line bg-white px-2 py-1 text-xs font-medium text-body hover:border-line-soft focus:border-gold focus:outline-none disabled:opacity-50"
+              >
+                <option value="">미분류</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </dd>
           </div>
-        </div>
-      )}
+          <div className="flex items-center justify-between gap-3">
+            <dt className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">
+              소스
+            </dt>
+            <dd className="text-right font-medium text-gold-deep truncate">{job.source_name}</dd>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <dt className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">
+              생성
+            </dt>
+            <dd className="text-right text-body">
+              {new Date(job.created_at).toLocaleString('ko-KR')}
+            </dd>
+          </div>
+          {job.n8n_execution_id && (
+            <div className="flex items-center justify-between gap-3">
+              <dt className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">
+                실행
+              </dt>
+              <dd className="text-right font-mono text-body">#{job.n8n_execution_id}</dd>
+            </div>
+          )}
+        </dl>
+
+        {metadataEntries.length > 0 && (
+          <div>
+            <div className="text-xs font-medium text-paper/60 mb-2">메타데이터</div>
+            <div className="flex flex-wrap gap-2">
+              {metadataEntries.map(([k, v]) => (
+                <span
+                  key={k}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-soft text-xs text-body"
+                >
+                  <span className="font-semibold text-muted">{k}:</span>
+                  <span>{typeof v === 'object' ? JSON.stringify(v) : String(v ?? '-')}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      <BottomSheet
+        open={nextSheetOpen}
+        onClose={() => setNextSheetOpen(false)}
+        title="다음 단계 실행"
+      >
+        <NextStepsPanel
+          nextSteps={job.next_steps}
+          isWaiting={job.status === 'waiting_review' && Boolean(review.pendingCp)}
+          isTriggeringNextSteps={review.isTriggeringNextSteps}
+          onTriggerNextSteps={review.triggerNextSteps}
+        />
+      </BottomSheet>
     </div>
   );
 }

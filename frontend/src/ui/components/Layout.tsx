@@ -90,12 +90,14 @@ export function Layout() {
                     isActive ? 'bg-white text-ink' : ''
                   }`}
                 >
-                  <Home className="w-5 h-5" />
-                  {waitingCount > 0 && (
-                    <span className="absolute -top-1.5 -right-0.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-gold text-ink">
-                      {waitingCount > 99 ? '99+' : waitingCount}
-                    </span>
-                  )}
+                  <span className="relative">
+                    <Home className="w-5 h-5" />
+                    {waitingCount > 0 && (
+                      <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-gold text-ink">
+                        {waitingCount > 99 ? '99+' : waitingCount}
+                      </span>
+                    )}
+                  </span>
                 </span>
                 <span>피드</span>
               </>
@@ -115,12 +117,14 @@ export function Layout() {
                     isActive ? 'bg-white text-ink' : ''
                   }`}
                 >
-                  <Bookmark className="w-5 h-5" />
-                  {savedCount > 0 && (
-                    <span className="absolute -top-1.5 -right-0.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-gold text-ink">
-                      {savedCount > 99 ? '99+' : savedCount}
-                    </span>
-                  )}
+                  <span className="relative">
+                    <Bookmark className="w-5 h-5" />
+                    {savedCount > 0 && (
+                      <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-gold text-ink">
+                        {savedCount > 99 ? '99+' : savedCount}
+                      </span>
+                    )}
+                  </span>
                 </span>
                 <span>저장함</span>
               </>

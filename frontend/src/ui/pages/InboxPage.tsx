@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bookmark, CheckCircle2, ExternalLink, Loader2, Moon } from 'lucide-react';
+import { Bookmark, CheckCircle2, ExternalLink, Loader2 } from 'lucide-react';
 import { computeSwipeQueue, findPendingCheckpoint, type SwipeDecisionAction } from '../../domain/entities/job.ts';
 import { useAppServices } from '../app/AppServicesContext.tsx';
 import { SwipeCardDeck, type SwipeDeckItem } from '../components/SwipeCardDeck.tsx';
@@ -116,29 +116,6 @@ export function InboxPage() {
         hasDeck ? 'justify-start' : 'justify-center py-2'
       }`}
     >
-      {(runningCount > 0 || queuedCount > 0) && (
-        <div className="mb-2.5 flex flex-wrap items-center justify-center gap-2">
-          {runningCount > 0 && (
-            <Link
-              to="/saved?view=all&status=running"
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded border border-sea-line bg-sea-tint hover:bg-sea-tint text-xs font-medium text-sea transition-colors"
-            >
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              진행 중인 작업 {runningCount}건
-            </Link>
-          )}
-          {queuedCount > 0 && (
-            <Link
-              to="/saved?view=all&status=queued"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-gold-line bg-cream hover:bg-gold-tint text-xs font-semibold text-gold-deep transition-colors"
-            >
-              <Moon className="w-3.5 h-3.5" />
-              새벽 예약 {queuedCount}건
-            </Link>
-          )}
-        </div>
-      )}
-
       {isLoading ? (
         <div className="py-20 flex flex-col items-center gap-3 text-sm text-muted">
           <Loader2 className="w-6 h-6 animate-spin text-faint" />
@@ -148,6 +125,8 @@ export function InboxPage() {
         <SwipeCardDeck
           items={deckItems}
           skippedCount={validSkippedIds.length}
+          runningCount={runningCount}
+          queuedCount={queuedCount}
           now={clock.now()}
           isSubmitting={decisionMut.isPending}
           onDecide={handleDecide}
