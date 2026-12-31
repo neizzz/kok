@@ -73,7 +73,8 @@
       ],
       "parameters": {
         "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\n\n// Apify 인증은 n8n Credentials (HTTP Bearer Auth)로 관리하며 코드/로그에 토큰을 두지 않습니다.\nconst useApify = inputs.use_apify !== false && payload.use_apify !== false;\n\nlet geoRaw = String(inputs.geo || '').trim().toUpperCase().replace(/[^A-Z]/g, '');\nif (!geoRaw) {\n  if (/미국|\\bus\\b/i.test(instruction)) geoRaw = 'US';\n  else if (/일본|\\bjp\\b/i.test(instruction)) geoRaw = 'JP';\n  else geoRaw = 'KR';\n}\nconst geo = geoRaw || 'KR';\nconst hl = geo === 'KR' ? 'ko' : geo === 'JP' ? 'ja' : 'en';\nconst ceid = geo === 'KR' ? 'KR:ko' : geo === 'JP' ? 'JP:ja' : 'US:en';\n\nconst focusKeyword = String(inputs.focus_keyword || '').trim();\nlet ageGroup = String(inputs.age_group || '').trim();\nif (!ageGroup) {\n  if (/10대\\s*위주|10대만|알파세대/i.test(instruction)) ageGroup = '10대 집중';\n  else if (/20대\\s*위주|20대만|대학생/i.test(instruction)) ageGroup = '20대 집중';\n  else if (/30대\\s*위주|30대만|직장인/i.test(instruction)) ageGroup = '30대 집중';\n  else ageGroup = '10~30대';\n}\n\nconst topN = Math.min(20, Math.max(5, Number(inputs.top_n || 12) || 12));\nconst fk = focusKeyword;\nconst dateBadge = new Date().toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' });\nconst nowKst = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });\n\n// 엔터테인먼트 · 소비문화 · 밈 등 유흥 소비 중심 수집 시드\nconst gtSeedTerms = geo === 'KR'\n  ? (fk ? [fk, `${fk} 밈`, `${fk} 쇼츠`, '요즘 밈', '팝업스토어'] : ['요즘 밈', '쇼츠 챌린지', '유행 디저트', '팝업스토어', '신조어'])\n  : (fk ? [fk, `${fk} meme`, `${fk} shorts`, 'viral trend', 'pop culture'] : ['viral meme', 'tiktok trend', 'viral snack', 'kpop challenge', 'internet slang']);\n\nconst ytApifyQueries = geo === 'KR'\n  ? (fk\n      ? [`${fk} 밈 쇼츠`, `${fk} 리뷰`, '요즘 유행 밈 쇼츠', '편의점 신상 디저트']\n      : ['요즘 유행 밈 쇼츠', '바이럴 챌린지 쇼츠', '편의점 신상 디저트 리뷰', '요즘 난리난 예능 아이돌'])\n  : (fk\n      ? [`${fk} meme shorts`, `${fk} viral`, 'trending meme shorts', 'viral snack review']\n      : ['trending meme shorts', 'viral dance challenge', 'viral food review', 'pop culture drama']);\n\n// 실시간 YouTube 검색 폴백 3종 (최근 1주일 관련성순 sp=EgIIAw%3D%3D — Shorts + 인기 영상 모두 고밀도 수집)\nconst ytLiveQuery1 = geo === 'KR'\n  ? (fk ? `${fk} 밈 쇼츠` : '요즘 밈 쇼츠')\n  : (fk ? `${fk} meme shorts` : 'viral meme shorts');\nconst ytLiveQuery2 = geo === 'KR'\n  ? (fk ? `${fk} 챌린지` : '유행 챌린지 아이돌')\n  : (fk ? `${fk} challenge` : 'viral dance challenge');\nconst ytLiveQuery3 = geo === 'KR'\n  ? (fk ? `${fk} 신상 리뷰` : '편의점 신상 리뷰')\n  : (fk ? `${fk} snack review` : 'viral snack review');\n\nconst sanitizeTag = (s) => String(s || '').replace(/[^0-9A-Za-z가-힣_]/g, '').slice(0, 24);\nconst baseIgTags = geo === 'KR'\n  ? ['요즘유행', '밈추천', '디저트맛집', '팝업스토어']\n  : ['viralmeme', 'trendingreels', 'viralfood', 'popculture'];\nconst igHashtags = fk && sanitizeTag(fk)\n  ? [sanitizeTag(fk), ...baseIgTags.slice(0, 3)]\n  : baseIgTags;\n\n// Google News RSS (최근 7일, 엔터·밈 / 소비문화·핫플 2트랙)\nconst gnewsQ1 = geo === 'KR'\n  ? (fk\n      ? `${fk} (밈 OR 쇼츠 OR 릴스 OR 예능 OR 아이돌 OR 게임 OR 웹툰) when:7d`\n      : '(밈 OR 유행어 OR 신조어 OR 쇼츠 OR 릴스 OR 챌린지 OR 아이돌 OR 예능 OR 드라마 OR 웹툰 OR 게임 OR 버튜버) when:7d')\n  : (fk\n      ? `${fk} (meme OR viral OR TikTok OR Shorts OR K-pop OR entertainment) when:7d`\n      : '(viral meme OR TikTok trend OR YouTube Shorts OR pop culture OR K-pop OR gaming trend) when:7d');\n\nconst gnewsQ2 = geo === 'KR'\n  ? (fk\n      ? `${fk} (팝업 OR 품절 OR 디저트 OR 편의점 신상 OR 굿즈 OR 핫플) when:7d`\n      : '(팝업스토어 OR 품절대란 OR 편의점 신상 OR 디저트 유행 OR 카페 핫플 OR 굿즈 OR 콜라보 OR 올리브영 OR MZ 소비) when:7d')\n  : (fk\n      ? `${fk} (pop-up OR viral snack OR merch OR fashion trend OR collab) when:7d`\n      : '(viral snack OR pop-up store OR sold out OR merch collab OR Gen Z fashion OR dessert trend) when:7d');\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    geo,\n    hl,\n    ceid,\n    dateBadge,\n    nowKst,\n    age_group: ageGroup,\n    top_n: topN,\n    focus_keyword: focusKeyword,\n    instruction,\n    routed_reason: routedReason,\n    project_name: String(inputs.project_name || '엔터·소비문화·밈 트렌드').trim(),\n    callback_base_url: String(payload.callback_base_url || 'http://host.docker.internal:24200').trim(),\n    callback_token: String(payload.callback_token || 'kok-dev-secret-change-me').trim(),\n    llm_url: String(inputs.llm_url || 'http://host.docker.internal:8080/v1/chat/completions').trim(),\n    llm_model: String(inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl').trim(),\n    use_apify: useApify,\n    rss_url: `https://trends.google.com/trending/rss?geo=${encodeURIComponent(geo)}`,\n    gnews_url_1: `https://news.google.com/rss/search?q=${encodeURIComponent(gnewsQ1)}&hl=${hl}&gl=${geo}&ceid=${encodeURIComponent(ceid)}`,\n    gnews_url_2: `https://news.google.com/rss/search?q=${encodeURIComponent(gnewsQ2)}&hl=${hl}&gl=${geo}&ceid=${encodeURIComponent(ceid)}`,\n    yt_live_url_1: `https://www.youtube.com/results?search_query=${encodeURIComponent(ytLiveQuery1)}&sp=EgIIAw%3D%3D`,\n    yt_live_url_2: `https://www.youtube.com/results?search_query=${encodeURIComponent(ytLiveQuery2)}&sp=EgIIAw%3D%3D`,\n    yt_live_url_3: `https://www.youtube.com/results?search_query=${encodeURIComponent(ytLiveQuery3)}&sp=EgIIAw%3D%3D`,\n    apify_gt_body: {\n      searchTerms: gtSeedTerms,\n      geo,\n      timeRange: 'now 7-d',\n      isMultiple: false,\n      maxItems: 10\n    },\n    apify_yt_body: {\n      searchQueries: ytApifyQueries,\n      maxResults: 6,\n      maxResultsShorts: 10,\n      maxResultStreams: 0,\n      sortingOrder: 'views',\n      dateFilter: 'week',\n      gl: geo,\n      hl\n    },\n    apify_tiktok_body: {\n      adsCountryCode: geo,\n      adsTimeRange: '7',\n      adsScrapeHashtags: true,\n      adsScrapeSounds: true,\n      resultsPerPage: 15\n    },\n    apify_ig_body: {\n      hashtags: igHashtags,\n      resultsType: 'reels',\n      resultsLimit: 18\n    }\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-gt-fetch-rss",
@@ -158,7 +159,8 @@
       ],
       "parameters": {
         "jsCode": "const params = $('Prepare Params & Targets').first().json;\n\nfunction decodeXml(str) {\n  return String(str || '')\n    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n    .replace(/&amp;/g, '&')\n    .replace(/&lt;/g, '<')\n    .replace(/&gt;/g, '>')\n    .replace(/&quot;/g, '\"')\n    .replace(/&apos;/g, \"'\")\n    .replace(/&#39;/g, \"'\")\n    .replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(Number(n)))\n    .trim();\n}\n\nfunction stripHtml(str) {\n  return decodeXml(str)\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/&nbsp;/gi, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n}\n\nfunction pickTag(block, tag) {\n  const re = new RegExp(`<${tag}[^>]*>([\\\\s\\\\S]*?)<\\\\/${tag}>`, 'i');\n  const m = block.match(re);\n  return m ? decodeXml(m[1]) : '';\n}\n\nfunction parseTrafficScore(traffic) {\n  const cleaned = String(traffic || '').replace(/[^0-9KMkm]/g, '').toUpperCase();\n  if (!cleaned) return 0;\n  if (cleaned.endsWith('M')) return Number(cleaned.slice(0, -1)) * 1_000_000;\n  if (cleaned.endsWith('K')) return Number(cleaned.slice(0, -1)) * 1_000;\n  return Number(cleaned) || 0;\n}\n\n// 비유흥·딱딱한 뉴스/정치/경제/사건사고 배제 필터\nconst NOISE_RE = /(날씨|기온|미세먼지|로또|당첨번호|부고|별세|사망|교통사고|화재|지진|태풍|검찰|경찰청|구속|재판|기소|국회|대통령|여당|야당|정당|선거|지자체|정부|산업은행|전용대출|대출|금융위|기재부|정책|예산|법안|메가프로젝트|청약|분양가|아파트|부동산|반도체|코스피|코스닥|나스닥|뉴욕증시|환율|금리|기준금리|영업이익|실적\\s*발표|공시|IPO|상장|관세|수출입|무역|전쟁|미사일|채용|공무원|입시|수능|B2B|클라우드|인수합병|M&A)/i;\n\nconst MEME_RE = /(밈|meme|신조어|유행어|짤|드립|쇼츠|shorts|릴스|reels|틱톡|tiktok|챌린지|challenge|패러디|병맛|웃긴|레전드|알고리즘|바이럴|유행|트렌드)/i;\nconst ENTER_RE = /(아이돌|케이팝|k-?pop|컴백|무대|콘서트|팬미팅|덕질|팬덤|예능|드라마|영화|넷플릭스|티빙|쿠팡플레이|디즈니|웹툰|애니|만화|버튜버|스트리머|유튜버|인플루언서|게임|롤|발로란트|스팀|음원|노래|커버|댄스|배우|가수|걸그룹|보이그룹)/i;\nconst CULTURE_RE = /(팝업|품절|오픈런|디저트|카페|편의점|신상|먹방|레시피|맛집|간식|음료|굿즈|콜라보|한정판|키링|인형|가챠|패션|코디|뷰티|올리브영|무신사|다이소|성수|홍대|더현대|플렉스|소비문화|소비|핫플|추천템|언박싱|리뷰)/i;\n\nfunction classifyFunDomain(text) {\n  const s = String(text || '');\n  if (MEME_RE.test(s)) return '밈·숏폼';\n  if (ENTER_RE.test(s)) return '엔터테인먼트';\n  if (CULTURE_RE.test(s)) return '소비문화·핫플';\n  return '기타';\n}\n\nfunction scoreFunRelevance(text) {\n  const s = String(text || '');\n  let score = 0;\n  if (MEME_RE.test(s)) score += 3;\n  if (ENTER_RE.test(s)) score += 3;\n  if (CULTURE_RE.test(s)) score += 3;\n  if (NOISE_RE.test(s)) score -= 6;\n  return score;\n}\n\nlet rssXml = '';\ntry { rssXml = String($('Fetch Google Trends RSS').first()?.json?.rssXml || ''); } catch {}\n\nconst rssBlocks = rssXml.match(/<item>[\\s\\S]*?<\\/item>/gi) || [];\nconst rssItems = rssBlocks.map((block) => {\n  const title = pickTag(block, 'title');\n  const traffic = pickTag(block, 'ht:approx_traffic') || '-';\n  const picture = pickTag(block, 'ht:picture');\n  const pictureSource = pickTag(block, 'ht:picture_source');\n  const newsBlocks = block.match(/<ht:news_item>[\\s\\S]*?<\\/ht:news_item>/gi) || [];\n  const news = newsBlocks.map((nb) => {\n    const nTitle = pickTag(nb, 'ht:news_item_title');\n    const nSnippet = stripHtml(pickTag(nb, 'ht:news_item_snippet'));\n    const nUrl = pickTag(nb, 'ht:news_item_url');\n    const nSource = pickTag(nb, 'ht:news_item_source');\n    const combinedNews = `${title} ${nTitle} ${nSnippet}`;\n    return {\n      title: nTitle,\n      snippet: nSnippet,\n      url: nUrl,\n      source: nSource,\n      domain: classifyFunDomain(combinedNews),\n      funScore: scoreFunRelevance(combinedNews)\n    };\n  }).filter((n) => n.title && n.url);\n\n  const combined = `${title} ${news.map((n) => `${n.title} ${n.snippet}`).join(' ')}`;\n  const domain = classifyFunDomain(combined);\n  const funScore = scoreFunRelevance(combined);\n  const isNoise = NOISE_RE.test(combined) && domain === '기타';\n  const boost = domain !== '기타' ? 2.5 : 0.4;\n  return {\n    title,\n    traffic,\n    domain,\n    funScore,\n    trafficScore: parseTrafficScore(traffic),\n    youthScore: (isNoise ? 0.05 : boost) * Math.max(100, parseTrafficScore(traffic)),\n    isNoise,\n    picture,\n    pictureSource,\n    news: news.slice(0, 2)\n  };\n}).filter((it) => it.title);\n\nconst funRss = rssItems\n  .filter((it) => !it.isNoise && it.domain !== '기타')\n  .sort((a, b) => b.youthScore - a.youthScore)\n  .slice(0, 10);\nconst nonNoiseRss = rssItems\n  .filter((it) => !it.isNoise)\n  .sort((a, b) => b.youthScore - a.youthScore)\n  .slice(0, 8);\nconst finalRss = funRss.length >= 1 ? funRss : nonNoiseRss;\n\nfunction parseGoogleNews(xml, trackLabel) {\n  const blocks = String(xml || '').match(/<item>[\\s\\S]*?<\\/item>/gi) || [];\n  return blocks.map((b) => {\n    const rawTitle = pickTag(b, 'title');\n    const link = pickTag(b, 'link');\n    const pubDate = pickTag(b, 'pubDate');\n    const source = pickTag(b, 'source');\n    const descRaw = pickTag(b, 'description');\n    const cleanTitle = source && rawTitle.endsWith(` - ${source}`)\n      ? rawTitle.slice(0, -(` - ${source}`.length)).trim()\n      : rawTitle;\n    let snippet = stripHtml(descRaw);\n    if (snippet === rawTitle || snippet === cleanTitle || snippet.length < 15) {\n      snippet = '';\n    }\n    const combined = `${cleanTitle} ${snippet}`;\n    const domain = classifyFunDomain(combined);\n    const funScore = scoreFunRelevance(combined);\n    return {\n      segment: trackLabel,\n      domain: domain === '기타' ? trackLabel : domain,\n      funScore,\n      title: cleanTitle,\n      snippet: snippet.slice(0, 240),\n      source,\n      url: link,\n      pubDate\n    };\n  }).filter((n) => n.title && n.url && !NOISE_RE.test(n.title));\n}\n\nlet newsXml1 = '';\nlet newsXml2 = '';\ntry { newsXml1 = String($('Fetch News RSS (Meme/Enter)').first()?.json?.newsXml1 || ''); } catch {}\ntry { newsXml2 = String($('Fetch News RSS (Culture/Hot)').first()?.json?.newsXml2 || ''); } catch {}\n\nconst seenNews = new Set();\nconst allParsedNews = [\n  ...parseGoogleNews(newsXml1, '밈·엔터'),\n  ...parseGoogleNews(newsXml2, '소비문화·핫플')\n].filter((n) => {\n  const key = n.title.replace(/\\s+/g, '').slice(0, 28);\n  if (seenNews.has(key)) return false;\n  seenNews.add(key);\n  return true;\n});\n\nconst prioritizedNews = allParsedNews\n  .sort((a, b) => b.funScore - a.funScore)\n  .slice(0, 14);\n\nconst heroItem = finalRss.find((it) => it.picture);\nconst heroMedia = heroItem\n  ? [{ type: 'image', url: heroItem.picture, caption: `${heroItem.title} (${heroItem.pictureSource || 'Google'})` }]\n  : [];\n\nconst hasData = finalRss.length > 0 || prioritizedNews.length > 0;\n\nreturn [{\n  json: {\n    source: 'google_trends',\n    label: 'Google',\n    status: hasData ? 'fallback_ok' : 'error',\n    mode: 'RSS + 엔터/소비 뉴스',\n    apify_status: 'not_used',\n    note: `RSS ${finalRss.length} · 기사 ${prioritizedNews.length}`,\n    has_feed: false,\n    feed_payload: null,\n    rss_items: finalRss,\n    rising_queries: [],\n    youth_news: prioritizedNews,\n    hero_media: heroMedia\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-if-apify-yt",
@@ -377,7 +379,8 @@
       ],
       "parameters": {
         "jsCode": "const params = $('Prepare Params & Targets').first().json;\nconst esc = (s) => String(s || '-').replace(/\\|/g, '/').replace(/\\r?\\n/g, ' ').trim();\n\nconst NOISE_RE = /(날씨|기온|미세먼지|부고|별세|사망|교통사고|화재|지진|태풍|검찰|구속|재판|국회|대통령|여당|야당|선거|청약|아파트|부동산|코스피|나스닥|환율|금리|영업이익|IPO|관세|전쟁|미사일|공무원|수능\\s*해설|코딩\\s*강의|파이썬\\s*기초)/i;\nconst MEME_RE = /(밈|meme|신조어|유행어|짤|드립|쇼츠|shorts|릴스|틱톡|챌린지|challenge|패러디|병맛|웃긴|레전드|웃참|바이럴|유행)/i;\nconst ENTER_RE = /(아이돌|케이팝|k-?pop|컴백|무대|콘서트|덕질|예능|드라마|영화|넷플릭스|웹툰|애니|버튜버|스트리머|게임|롤|발로란트|커버|댄스|노래|뮤비|mv|배우|가수|걸그룹|보이그룹)/i;\nconst CULTURE_RE = /(팝업|품절|오픈런|디저트|카페|편의점|신상|먹방|레시피|맛집|간식|굿즈|콜라보|한정판|키링|인형|가챠|패션|코디|뷰티|올리브영|무신사|다이소|성수|홍대|더현대|플렉스|핫플|언박싱|리뷰|꿀템|추천템)/i;\n\nfunction classifyFunDomain(text, bucket) {\n  const s = String(text || '');\n  if (MEME_RE.test(s)) return '밈·숏폼';\n  if (ENTER_RE.test(s)) return '엔터테인먼트';\n  if (CULTURE_RE.test(s)) return '소비문화·핫플';\n  if (bucket && /소비|신상|디저트|팝업/i.test(bucket)) return '소비문화·핫플';\n  if (bucket && /예능|아이돌|엔터/i.test(bucket)) return '엔터테인먼트';\n  return '밈·숏폼';\n}\n\nfunction parseViewNumber(val) {\n  if (typeof val === 'number' && Number.isFinite(val)) return val;\n  const s = String(val || '').replace(/,/g, '').trim();\n  if (!s) return 0;\n  const man = s.match(/([0-9.]+)\\s*만/);\n  if (man) return Math.round(Number(man[1]) * 10000);\n  const cheon = s.match(/([0-9.]+)\\s*천/);\n  if (cheon) return Math.round(Number(cheon[1]) * 1000);\n  const m = s.match(/([0-9.]+)\\s*M/i);\n  if (m) return Math.round(Number(m[1]) * 1000000);\n  const k = s.match(/([0-9.]+)\\s*K/i);\n  if (k) return Math.round(Number(k[1]) * 1000);\n  const digits = s.match(/(\\d+)/);\n  return digits ? Number(digits[1]) : 0;\n}\n\nfunction extractAssignedJson(html, varName) {\n  const text = String(html || '');\n  const idx = text.indexOf(varName);\n  if (idx === -1) return null;\n  const eqIdx = text.indexOf('=', idx);\n  if (eqIdx === -1) return null;\n  const start = text.indexOf('{', eqIdx);\n  if (start === -1) return null;\n  let depth = 0;\n  let inStr = false;\n  let escaped = false;\n  for (let i = start; i < text.length; i++) {\n    const ch = text[i];\n    if (inStr) {\n      if (escaped) escaped = false;\n      else if (ch === '\\\\') escaped = true;\n      else if (ch === '\"') inStr = false;\n    } else {\n      if (ch === '\"') inStr = true;\n      else if (ch === '{') depth += 1;\n      else if (ch === '}') {\n        depth -= 1;\n        if (depth === 0) {\n          try { return JSON.parse(text.slice(start, i + 1)); } catch { return null; }\n        }\n      }\n    }\n  }\n  return null;\n}\n\nfunction parseYtInitialData(html, bucket) {\n  const data = extractAssignedJson(html, 'ytInitialData');\n  if (!data) return [];\n  const out = [];\n  function walk(obj) {\n    if (!obj || typeof obj !== 'object') return;\n    if (obj.videoRenderer) {\n      const v = obj.videoRenderer;\n      const id = v.videoId || '';\n      const title = v.title?.runs?.map((r) => r.text).join('') || '';\n      const viewsText = v.viewCountText?.simpleText || v.shortViewCountText?.simpleText || '';\n      const published = v.publishedTimeText?.simpleText || '';\n      const channel = v.ownerText?.runs?.[0]?.text || '';\n      const length = v.lengthText?.simpleText || '';\n      const thumb = v.thumbnail?.thumbnails?.slice(-1)?.[0]?.url || '';\n      const snippetRuns = v.detailedMetadataSnippets?.[0]?.snippetText?.runs || [];\n      const description = snippetRuns.map((r) => r.text).join('').trim();\n      if (id && title) {\n        out.push({\n          id,\n          type: 'video',\n          bucket,\n          domain: classifyFunDomain(`${title} ${description}`, bucket),\n          title,\n          channel,\n          views: parseViewNumber(viewsText),\n          viewsText: viewsText || '-',\n          likes: 0,\n          published,\n          length,\n          description,\n          hashtags: [],\n          url: `https://www.youtube.com/watch?v=${id}`,\n          thumb\n        });\n      }\n    }\n    if (obj.shortsLockupViewModel) {\n      const s = obj.shortsLockupViewModel;\n      const title = s.overlayMetadata?.primaryText?.content || s.accessibilityText || '';\n      const rawSecondary = s.overlayMetadata?.secondaryText?.content || '';\n      const accViewsMatch = String(s.accessibilityText || '').match(/조회수\\s*[0-9.,]+\\s*(?:만|천)?회?|[0-9.,]+\\s*[KMkm]?\\s*views/i);\n      const viewsText = rawSecondary || (accViewsMatch ? accViewsMatch[0] : '');\n      const id = s.onTap?.innertubeCommand?.reelWatchEndpoint?.videoId\n        || String(s.entityId || '').replace('shorts-shelf-item-', '');\n      const thumb = s.thumbnail?.sources?.[0]?.url || '';\n      const cleanTitle = title.replace(/\\s*-\\s*Shorts 동영상 재생$/i, '').trim();\n      if (id && cleanTitle) {\n        out.push({\n          id,\n          type: 'short',\n          bucket,\n          domain: classifyFunDomain(cleanTitle, bucket),\n          title: cleanTitle,\n          channel: '',\n          views: parseViewNumber(viewsText),\n          viewsText: viewsText || 'Shorts',\n          likes: 0,\n          published: '최근 1주',\n          length: 'Shorts',\n          description: '',\n          hashtags: [],\n          url: `https://www.youtube.com/shorts/${id}`,\n          thumb\n        });\n      }\n    }\n    if (Array.isArray(obj)) obj.forEach(walk);\n    else Object.values(obj).forEach(walk);\n  }\n  walk(data);\n  return out;\n}\n\nconst incoming = $input.all().map((i) => i.json).filter(Boolean);\nconst isLiveFallback = incoming.some((x) => typeof x.ytHtml3 === 'string');\n\nlet items = [];\nlet status = 'ok';\nlet apifyStatus = 'ok';\nlet mode = '';\nlet note = '';\n\nif (!isLiveFallback && incoming.some((x) => x.title && !x.error)) {\n  mode = 'Apify YouTube';\n  items = incoming.map((v) => {\n    const url = v.url || (v.id ? `https://www.youtube.com/watch?v=${v.id}` : '');\n    const isShort = Boolean(v.isShort || v.type === 'shorts' || /\\/shorts\\//i.test(url));\n    const views = parseViewNumber(v.viewCount ?? v.views ?? 0);\n    const title = String(v.title || '').trim();\n    const description = String(v.text || v.description || '').replace(/\\s+/g, ' ').trim().slice(0, 700);\n    const bucket = String(v.input || v.searchQuery || 'Apify');\n    const hashtags = Array.isArray(v.hashtags) ? v.hashtags.slice(0, 8) : [];\n    const idMatch = String(url).match(/(?:v=|\\/shorts\\/)([A-Za-z0-9_-]{11})/);\n    const vid = v.id || (idMatch ? idMatch[1] : '');\n    return {\n      id: vid || url,\n      type: isShort ? 'short' : 'video',\n      bucket,\n      domain: classifyFunDomain(`${title} ${description}`, bucket),\n      title,\n      channel: String(v.channelName || v.channelUsername || '').trim(),\n      views,\n      viewsText: views > 0 ? `${views.toLocaleString('ko-KR')}회` : '-',\n      likes: parseViewNumber(v.likes ?? 0),\n      published: String(v.date || v.publishedTimeText || '최근 1주').slice(0, 20),\n      length: String(v.duration || (isShort ? 'Shorts' : '')),\n      description,\n      hashtags,\n      url,\n      thumb: v.thumbnailUrl || (vid ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` : '')\n    };\n  }).filter((x) => x.title);\n  note = `영상·Shorts ${items.length}건`;\n} else {\n  mode = 'YouTube 실시간';\n  let h1 = '', h2 = '', h3 = '';\n  try { h1 = String($('Fetch YouTube KR (Meme/Shorts)').first()?.json?.ytHtml1 || ''); } catch {}\n  try { h2 = String($('Fetch YouTube KR (Enter/Challenge)').first()?.json?.ytHtml2 || ''); } catch {}\n  try { h3 = String($('Fetch YouTube KR (Culture/Hot)').first()?.json?.ytHtml3 || ''); } catch {}\n  items = [\n    ...parseYtInitialData(h1, '밈·쇼츠'),\n    ...parseYtInitialData(h2, '엔터·챌린지'),\n    ...parseYtInitialData(h3, '소비문화·신상')\n  ];\n  status = items.length > 0 ? 'fallback_ok' : 'error';\n  apifyStatus = params.use_apify ? 'needs_credential' : 'skipped_by_option';\n  note = items.length > 0 ? `실시간 ${items.length}건 폴백` : '수집 0건';\n}\n\nconst seen = new Set();\nconst deduped = items.filter((it) => {\n  const key = it.id || it.title;\n  if (!key || seen.has(key)) return false;\n  if (NOISE_RE.test(it.title) && !MEME_RE.test(it.title) && !ENTER_RE.test(it.title) && !CULTURE_RE.test(it.title)) {\n    return false;\n  }\n  seen.add(key);\n  return true;\n});\n\nconst videos = deduped.filter((x) => x.type === 'video').sort((a, b) => b.views - a.views).slice(0, 12);\nconst shorts = deduped.filter((x) => x.type === 'short').sort((a, b) => b.views - a.views).slice(0, 12);\nconst hero = shorts.find((s) => s.thumb) || videos.find((v) => v.thumb);\nconst heroMedia = hero ? [{ type: 'image', url: hero.thumb, caption: hero.title }] : [];\n\nconst hasFeed = videos.length > 0 || shorts.length > 0;\nconst bullets = [];\nshorts.slice(0, 2).forEach((s) => bullets.push(`- **[Shorts · ${s.domain}]** ${s.title} (${s.viewsText})`));\nvideos.slice(0, 2).forEach((v) => bullets.push(`- **[영상 · ${v.domain}]** ${v.title} (${v.viewsText})`));\n\nconst bodyParts = [...bullets];\nif (shorts.length > 0) {\n  bodyParts.push('', '## 인기 YouTube Shorts (밈 · 엔터 · 소비문화)');\n  shorts.slice(0, 10).forEach((s, idx) => {\n    const desc = s.description ? `\\n  - 설명: ${esc(s.description.slice(0, 140))}` : '';\n    bodyParts.push(`${idx + 1}. **[${esc(s.domain)}]** [${esc(s.title)}](${s.url}) — ${esc(s.viewsText)}${desc}`);\n  });\n}\nif (videos.length > 0) {\n  bodyParts.push('', '## 주간 조회수 상위 영상');\n  videos.slice(0, 10).forEach((v, idx) => {\n    const meta = [esc(v.channel), esc(v.viewsText), v.published ? esc(v.published) : ''].filter(Boolean).join(' · ');\n    const desc = v.description ? `\\n  - 설명: ${esc(v.description.slice(0, 150))}` : '';\n    bodyParts.push(`${idx + 1}. **[${esc(v.domain)}]** [${esc(v.title)}](${v.url}) — ${meta}${desc}`);\n  });\n}\n\nconst sourceLinks = [\n  ...shorts.slice(0, 8).map((s) => ({ type: 'YouTube Shorts', category: s.domain, title: s.title, source: s.channel || 'YouTube Shorts', stats: s.viewsText, url: s.url })),\n  ...videos.slice(0, 8).map((v) => ({ type: 'YouTube 영상', category: v.domain, title: v.title, source: v.channel || 'YouTube', stats: v.viewsText, url: v.url }))\n];\n\nconst leadTitle = shorts[0]?.title?.slice(0, 28) || videos[0]?.title?.slice(0, 28) || params.dateBadge;\nconst feedPayload = {\n  job_id: null,\n  source_name: 'YouTube 밈·쇼츠',\n  project_name: params.project_name,\n  n8n_workflow_id: $workflow.id,\n  n8n_execution_id: $execution.id,\n  resume_url: '',\n  artifact: {\n    content_type: 'markdown',\n    title: `YouTube 밈·엔터·소비 쇼츠 · ${leadTitle}`,\n    body: bodyParts.join('\\n'),\n    media: heroMedia,\n    metadata: {\n      category: 'YouTube',\n      geo: params.geo,\n      source: 'youtube',\n      apify_status: apifyStatus,\n      source_links: sourceLinks,\n      tags: ['YouTube', 'Shorts', '밈소비문화']\n    }\n  },\n  next_steps: [\n    { id: 'yt-to-performance', label: '이 YouTube 트렌드로 춤·노래 제작안', description: '인기 영상/쇼츠 기반 Holobox 챌린지 제작안 생성', webhook_url: '/webhook/holobox-trend-performance' },\n    { id: 'yt-to-broadcast', label: '이 YouTube 트렌드로 방송 기획안', description: '인기 영상 기반 Holobox 방송 큐시트·대본 생성', webhook_url: '/webhook/holobox-broadcast-plan' }\n  ]\n};\n\nreturn [{\n  json: {\n    source: 'youtube',\n    label: 'YouTube',\n    status,\n    apify_status: apifyStatus,\n    mode,\n    note,\n    has_feed: hasFeed,\n    feed_payload: feedPayload,\n    videos,\n    shorts,\n    hero_media: heroMedia\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-if-feed-yt",
@@ -519,7 +522,8 @@
       ],
       "parameters": {
         "jsCode": "const params = $('Prepare Params & Targets').first().json;\nconst esc = (s) => String(s || '-').replace(/\\|/g, '/').replace(/\\r?\\n/g, ' ').trim();\n\nif (!params.use_apify) {\n  return [{\n    json: {\n      source: 'tiktok', label: 'TikTok', status: 'skipped_by_option', apify_status: 'skipped_by_option',\n      mode: 'Apify (생략)', note: 'use_apify=false', has_feed: false, feed_payload: null,\n      hashtags: [], sounds: [], hero_media: []\n    }\n  }];\n}\n\nconst incoming = $input.all().map((i) => i.json).filter(Boolean);\nconst firstErr = incoming.find((x) => x.error);\nif (firstErr && incoming.length === 1) {\n  const errMsg = String(firstErr.error?.message || firstErr.error || 'Apify TikTok 호출 실패');\n  const needsCred = /credential|unauthoriz|401|403|token/i.test(errMsg);\n  return [{\n    json: {\n      source: 'tiktok', label: 'TikTok',\n      status: needsCred ? 'needs_credential' : 'error',\n      apify_status: needsCred ? 'needs_credential' : 'error',\n      mode: 'Apify TikTok', note: needsCred ? 'Bearer Credential 연결 필요' : errMsg.slice(0, 120),\n      has_feed: false, feed_payload: null, hashtags: [], sounds: [], hero_media: []\n    }\n  }];\n}\n\nconst hashtags = [];\nconst sounds = [];\nfor (const item of incoming) {\n  const hName = item.hashtagName || item.hashtag_name || (item.type === 'hashtag' ? item.name : '');\n  if (hName) {\n    const cleanName = String(hName).replace(/^#+/, '');\n    hashtags.push({\n      rank: item.rank ?? hashtags.length + 1,\n      name: cleanName,\n      views: Number(item.videoViews ?? item.viewCount ?? item.views ?? 0),\n      posts: Number(item.publishCnt ?? item.videoCount ?? item.posts ?? 0),\n      industry: item.industryInfo?.value || item.industry || '',\n      url: item.url || `https://www.tiktok.com/tag/${encodeURIComponent(cleanName)}`\n    });\n    continue;\n  }\n  const sTitle = item.songTitle || item.title || item.musicName || '';\n  if (sTitle && (item.author || item.artist || item.musicAuthor || item.clipId || item.songId)) {\n    const cleanTitle = String(sTitle).trim();\n    sounds.push({\n      rank: item.rank ?? sounds.length + 1,\n      title: cleanTitle,\n      author: String(item.author || item.artist || item.musicAuthor || '').trim(),\n      url: item.link || item.url || `https://www.tiktok.com/search?q=${encodeURIComponent(cleanTitle)}`\n    });\n  }\n}\n\nconst topTags = hashtags.sort((a, b) => (a.rank || 999) - (b.rank || 999)).slice(0, 12);\nconst topSounds = sounds.sort((a, b) => (a.rank || 999) - (b.rank || 999)).slice(0, 10);\nconst hasFeed = topTags.length > 0 || topSounds.length > 0;\n\nconst bullets = [];\nif (topTags.length > 0) bullets.push(`- **급상승 밈·챌린지 해시태그:** ${topTags.slice(0, 4).map((h) => `#${h.name}`).join(' ')}`);\nif (topSounds.length > 0) bullets.push(`- **바이럴 음원 TOP 3:** ${topSounds.slice(0, 3).map((s) => `${s.title}(${s.author || '-'})`).join(', ')}`);\n\nconst bodyParts = [...bullets];\nif (topTags.length > 0) {\n  bodyParts.push('', '## 급상승 해시태그 (7일)');\n  topTags.forEach((h) => {\n    const stats = [\n      h.views ? `조회 ${h.views.toLocaleString('ko-KR')}` : '',\n      h.posts ? `게시물 ${h.posts.toLocaleString('ko-KR')}` : '',\n      h.industry ? esc(h.industry) : ''\n    ].filter(Boolean).join(' · ');\n    bodyParts.push(`${h.rank}. [#${esc(h.name)}](${h.url})${stats ? ` — ${stats}` : ''}`);\n  });\n}\nif (topSounds.length > 0) {\n  bodyParts.push('', '## 바이럴 음원 · 사운드 (7일)');\n  topSounds.forEach((s) => bodyParts.push(`${s.rank}. [${esc(s.title)}](${s.url}) — ${esc(s.author)}`));\n}\n\nconst sourceLinks = [\n  ...topTags.slice(0, 6).map((h) => ({ type: 'TikTok 해시태그', category: '밈·숏폼', title: `#${h.name}`, source: h.industry || 'TikTok', stats: h.views ? `조회 ${h.views.toLocaleString('ko-KR')}` : '', url: h.url })),\n  ...topSounds.slice(0, 6).map((s) => ({ type: 'TikTok 음원', category: '엔터테인먼트', title: s.title, source: s.author || 'TikTok Sound', stats: `#${s.rank}`, url: s.url }))\n];\n\nconst feedPayload = hasFeed ? {\n  job_id: null,\n  source_name: 'TikTok',\n  project_name: params.project_name,\n  n8n_workflow_id: $workflow.id,\n  n8n_execution_id: $execution.id,\n  resume_url: '',\n  artifact: {\n    content_type: 'markdown',\n    title: `TikTok 급상승 밈·음원 · ${topTags.slice(0, 2).map((h) => `#${h.name}`).join(' ') || params.dateBadge}`,\n    body: bodyParts.join('\\n'),\n    media: [],\n    metadata: {\n      category: 'TikTok',\n      geo: params.geo,\n      source: 'tiktok',\n      source_links: sourceLinks,\n      tags: (topTags.length ? topTags.slice(0, 3).map((h) => h.name) : ['TikTok', '챌린지'])\n    }\n  },\n  next_steps: [\n    { id: 'tt-to-performance', label: 'TikTok 바이럴 음원으로 춤·노래 생성', description: '급상승 해시태그·음원 기반 Holobox 챌린지 제작안 생성', webhook_url: '/webhook/holobox-trend-performance' }\n  ]\n} : null;\n\nreturn [{\n  json: {\n    source: 'tiktok', label: 'TikTok',\n    status: hasFeed ? 'ok' : 'empty', apify_status: hasFeed ? 'ok' : 'empty',\n    mode: 'Apify TikTok', note: `해시태그 ${topTags.length} · 음원 ${topSounds.length}`,\n    has_feed: hasFeed, feed_payload: feedPayload,\n    hashtags: topTags, sounds: topSounds, hero_media: []\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-if-feed-tiktok",
@@ -661,7 +665,8 @@
       ],
       "parameters": {
         "jsCode": "const params = $('Prepare Params & Targets').first().json;\nconst esc = (s) => String(s || '-').replace(/\\|/g, '/').replace(/\\r?\\n/g, ' ').trim();\n\nif (!params.use_apify) {\n  return [{\n    json: {\n      source: 'instagram_reels', label: 'Reels', status: 'skipped_by_option', apify_status: 'skipped_by_option',\n      mode: 'Apify (생략)', note: 'use_apify=false', has_feed: false, feed_payload: null,\n      reels: [], hero_media: []\n    }\n  }];\n}\n\nconst incoming = $input.all().map((i) => i.json).filter(Boolean);\nconst firstErr = incoming.find((x) => x.error);\nif (firstErr && incoming.length === 1) {\n  const errMsg = String(firstErr.error?.message || firstErr.error || 'Apify Instagram 호출 실패');\n  const needsCred = /credential|unauthoriz|401|403|token/i.test(errMsg);\n  return [{\n    json: {\n      source: 'instagram_reels', label: 'Reels',\n      status: needsCred ? 'needs_credential' : 'error',\n      apify_status: needsCred ? 'needs_credential' : 'error',\n      mode: 'Apify Reels', note: needsCred ? 'Bearer Credential 연결 필요' : errMsg.slice(0, 120),\n      has_feed: false, feed_payload: null, reels: [], hero_media: []\n    }\n  }];\n}\n\nconst seen = new Set();\nconst reels = incoming.map((r) => {\n  const id = r.shortCode || r.id || r.url || '';\n  const caption = String(r.caption || '').replace(/\\s+/g, ' ').trim();\n  const plays = Number(r.videoPlayCount ?? r.videoViewCount ?? 0) || 0;\n  const likes = Number(r.likesCount ?? 0) || 0;\n  const comments = Number(r.commentsCount ?? 0) || 0;\n  const hashtags = Array.isArray(r.hashtags) ? r.hashtags.slice(0, 8) : [];\n  const musicInfo = r.musicInfo?.song_name || r.audioTitle || '';\n  return {\n    id,\n    owner: String(r.ownerUsername || '').trim(),\n    caption: caption.slice(0, 380),\n    hashtags,\n    music: String(musicInfo || '').trim(),\n    plays,\n    likes,\n    comments,\n    score: plays + likes * 10 + comments * 20,\n    timestamp: String(r.timestamp || '').slice(0, 10),\n    url: r.url || (r.shortCode ? `https://www.instagram.com/reel/${r.shortCode}/` : ''),\n    thumb: r.displayUrl || ''\n  };\n}).filter((x) => {\n  if (!x.id || seen.has(x.id)) return false;\n  seen.add(x.id);\n  return Boolean(x.caption || x.url);\n}).sort((a, b) => b.score - a.score).slice(0, 12);\n\nconst hero = reels.find((r) => r.thumb);\nconst heroMedia = hero ? [{ type: 'image', url: hero.thumb, caption: `@${hero.owner || 'creator'}` }] : [];\nconst hasFeed = reels.length > 0;\n\nconst bullets = reels.slice(0, 3).map((r) => `- **@${r.owner || 'creator'} (재생 ${r.plays.toLocaleString('ko-KR')})** ${r.caption.slice(0, 75)}`);\nconst bodyParts = [...bullets];\nif (hasFeed) {\n  bodyParts.push('', '## 인기 Instagram Reels (밈 · 디저트 · 팝업)');\n  reels.slice(0, 10).forEach((r, idx) => {\n    const cap = esc(r.caption.slice(0, 110));\n    const musicNote = r.music ? ` · 음원: ${esc(r.music)}` : '';\n    bodyParts.push(`${idx + 1}. **@${esc(r.owner)}** (재생 ${r.plays.toLocaleString('ko-KR')} · 좋아요 ${r.likes.toLocaleString('ko-KR')}${musicNote}) — ${cap} [릴스 보기](${r.url})`);\n  });\n}\n\nconst sourceLinks = reels.slice(0, 8).map((r) => ({\n  type: 'Instagram Reels',\n  category: '소비문화·밈',\n  title: r.caption.slice(0, 50) || `@${r.owner} 릴스`,\n  source: `@${r.owner || 'creator'}`,\n  stats: `재생 ${r.plays.toLocaleString('ko-KR')} · 좋아요 ${r.likes.toLocaleString('ko-KR')}`,\n  url: r.url\n}));\n\nconst topIgTags = Array.from(new Set(reels.flatMap((r) => r.hashtags || []))).slice(0, 3);\nconst feedPayload = hasFeed ? {\n  job_id: null,\n  source_name: 'Instagram Reels',\n  project_name: params.project_name,\n  n8n_workflow_id: $workflow.id,\n  n8n_execution_id: $execution.id,\n  resume_url: '',\n  artifact: {\n    content_type: 'markdown',\n    title: `Reels 인기 밈·핫플 클립 · ${topIgTags.slice(0, 2).map((t) => `#${t}`).join(' ') || params.dateBadge}`,\n    body: bodyParts.join('\\n'),\n    media: heroMedia,\n    metadata: {\n      category: 'Reels',\n      geo: params.geo,\n      source: 'instagram_reels',\n      source_links: sourceLinks,\n      tags: topIgTags.length ? topIgTags : ['Reels', '릴스추천']\n    }\n  },\n  next_steps: [\n    { id: 'ig-to-performance', label: '이 Reels 트렌드로 춤·노래 생성', description: '인기 릴스 기반 Holobox 챌린지 제작안 생성', webhook_url: '/webhook/holobox-trend-performance' }\n  ]\n} : null;\n\nreturn [{\n  json: {\n    source: 'instagram_reels', label: 'Reels',\n    status: hasFeed ? 'ok' : 'empty', apify_status: hasFeed ? 'ok' : 'empty',\n    mode: 'Apify Reels', note: `릴스 ${reels.length}건`,\n    has_feed: hasFeed, feed_payload: feedPayload,\n    reels, hero_media: heroMedia\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-if-feed-ig",
@@ -755,7 +760,8 @@
       ],
       "parameters": {
         "jsCode": "const params = $('Prepare Params & Targets').first().json;\nconst allSources = $input.all().map((i) => i.json).filter((x) => x && x.source);\nconst bySource = {};\nfor (const s of allSources) bySource[s.source] = s;\n\nconst gt = bySource.google_trends || { label: 'Google', status: 'missing', apify_status: 'missing', mode: '-', note: '-', rss_items: [], rising_queries: [], youth_news: [], hero_media: [] };\nconst yt = bySource.youtube || { label: 'YouTube', status: 'missing', apify_status: 'missing', mode: '-', note: '-', videos: [], shorts: [], hero_media: [] };\nconst tt = bySource.tiktok || { label: 'TikTok', status: 'missing', apify_status: 'missing', mode: '-', note: '-', hashtags: [], sounds: [], hero_media: [] };\nconst ig = bySource.instagram_reels || { label: 'Reels', status: 'missing', apify_status: 'missing', mode: '-', note: '-', reels: [], hero_media: [] };\n\nconst httpRequest = this.helpers?.httpRequest?.bind(this.helpers);\nconst DEFAULT_HEADERS = {\n  'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',\n  'Accept-Language': 'ko-KR,ko;q=0.9,en;q=0.6',\n  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'\n};\n\nasync function fetchText(url, timeoutMs = 8000) {\n  if (!url || !/^https?:\\/\\//i.test(url)) return '';\n  try {\n    if (httpRequest) {\n      const res = await httpRequest({\n        method: 'GET',\n        url,\n        headers: DEFAULT_HEADERS,\n        timeout: timeoutMs,\n        json: false\n      });\n      return typeof res === 'string' ? res : '';\n    }\n    if (typeof fetch === 'function') {\n      const resp = await fetch(url, { headers: DEFAULT_HEADERS, signal: AbortSignal.timeout(timeoutMs) });\n      if (!resp.ok) return '';\n      return await resp.text();\n    }\n  } catch {}\n  return '';\n}\n\nfunction decodeEntities(str) {\n  return String(str || '')\n    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n    .replace(/&amp;/g, '&')\n    .replace(/&lt;/g, '<')\n    .replace(/&gt;/g, '>')\n    .replace(/&quot;/g, '\"')\n    .replace(/&apos;/g, \"'\")\n    .replace(/&#39;/g, \"'\")\n    .replace(/&nbsp;/gi, ' ')\n    .replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(Number(n)))\n    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));\n}\n\nfunction extractAssignedJson(html, varName) {\n  const text = String(html || '');\n  const idx = text.indexOf(varName);\n  if (idx === -1) return null;\n  const eqIdx = text.indexOf('=', idx);\n  if (eqIdx === -1) return null;\n  const start = text.indexOf('{', eqIdx);\n  if (start === -1) return null;\n  let depth = 0;\n  let inStr = false;\n  let escaped = false;\n  for (let i = start; i < text.length; i++) {\n    const ch = text[i];\n    if (inStr) {\n      if (escaped) escaped = false;\n      else if (ch === '\\\\') escaped = true;\n      else if (ch === '\"') inStr = false;\n    } else {\n      if (ch === '\"') inStr = true;\n      else if (ch === '{') depth += 1;\n      else if (ch === '}') {\n        depth -= 1;\n        if (depth === 0) {\n          try { return JSON.parse(text.slice(start, i + 1)); } catch { return null; }\n        }\n      }\n    }\n  }\n  return null;\n}\n\nfunction extractMetaContent(html, keys) {\n  for (const key of keys) {\n    const re1 = new RegExp(`<meta[^>]+(?:property|name)=[\"']${key}[\"'][^>]+content=[\"']([\\\\s\\\\S]*?)[\"'][^>]*>`, 'i');\n    const m1 = html.match(re1);\n    if (m1?.[1]) return decodeEntities(m1[1]).replace(/\\s+/g, ' ').trim();\n    const re2 = new RegExp(`<meta[^>]+content=[\"']([\\\\s\\\\S]*?)[\"'][^>]+(?:property|name)=[\"']${key}[\"'][^>]*>`, 'i');\n    const m2 = html.match(re2);\n    if (m2?.[1]) return decodeEntities(m2[1]).replace(/\\s+/g, ' ').trim();\n  }\n  return '';\n}\n\nfunction extractArticleBody(html) {\n  if (!html || html.length < 200) return { text: '', source: '' };\n  if (/consent\\.google\\.com|accounts\\.google\\.com|Before you continue to Google/i.test(html)) {\n    return { text: '', source: '' };\n  }\n\n  // 1. JSON-LD articleBody / description 우선 시도\n  const ldMatches = html.match(/<script[^>]*type=[\"']application\\/ld\\+json[\"'][^>]*>([\\s\\S]*?)<\\/script>/gi) || [];\n  let ldBody = '';\n  for (const block of ldMatches.slice(0, 5)) {\n    const inner = block.replace(/^<script[^>]*>/i, '').replace(/<\\/script>$/i, '').trim();\n    try {\n      const parsed = JSON.parse(inner);\n      const nodes = Array.isArray(parsed) ? parsed : (Array.isArray(parsed['@graph']) ? parsed['@graph'] : [parsed]);\n      for (const node of nodes) {\n        const candidate = typeof node?.articleBody === 'string' ? node.articleBody : '';\n        if (candidate.length > ldBody.length) ldBody = candidate;\n      }\n    } catch {}\n  }\n  if (ldBody.trim().length >= 120) {\n    return {\n      text: decodeEntities(ldBody).replace(/\\s+/g, ' ').trim().slice(0, 1100),\n      source: '기사본문(LD)'\n    };\n  }\n\n  // 2. 본문 <p> 문단 추출\n  const cleaned = html\n    .replace(/<(script|style|noscript|svg|iframe|nav|header|footer|aside)[\\s\\S]*?<\\/\\1>/gi, ' ')\n    .replace(/<!--([\\s\\S]*?)-->/g, ' ');\n\n  const pMatches = cleaned.match(/<p[^>]*>([\\s\\S]*?)<\\/p>/gi) || [];\n  const BOILERPLATE_RE = /(무단\\s*전재|재배포\\s*금지|저작권|copyright|기자\\s*=|구독하기|로그인\\s*후|쿠키\\s*정책|개인정보\\s*처리방침|all rights reserved|sign in to continue)/i;\n  const paragraphs = [];\n  for (const p of pMatches) {\n    const t = decodeEntities(p.replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' ').trim();\n    if (t.length < 32 || t.length > 650) continue;\n    if (BOILERPLATE_RE.test(t)) continue;\n    if (!paragraphs.includes(t)) paragraphs.push(t);\n    if (paragraphs.join(' ').length >= 1050) break;\n  }\n\n  const metaDesc = extractMetaContent(html, ['og:description', 'description', 'twitter:description']);\n  if (paragraphs.length >= 2) {\n    const merged = metaDesc && !paragraphs[0].includes(metaDesc.slice(0, 25))\n      ? `${metaDesc} / ${paragraphs.join(' ')}`\n      : paragraphs.join(' ');\n    return { text: merged.slice(0, 1100), source: '기사본문' };\n  }\n\n  if (metaDesc && metaDesc.length >= 35 && !/Google\\s*News/i.test(metaDesc)) {\n    return { text: metaDesc.slice(0, 600), source: '메타요약' };\n  }\n  return { text: '', source: '' };\n}\n\nfunction parseCaptionXml(xml) {\n  const parts = [];\n  const re = /<text[^>]*>([\\s\\S]*?)<\\/text>/gi;\n  let m;\n  while ((m = re.exec(String(xml || ''))) !== null) {\n    const t = decodeEntities(m[1]).replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();\n    if (t && t !== '[음악]' && t !== '[박수]') parts.push(t);\n    if (parts.join(' ').length >= 950) break;\n  }\n  return parts.join(' ').slice(0, 950);\n}\n\nasync function enrichVideo(v) {\n  const vidMatch = String(v.url || '').match(/(?:v=|\\/shorts\\/)([A-Za-z0-9_-]{11})/);\n  const vid = (v.id && /^[A-Za-z0-9_-]{11}$/.test(v.id)) ? v.id : (vidMatch ? vidMatch[1] : '');\n  let shortDesc = String(v.description || '').trim();\n  let keywords = Array.isArray(v.hashtags) ? v.hashtags : [];\n  let channel = String(v.channel || '').trim();\n  let views = Number(v.views || 0) || 0;\n  let viewsText = String(v.viewsText || '-');\n  let transcript = '';\n  let contentSource = shortDesc ? '설명' : '제목';\n\n  if (vid) {\n    const watchHtml = await fetchText(`https://www.youtube.com/watch?v=${vid}`, 8500);\n    if (watchHtml) {\n      const player = extractAssignedJson(watchHtml, 'ytInitialPlayerResponse');\n      const details = player?.videoDetails;\n      if (details) {\n        if (details.shortDescription && details.shortDescription.length > shortDesc.length) {\n          shortDesc = String(details.shortDescription).replace(/\\r?\\n+/g, ' / ').replace(/\\s+/g, ' ').trim();\n        }\n        if (!channel && details.author) channel = String(details.author).trim();\n        const detailViews = Number(details.viewCount || 0);\n        if (Number.isFinite(detailViews) && detailViews > views) {\n          views = detailViews;\n          viewsText = `조회수 ${detailViews.toLocaleString('ko-KR')}회`;\n        }\n        if (Array.isArray(details.keywords) && details.keywords.length > 0) {\n          keywords = Array.from(new Set([...keywords, ...details.keywords.slice(0, 10)]));\n        }\n      } else if (!shortDesc) {\n        shortDesc = extractMetaContent(watchHtml, ['og:description', 'description']);\n      }\n\n      const tracks = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks;\n      if (Array.isArray(tracks) && tracks.length > 0) {\n        const chosen =\n          tracks.find((t) => /^ko/i.test(String(t.languageCode || '')) && t.kind !== 'asr') ||\n          tracks.find((t) => /^ko/i.test(String(t.languageCode || ''))) ||\n          tracks.find((t) => /^en/i.test(String(t.languageCode || ''))) ||\n          tracks[0];\n        if (chosen?.baseUrl) {\n          const capXml = await fetchText(chosen.baseUrl, 6500);\n          transcript = parseCaptionXml(capXml);\n        }\n      }\n    }\n  }\n\n  const cleanDesc = shortDesc.slice(0, 650);\n  if (transcript && cleanDesc) contentSource = '자막+설명';\n  else if (transcript) contentSource = '자막';\n  else if (cleanDesc) contentSource = '영상설명';\n\n  const contentParts = [];\n  if (transcript) contentParts.push(`[자막 발췌] ${transcript}`);\n  if (cleanDesc) contentParts.push(`[영상 설명] ${cleanDesc}`);\n  if (keywords.length > 0) contentParts.push(`[키워드] ${keywords.slice(0, 8).join(', ')}`);\n\n  return {\n    ...v,\n    channel: channel || v.channel || '-',\n    views,\n    viewsText,\n    description: cleanDesc,\n    transcript,\n    keywords: keywords.slice(0, 10),\n    content_source: contentSource,\n    content_text: contentParts.join(' | ').slice(0, 1300) || '(제목 외 추가 설명 없음)'\n  };\n}\n\nasync function enrichArticle(a) {\n  let contentText = String(a.snippet || '').trim();\n  let contentSource = contentText ? 'RSS발췌' : '제목';\n\n  const html = await fetchText(a.url, 7500);\n  if (html) {\n    const extracted = extractArticleBody(html);\n    if (extracted.text && extracted.text.length > contentText.length) {\n      contentText = extracted.text;\n      contentSource = extracted.source;\n    }\n  }\n\n  return {\n    ...a,\n    content_source: contentSource,\n    content_text: contentText.slice(0, 1100) || '(기사 원문 접근 제한 — 제목·매체 기반)'\n  };\n}\n\nasync function runInBatches(items, worker, batchSize = 4) {\n  const results = [];\n  for (let i = 0; i < items.length; i += batchSize) {\n    const slice = items.slice(i, i + batchSize);\n    const settled = await Promise.allSettled(slice.map(worker));\n    for (let j = 0; j < settled.length; j++) {\n      results.push(settled[j].status === 'fulfilled' ? settled[j].value : slice[j]);\n    }\n  }\n  return results;\n}\n\n// 1) YouTube Shorts 4건 + 일반 영상 4건 (부족 시 서로 채워 최대 8건)\nconst rawShorts = Array.isArray(yt.shorts) ? yt.shorts : [];\nconst rawVideos = Array.isArray(yt.videos) ? yt.videos : [];\nconst selectedYt = [];\nconst pickedYtIds = new Set();\nconst addYt = (list, limit) => {\n  for (const item of list) {\n    if (selectedYt.length >= limit) break;\n    const key = item.id || item.url;\n    if (!key || pickedYtIds.has(key)) continue;\n    pickedYtIds.add(key);\n    selectedYt.push(item);\n  }\n};\naddYt(rawShorts, 4);\naddYt(rawVideos, 8);\naddYt(rawShorts, 8);\n\n// 2) 기사 후보 선별 (비유흥·기타 기사 제외, Google Trends 직접 기사 URL 우선 + 엔터/소비문화 뉴스, 최대 8건)\nconst ARTICLE_NOISE_RE = /(산업은행|전용대출|대출|정부|금융위|기재부|정책|예산|법안|메가프로젝트|국회|대통령|여당|야당|검찰|구속|재판|부동산|청약|코스피|나스닥|환율|금리|영업이익|관세|전쟁|미사일|채용|공무원|날씨|미세먼지|부고|별세)/i;\nconst articleCandidates = [];\nconst seenArticleUrl = new Set();\nconst seenArticleTitle = new Set();\nconst pushArticle = (a) => {\n  if (!a?.url || !a?.title) return;\n  if (ARTICLE_NOISE_RE.test(a.title)) return;\n  const titleKey = a.title.replace(/\\s+/g, '').slice(0, 26);\n  if (seenArticleUrl.has(a.url) || seenArticleTitle.has(titleKey)) return;\n  seenArticleUrl.add(a.url);\n  seenArticleTitle.add(titleKey);\n  articleCandidates.push(a);\n};\n\nfor (const r of (gt.rss_items || [])) {\n  for (const n of (r.news || [])) {\n    const dom = n.domain && n.domain !== '기타' ? n.domain : (r.domain && r.domain !== '기타' ? r.domain : '기타');\n    if (dom === '기타') continue;\n    pushArticle({\n      title: n.title,\n      source: n.source || 'Google Trends',\n      domain: dom,\n      snippet: n.snippet || '',\n      url: n.url,\n      stats: r.traffic ? `검색량 ${r.traffic}` : '',\n      isDirectPublisher: !/news\\.google\\.com/i.test(n.url)\n    });\n  }\n}\nfor (const n of (gt.youth_news || [])) {\n  pushArticle({\n    title: n.title,\n    source: n.source || '뉴스',\n    domain: n.domain || n.segment || '엔터·소비',\n    snippet: n.snippet || '',\n    url: n.url,\n    stats: n.pubDate ? String(n.pubDate).slice(0, 16) : '',\n    isDirectPublisher: !/news\\.google\\.com/i.test(n.url)\n  });\n}\n\n// 직접 원문 URL(기사 본문 추출 성공률 높음)과 유흥 관련 뉴스 균형 배치\nconst selectedArticles = [\n  ...articleCandidates.filter((a) => a.isDirectPublisher).slice(0, 4),\n  ...articleCandidates.filter((a) => !a.isDirectPublisher).slice(0, 6)\n].slice(0, 8);\n\nconst [enrichedVideosRaw, enrichedArticles] = await Promise.all([\n  runInBatches(selectedYt, enrichVideo, 4),\n  runInBatches(selectedArticles, enrichArticle, 4)\n]);\n\nconst enrichedVideos = enrichedVideosRaw.sort((a, b) => (b.views || 0) - (a.views || 0));\n\nconst indexedVideos = enrichedVideos.map((v, i) => ({ ...v, ref_id: `V${i + 1}` }));\nconst indexedArticles = enrichedArticles.map((a, i) => ({ ...a, ref_id: `A${i + 1}` }));\nconst indexedReels = (ig.reels || []).slice(0, 6).map((r, i) => ({ ...r, ref_id: `R${i + 1}` }));\nconst indexedTiktokTags = (tt.hashtags || []).slice(0, 6).map((h, i) => ({ ...h, ref_id: `T${i + 1}` }));\nconst indexedTiktokSounds = (tt.sounds || []).slice(0, 5).map((s, i) => ({ ...s, ref_id: `S${i + 1}` }));\n\nconst sourceLinks = [\n  ...indexedVideos.map((v) => ({\n    id: v.ref_id,\n    type: v.type === 'short' ? 'YouTube Shorts' : 'YouTube 영상',\n    category: v.domain || '밈·숏폼',\n    title: v.title,\n    source: v.channel || 'YouTube',\n    stats: v.viewsText || '-',\n    content_source: v.content_source,\n    url: v.url\n  })),\n  ...indexedArticles.map((a) => ({\n    id: a.ref_id,\n    type: '기사',\n    category: a.domain || '엔터·소비',\n    title: a.title,\n    source: a.source || '뉴스',\n    stats: a.stats || '',\n    content_source: a.content_source,\n    url: a.url\n  })),\n  ...indexedReels.map((r) => ({\n    id: r.ref_id,\n    type: 'Instagram Reels',\n    category: '소비문화·밈',\n    title: r.caption.slice(0, 55) || `@${r.owner} 릴스`,\n    source: `@${r.owner || 'creator'}`,\n    stats: `재생 ${r.plays.toLocaleString('ko-KR')}`,\n    content_source: '캡션',\n    url: r.url\n  })),\n  ...indexedTiktokTags.map((h) => ({\n    id: h.ref_id,\n    type: 'TikTok 해시태그',\n    category: '밈·숏폼',\n    title: `#${h.name}`,\n    source: h.industry || 'TikTok',\n    stats: h.views ? `조회 ${h.views.toLocaleString('ko-KR')}` : `#${h.rank}`,\n    content_source: '트렌드',\n    url: h.url\n  }))\n].filter((l) => Boolean(l.url));\n\nconst enrichmentStats = {\n  videos_total: indexedVideos.length,\n  videos_with_detail: indexedVideos.filter((v) => v.content_source !== '제목').length,\n  videos_with_transcript: indexedVideos.filter((v) => Boolean(v.transcript)).length,\n  articles_total: indexedArticles.length,\n  articles_with_body: indexedArticles.filter((a) => /본문|메타/.test(a.content_source || '')).length\n};\n\nreturn [{\n  json: {\n    ...params,\n    sources: { gt, yt, tt, ig },\n    enriched_videos: indexedVideos,\n    enriched_articles: indexedArticles,\n    enriched_reels: indexedReels,\n    enriched_tiktok_tags: indexedTiktokTags,\n    enriched_tiktok_sounds: indexedTiktokSounds,\n    source_links: sourceLinks,\n    enrichment_stats: enrichmentStats\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-build-summary-prompt",
@@ -768,7 +774,8 @@
       ],
       "parameters": {
         "jsCode": "const ctx = $input.first().json;\nconst { gt, yt, tt, ig } = ctx.sources;\n\nconst anyApifyActive = [gt, yt, tt, ig].some((s) => s.apify_status === 'ok');\nconst needsApifyCredential = [gt, yt, tt, ig].some((s) => s.apify_status === 'needs_credential');\n\nconst sections = [];\n\n// 1. 심층 추출된 YouTube 영상 & Shorts\nconst ytLines = (ctx.enriched_videos || []).map((v) => {\n  const kind = v.type === 'short' ? 'YouTube Shorts' : 'YouTube 영상';\n  return [\n    `[${v.ref_id}] (${kind} | 분야: ${v.domain}) ${v.title}`,\n    `- 채널: ${v.channel || '-'} | 조회수: ${v.viewsText || '-'} | 발행: ${v.published || '-'} | 내용출처: ${v.content_source}`,\n    `- 원본URL: ${v.url}`,\n    `- 추출내용: ${v.content_text}`\n  ].join('\\n');\n});\nsections.push(`### [영상 · 쇼츠 원문 데이터] (YouTube: ${yt.mode})\\n${ytLines.join('\\n\\n') || '(수집된 영상 없음)'}`);\n\n// 2. 심층 추출된 기사\nconst artLines = (ctx.enriched_articles || []).map((a) => [\n  `[${a.ref_id}] (기사 | 분야: ${a.domain}) ${a.title}`,\n  `- 매체: ${a.source || '-'}${a.stats ? ` | ${a.stats}` : ''} | 내용출처: ${a.content_source}`,\n  `- 원본URL: ${a.url}`,\n  `- 추출내용: ${a.content_text}`\n].join('\\n'));\nsections.push(`### [기사 원문 데이터] (Google: ${gt.mode})\\n${artLines.join('\\n\\n') || '(수집된 기사 없음)'}`);\n\n// 3. 급상승 검색어 (참고 컨텍스트)\nconst kwLines = [];\nif (gt.rising_queries?.length) {\n  kwLines.push('Apify 급상승 쿼리: ' + gt.rising_queries.slice(0, 10).map((rq) => `${rq.query}(${rq.growth})`).join(', '));\n}\nif (gt.rss_items?.length) {\n  kwLines.push('Google Trends 실시간: ' + gt.rss_items.slice(0, 8).map((r) => `${r.title}[${r.domain}/${r.traffic}]`).join(', '));\n}\nif (kwLines.length > 0) {\n  sections.push(`### [검색어 보조 시그널]\\n${kwLines.join('\\n')}`);\n}\n\n// 4. TikTok & Instagram Reels\nconst shortSocialLines = [];\nfor (const h of (ctx.enriched_tiktok_tags || [])) {\n  shortSocialLines.push(`[${h.ref_id}] (TikTok 해시태그) #${h.name} | 순위 ${h.rank} | 조회 ${h.views?.toLocaleString('ko-KR') || '-'} | 원본URL: ${h.url}`);\n}\nfor (const s of (ctx.enriched_tiktok_sounds || [])) {\n  shortSocialLines.push(`[${s.ref_id}] (TikTok 음원) ${s.title} — ${s.author || '-'} | 원본URL: ${s.url}`);\n}\nfor (const r of (ctx.enriched_reels || [])) {\n  shortSocialLines.push(`[${r.ref_id}] (Instagram Reels) @${r.owner || 'creator'} | 재생 ${r.plays.toLocaleString('ko-KR')} · 좋아요 ${r.likes.toLocaleString('ko-KR')}${r.music ? ` · 음원 ${r.music}` : ''} | 원본URL: ${r.url}\\n  캡션: ${r.caption}`);\n}\nsections.push(`### [TikTok · Instagram Reels 원문]\\n${shortSocialLines.join('\\n') || `(TikTok: ${tt.note} / Reels: ${ig.note})`}`);\n\nconst evidenceText = sections.join('\\n\\n');\nconst media = [...(yt.hero_media || []), ...(ig.hero_media || []), ...(gt.hero_media || [])].slice(0, 2);\n\nconst systemPrompt = [\n  '당신은 대한민국 대중문화·엔터테인먼트·소비문화·인터넷 밈(Meme)을 깊이 파고드는 컬처 에디터입니다.',\n  '피상적인 키워드 나열이나 뻔한 요약(\"~가 인기다\")을 절대 금지합니다. 제공된 [추출내용(자막·영상 설명·기사 본문·캡션)]을 실제로 읽고 구체적인 맥락·사건·드립·소비 심리를 분석하세요.',\n  '',\n  '[선별 및 분석 원칙]',\n  '1. **유흥 소비 콘텐츠만 엄선**: 엔터테인먼트(아이돌·예능·드라마·게임·웹툰·버튜버), 소비문화(편의점 신상·디저트·팝업·굿즈·콜라보·패션/뷰티 핫템), 밈·숏폼(챌린지·신조어·패러디·바이럴 사운드)만 다루세요. 원문에 딱딱한 정치·경제·금융·사건사고·B2B 기사가 섞여 있다면 과감히 제외하세요.',\n  '2. **개별 영상·기사 심층 분석 필수**: 선별한 각 영상/쇼츠와 각 기사마다 반드시 **(a) 구체적 내용 분석 (무슨 장면/사건/리뷰인지), (b) 핵심 요약 & 유흥 포인트 (왜 웃기거나 사고 싶어지는지), (c) 제공된 원본 URL 그대로 마크다운 링크**를 포함하세요.',\n  '3. **날조 금지**: 원문에 없는 수치·발언·URL을 절대 지어내지 마세요. 본문 추출이 제한된 항목은 제공된 제목·발췌 범위 내에서 정확히 서술하고 추측하지 마세요.',\n  '4. **모바일 가독성**: 마크다운 표(|...|) 사용 금지. 소제목(##, ###)·불릿 리스트·굵은 라벨만 사용하세요.',\n  '',\n  '[출력 형식 (JSON 금지, 안내 문구 복사 금지)]',\n  'TITLE: 오늘 가장 핫한 밈·엔터·소비문화 핵심을 담은 임팩트 있는 한 줄 제목',\n  'TAGS: 밈태그, 엔터태그, 소비문화태그',\n  '---',\n  '- **핵심 밈·숏폼:** 지금 제일 웃기거나 많이 따라하는 밈/쇼츠 핵심 1줄',\n  '- **엔터·화제거리:** 아이돌·예능·드라마·게임 등 유흥 화제 핵심 1줄',\n  '- **소비문화·핫템:** 품절·팝업·디저트·신상 등 지갑 열리는 포인트 1줄',\n  '',\n  '## 1. 지금 뜨는 유흥 · 소비문화 · 밈 핵심 흐름',\n  '- 3~4개 테마로 압축. 각 테마마다 **현상 설명 + 유흥/소비 심리(왜 열광하는가) + 근거 항목 번호([V1], [A1] 등)** 정리',\n  '',\n  '## 2. 영상 · 쇼츠 심층 분석 & 핵심 요약',\n  '- 선별된 YouTube 영상·Shorts(및 TikTok·Reels) 중 유흥 가치가 높은 핵심 5~8개를 각각 아래 형식으로 작성:',\n  '### [번호/분야] 영상 제목',\n  '- **내용 분석:** 자막·설명·캡션 기반의 구체적인 전개·장면·발언 정리 (2~3문장)',\n  '- **핵심 요약 & 재미/소비 포인트:** 시청자가 반응하고 공유하는 결정적 훅 1~2문장',\n  '- **원본 링크:** [원본 영상 보기](제공된 원본URL 그대로)',\n  '',\n  '## 3. 기사 심층 분석 & 핵심 요약',\n  '- 선별된 기사 중 엔터·소비문화·밈 가치가 높은 핵심 4~6개를 각각 아래 형식으로 작성:',\n  '### [번호/분야] 기사 제목 (매체명)',\n  '- **내용 분석:** 기사 본문·발췌 기반의 구체적 배경·현상·소비자 반응 정리 (2~3문장)',\n  '- **핵심 요약:** 한눈에 파악되는 핵심 결론 1~2문장',\n  '- **원본 링크:** [원본 기사 보기](제공된 원본URL 그대로)'\n].join('\\n');\n\nconst userPrompt = [\n  `지역: ${ctx.geo} | 타겟: ${ctx.age_group} | 시각: ${ctx.nowKst}`,\n  ctx.focus_keyword ? `집중 키워드: ${ctx.focus_keyword}` : '집중 키워드: 엔터테인먼트 · 소비문화 · 밈 전반',\n  ctx.instruction ? `사용자 지침 (최우선 반영): ${ctx.instruction}` : '',\n  '',\n  '=== 심층 수집된 원문 데이터 (제목 · 내용 · 원본URL) ===',\n  evidenceText\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    ...ctx,\n    evidenceText,\n    media,\n    any_apify_active: anyApifyActive,\n    needs_apify_credential: needsApifyCredential,\n    summary_llm_request: {\n      model: ctx.llm_model,\n      temperature: 0.35,\n      max_tokens: 8192,\n      reasoning_effort: 'low',\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-llm-summary",
@@ -801,7 +808,8 @@
         "options": {
           "timeout": 240000
         }
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-format-summary",
@@ -814,7 +822,8 @@
       ],
       "parameters": {
         "jsCode": "const ctx = $('Build Summary Prompt').first().json;\nconst llmResp = $input.first()?.json ?? {};\nconst raw = String(llmResp?.choices?.[0]?.message?.content || '').trim();\n\nconst sepIdx = raw.search(/^---\\s*$/m);\nconst header = sepIdx !== -1 ? raw.slice(0, sepIdx) : '';\nconst llmBody = (sepIdx !== -1 ? raw.slice(sepIdx).replace(/^---\\s*\\r?\\n?/, '') : raw).trim();\nconst titleMatch = header.match(/^TITLE:\\s*(.+)$/im);\nconst tagsMatch = header.match(/^TAGS:\\s*(.+)$/im);\n\nconst title = (titleMatch ? titleMatch[1].trim() : '') || `엔터·소비문화·밈 심층 리포트 (${ctx.dateBadge})`;\nconst parsedTags = tagsMatch ? tagsMatch[1].split(/[,，]/).map((s) => s.trim().replace(/^#+/, '')).filter(Boolean) : [];\nconst tags = Array.from(new Set(parsedTags)).slice(0, 3);\n\nconst esc = (s) => String(s || '-').replace(/\\|/g, '/').replace(/\\r?\\n/g, ' ').trim();\nconst badge = (st) => ({\n  ok: '✅ Apify',\n  fallback_ok: '🟢 무료실시간',\n  needs_credential: '🔑 인증필요',\n  skipped_by_option: '⏭️ 생략',\n  empty: '⚠️ 0건',\n  error: '❌ 오류'\n}[st] || st);\n\n// 원본 링크 모음 (LLM 출력과 별도로 항상 모든 분석 대상의 원본 URL을 정확히 첨부)\nconst links = Array.isArray(ctx.source_links) ? ctx.source_links : [];\nconst videoLinks = links.filter((l) => /YouTube|Reels|TikTok/i.test(l.type));\nconst articleLinks = links.filter((l) => l.type === '기사');\n\nconst linkSection = ['', '## 4. 원본 링크 모음'];\nif (videoLinks.length > 0) {\n  linkSection.push('### 영상 · 쇼츠 · 숏폼 원본');\n  videoLinks.forEach((l) => {\n    const meta = [esc(l.source), esc(l.stats)].filter((x) => x && x !== '-').join(' · ');\n    linkSection.push(`- **[${esc(l.id)} · ${esc(l.type)}]** [${esc(l.title)}](${l.url})${meta ? ` — ${meta}` : ''}`);\n  });\n}\nif (articleLinks.length > 0) {\n  linkSection.push('', '### 기사 원본');\n  articleLinks.forEach((l) => {\n    const meta = [esc(l.source), esc(l.stats)].filter((x) => x && x !== '-').join(' · ');\n    linkSection.push(`- **[${esc(l.id)} · ${esc(l.category)}]** [${esc(l.title)}](${l.url})${meta ? ` — ${meta}` : ''}`);\n  });\n}\n\nconst { gt, yt, tt, ig } = ctx.sources;\nconst est = ctx.enrichment_stats || {};\nconst statusLines = [\n  '',\n  '## 수집 · 심층 추출 현황',\n  `- **심층 본문/자막 추출**: 영상 ${est.videos_with_detail ?? 0}/${est.videos_total ?? 0}건 (자막 ${est.videos_with_transcript ?? 0}건) · 기사 본문 ${est.articles_with_body ?? 0}/${est.articles_total ?? 0}건`,\n  `- **Google**: ${badge(gt.status)} — ${esc(gt.note)}`,\n  `- **YouTube**: ${badge(yt.status)} — ${esc(yt.note)}`,\n  `- **TikTok**: ${badge(tt.status)} — ${esc(tt.note)}`,\n  `- **Reels**: ${badge(ig.status)} — ${esc(ig.note)}`\n];\nif (ctx.needs_apify_credential) {\n  statusLines.push('', '> 🔑 n8n **Credentials → Bearer Auth**에 Apify 토큰을 등록하고 3개 Apify 노드에 연결하면 TikTok·Reels·심화 검색이 자동 활성화됩니다.');\n}\n\nconst summaryBody = `${llmBody || '- 심층 분석 생성 결과가 비어 있습니다.'}\\n${linkSection.join('\\n')}\\n${statusLines.join('\\n')}`;\n\nconst summaryFeedPayload = {\n  job_id: ctx.job_id,\n  source_name: '엔터·소비·밈 심층분석',\n  project_name: ctx.project_name,\n  n8n_workflow_id: $workflow.id,\n  n8n_execution_id: $execution.id,\n  resume_url: '',\n  artifact: {\n    content_type: 'markdown',\n    title,\n    body: summaryBody,\n    media: ctx.media,\n    metadata: {\n      category: '심층분석',\n      geo: ctx.geo,\n      age_group: ctx.age_group,\n      apify_enabled: ctx.any_apify_active,\n      source_status: { google: gt.status, youtube: yt.status, tiktok: tt.status, reels: ig.status },\n      enrichment_stats: est,\n      source_links: links,\n      llm_model: llmResp?.model || ctx.llm_model,\n      tags: tags.length ? tags : ['엔터밈분석', '소비문화', '쇼츠요약']\n    }\n  },\n  next_steps: [\n    { id: 'sum-to-shorts-rig', label: '이 쇼츠로 뼈대·얼굴 리깅 추출', description: '수집된 댄스·리듬 쇼츠의 뼈대(33관절)·얼굴 표정 리깅을 추출해 원본 영상과 나란히 비교 재생', webhook_url: '/webhook/shorts-dance-rig' },\n    { id: 'sum-to-performance', label: '이 밈·쇼츠로 Holobox 춤·노래 제작안', description: '분석된 밈·쇼츠 기반 Holobox 챌린지 제작안 생성', webhook_url: '/webhook/holobox-trend-performance' },\n    { id: 'sum-to-broadcast', label: 'Holobox 방송 기획안 생성', description: '이 심층 분석 기반 Holobox 방송 큐시트·대본 생성', webhook_url: '/webhook/holobox-broadcast-plan' },\n    { id: 'sum-deep-dive', label: '핵심 키워드 심화 재조사', description: '특정 밈·엔터·소비 키워드로 멀티플랫폼 재조사', webhook_url: '/webhook/google-trends-report' }\n  ]\n};\n\nreturn [{\n  json: {\n    ...ctx,\n    summary_title: title,\n    summary_markdown: llmBody,\n    summary_tags: tags,\n    summary_feed_payload: summaryFeedPayload\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-push-summary",
@@ -861,7 +870,8 @@
       ],
       "parameters": {
         "jsCode": "const ctx = $input.first().json;\n\nconst sourceLinkRef = (ctx.source_links || [])\n  .slice(0, 14)\n  .map((l) => `- [${l.id}] (${l.type} / ${l.category}) ${l.title} → ${l.url}`)\n  .join('\\n');\n\nconst systemPrompt = [\n  '당신은 대한민국 엔터테인먼트·소비문화·인터넷 밈을 바로 터지는 유흥 콘텐츠로 전환하는 크리에이티브 디렉터입니다.',\n  '제공된 [엔터·소비문화·밈 심층 분석]과 [원본 링크 목록]을 바탕으로 **바로 제작 가능한 유흥·밈 콘텐츠 실행 아이디어 9선**을 작성하세요.',\n  '원칙:',\n  '1. 추상적인 조언(\"~하면 좋다\") 금지 — 실제 촬영 제목·첫 3초 훅·페르소나 대사·패러디 포인트·소비문화 디테일을 구체적으로 제시하세요.',\n  '2. 각 아이디어마다 참고한 원본 영상/기사 링크를 반드시 함께 첨부하세요 (제공된 URL만 사용, URL 변조 금지).',\n  '3. 모바일 가독성을 위해 마크다운 표(|...|)는 절대 사용하지 말고, 소제목·번호 목록·불릿 리스트와 굵은 라벨 형식으로 작성하세요.',\n  '',\n  '출력 형식 (JSON 금지, 안내 문구 복사 금지):',\n  'TITLE: 가장 강력한 유흥·밈 콘텐츠 컨셉을 담은 한 줄 제목',\n  'TAGS: 아이디어태그1, 아이디어태그2, 아이디어태그3',\n  '---',\n  '- **Holobox 추천:** Track A 베스트 1줄',\n  '- **숏폼·패러디 추천:** Track B 베스트 1줄',\n  '- **소비문화·참여형 추천:** Track C 베스트 1줄',\n  '',\n  '## Track A. Holobox 방송 · 밈/춤/노래 챌린지 (3개)',\n  '- 비비(vivi: 차분한 라디오 해요체), 또리(ttori: 8살 장난꾸러기 반말), 봉프로(bongpro: 텐션 높은 직장인 반말) 각 1개 (활용 밈/영상 · 오프닝 대사 · 코너/안무 포인트 · 참고 원본 링크)',\n  '',\n  '## Track B. 숏폼(쇼츠 · 릴스 · 틱톡) 패러디 · 리액션 · 리뷰 기획 (3개)',\n  '- 각 아이디어마다 [포맷 / 클릭 유도 제목 / 첫 3초 훅 / 30~60초 전개 / 참고 원본 링크]',\n  '',\n  '## Track C. 소비문화 · 덕질 · 참여형 밈 콘텐츠 기획 (3개)',\n  '- 팝업·편의점 신상·디저트·굿즈·신조어 소비 심리를 겨냥한 리뷰·투표·챌린지·콜라보 기획 (각 아이디어마다 [타깃 소비 심리 / 기획 컨셉 / 참여 유도 장치 / 참고 원본 링크])',\n  '',\n  '## 이번 주 즉시 실행 우선순위 TOP 3',\n  '- 번호 목록(1~3)으로 작성: **1. [트랙] 아이디어명** — 제작 난이도 · 바이럴 기대치 / **오늘 할 첫 행동:** 구체적 행동'\n].join('\\n');\n\nconst userPrompt = [\n  `기준 분석 제목: ${ctx.summary_title}`,\n  `지역: ${ctx.geo} | 타겟: ${ctx.age_group}`,\n  ctx.instruction ? `사용자 지침: ${ctx.instruction}` : '',\n  '',\n  '=== 엔터·소비문화·밈 심층 분석 ===',\n  String(ctx.summary_markdown || '').slice(0, 7000),\n  '',\n  '=== 참고 원본 링크 목록 ===',\n  sourceLinkRef || '(원본 링크 없음)'\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    ...ctx,\n    ideas_llm_request: {\n      model: ctx.llm_model,\n      temperature: 0.6,\n      max_tokens: 8192,\n      reasoning_effort: 'low',\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-llm-ideas",
@@ -894,7 +904,8 @@
         "options": {
           "timeout": 240000
         }
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-format-ideas",
@@ -907,7 +918,8 @@
       ],
       "parameters": {
         "jsCode": "const ctx = $('Build Ideas Prompt').first().json;\nconst llmResp = $input.first()?.json ?? {};\nconst raw = String(llmResp?.choices?.[0]?.message?.content || '').trim();\n\nconst sepIdx = raw.search(/^---\\s*$/m);\nconst header = sepIdx !== -1 ? raw.slice(0, sepIdx) : '';\nconst llmBody = (sepIdx !== -1 ? raw.slice(sepIdx).replace(/^---\\s*\\r?\\n?/, '') : raw).trim();\nconst titleMatch = header.match(/^TITLE:\\s*(.+)$/im);\nconst tagsMatch = header.match(/^TAGS:\\s*(.+)$/im);\n\nconst title = (titleMatch ? titleMatch[1].trim() : '') || `엔터·소비문화·밈 콘텐츠 아이디어 9선 (${ctx.dateBadge})`;\nconst parsedTags = tagsMatch ? tagsMatch[1].split(/[,，]/).map((s) => s.trim().replace(/^#+/, '')).filter(Boolean) : [];\nconst tags = Array.from(new Set(parsedTags)).slice(0, 3);\nconst sourceLinks = Array.isArray(ctx.source_links) ? ctx.source_links : [];\n\nconst ideasFeedPayload = {\n  job_id: null,\n  source_name: '엔터·밈 아이디어',\n  project_name: ctx.project_name,\n  n8n_workflow_id: $workflow.id,\n  n8n_execution_id: $execution.id,\n  resume_url: '',\n  artifact: {\n    content_type: 'markdown',\n    title,\n    body: llmBody || '- 아이디어 생성 결과가 비어 있습니다.',\n    media: [],\n    metadata: {\n      category: '아이디어',\n      geo: ctx.geo,\n      age_group: ctx.age_group,\n      based_on_summary: ctx.summary_title,\n      source_links: sourceLinks,\n      llm_model: llmResp?.model || ctx.llm_model,\n      tags: tags.length ? tags : ['밈기획', '숏폼아이디어', '소비문화']\n    }\n  },\n  next_steps: [\n    { id: 'idea-to-performance', label: '선택 아이디어로 Holobox 춤·노래 제작안', description: '선정한 챌린지 아이디어를 방송인별 춤·노래 제작안으로 확장', webhook_url: '/webhook/holobox-trend-performance' },\n    { id: 'idea-to-broadcast', label: '선택 아이디어로 Holobox 방송 기획안', description: '선정한 아이디어를 Holobox 방송 큐시트·대본으로 구체화', webhook_url: '/webhook/holobox-broadcast-plan' }\n  ]\n};\n\nreturn [{\n  json: {\n    callback_base_url: ctx.callback_base_url,\n    callback_token: ctx.callback_token,\n    ideas_feed_payload: ideasFeedPayload\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-push-ideas",
@@ -940,6 +952,83 @@
         "jsonBody": "={{ JSON.stringify($json.ideas_feed_payload) }}",
         "options": {
           "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "kok-collect-failure-detail",
+      "name": "Collect Failure Detail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        120,
+        1220
+      ],
+      "parameters": {
+        "jsCode": "let ctx = {};\nconst pools = [];\n\n// n8n Code 노드는 $()을 직접 호출 형태로만 해석한다. 노드명을 리터럴로 박은 블록을 노드마다 하나씩 만든다.\ntry {\n  const ctxFrom1 = $(\"Format Ideas Feed\").all();\n  pools.push(ctxFrom1);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom2 = $(\"Prepare Params & Targets\").all();\n  pools.push(ctxFrom2);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom3 = $(\"Push Ideas Feed\").all();\n  pools.push(ctxFrom3);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom4 = $(\"Push Instagram Feed\").all();\n  pools.push(ctxFrom4);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom5 = $(\"Push Summary Feed\").all();\n  pools.push(ctxFrom5);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom6 = $(\"Push TikTok Feed\").all();\n  pools.push(ctxFrom6);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom7 = $(\"Push YouTube Feed\").all();\n  pools.push(ctxFrom7);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom8 = $(\"Webhook Trigger\").all();\n  pools.push(ctxFrom8);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\nfor (const items of pools) {\n  for (const item of items ?? []) {\n    const json = (item && item.json) || {};\n    const payload = json.body && typeof json.body === 'object' ? json.body : json;\n    if (payload.job_id || payload.callback_base_url) {\n      ctx = payload;\n      break;\n    }\n  }\n  if (ctx.job_id) break;\n}\n\nconst items = $input.all();\nif (!ctx.job_id) {\n  for (const item of items) {\n    const json = (item && item.json) || {};\n    const payload = json.body && typeof json.body === 'object' ? json.body : json;\n    if (payload.job_id || payload.callback_base_url) {\n      ctx = payload;\n      break;\n    }\n  }\n}\n\nconst failed = (items.find((item) => item?.json?.error || item?.json?.detail) ?? items[0])?.json ?? {};\n\n// n8n continueErrorOutput은 json.error에 메시지 '문자열'만 실어 보낸다(node 실패) / 가드 경과는 파이프라인 detail을 그대로 실어 보낸다.\nconst rawError = failed.error;\nconst errorText = typeof rawError === 'string'\n  ? rawError\n  : [rawError?.message, rawError?.description, rawError?.context?.detail]\n      .filter((value) => typeof value === 'string' && value.trim())\n      .join(' — ');\nconst pipelineDetail = typeof failed.detail === 'string' ? failed.detail : '';\nconst rawNodeName = (typeof rawError === 'object' && rawError?.node?.name)\n  || $prevNode?.name\n  || '알 수 없는 노드';\nconst nodeName = rawNodeName.replace(/^Detect Pipeline Failure \\((.*)\\)$/, '$1');\nconst detail = [pipelineDetail, errorText]\n  .filter((value) => value && value.trim())\n  .join(' / ')\n  .slice(0, 700) || 'n8n 실행 실패 (상세 정보 없음)';\n\nreturn [{\n  json: {\n    job_id: typeof ctx.job_id === 'string' && ctx.job_id ? ctx.job_id : null,\n    callback_base_url: String(ctx.callback_base_url || 'http://host.docker.internal:24200').replace(/\\/+$/, ''),\n    callback_token: String(ctx.callback_token || 'kok-dev-secret-change-me'),\n    n8n_execution_id: $execution.id,\n    error_message: `[${nodeName}] ${detail}`.slice(0, 900)\n  }\n}];"
+      }
+    },
+    {
+      "id": "kok-has-job-id",
+      "name": "Has Job ID?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        340,
+        1220
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "kok-error-has-job-id",
+              "leftValue": "={{ $json.job_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "kok-report-failure-to-kok",
+      "name": "Report Failure to Kok",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        1220
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/error",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{ $json.callback_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, n8n_execution_id: $json.n8n_execution_id, error_message: $json.error_message }) }}",
+        "options": {
+          "timeout": 20000
         }
       }
     }
@@ -1012,6 +1101,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1053,6 +1149,13 @@
         [
           {
             "node": "Merge All Sources",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
             "type": "main",
             "index": 0
           }
@@ -1152,6 +1255,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1206,6 +1316,13 @@
           },
           {
             "node": "Has TikTok Feed?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
             "type": "main",
             "index": 0
           }
@@ -1266,6 +1383,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1300,6 +1424,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1311,6 +1442,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1319,6 +1457,13 @@
         [
           {
             "node": "Format Summary Feed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
             "type": "main",
             "index": 0
           }
@@ -1338,6 +1483,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1346,6 +1498,13 @@
         [
           {
             "node": "Write Ideas Report (LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
             "type": "main",
             "index": 0
           }
@@ -1360,6 +1519,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1371,11 +1537,42 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Job ID?": {
+      "main": [
+        [
+          {
+            "node": "Report Failure to Kok",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Collect Failure Detail": {
+      "main": [
+        [
+          {
+            "node": "Has Job ID?",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     }
   },
   "settings": {
     "executionOrder": "v1"
-  }
+  },
+  "id": "zuT9YT1Yn3M0hxdt"
 }

@@ -9,7 +9,7 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        140,
+        120,
         220
       ],
       "webhookId": "shorts-rig-vrma",
@@ -26,7 +26,7 @@
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
       "position": [
-        140,
+        120,
         400
       ],
       "parameters": {
@@ -39,12 +39,13 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        400,
+        380,
         300
       ],
       "parameters": {
-        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\nconst parent = payload.parent_artifact ?? null;\nconst pMeta = parent?.metadata ?? {};\nconst pRig = (pMeta.rig_viewer && typeof pMeta.rig_viewer === 'object') ? pMeta.rig_viewer : {};\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\n\nconst videoPath = inputs.video_path || pMeta.video_path || null;\nconst videoUrl = inputs.video_url || pRig.video_url || pMeta.video_url || null;\nconst videoBase64 = inputs.video_base64 || null;\n\nif (!videoPath && !videoUrl && !videoBase64) {\n  throw new Error('VRMA 추출에 필요한 원본 영상(video_path 또는 video_url)이 없습니다. 쇼츠 리깅 피드에서 실행하거나 영상 경로/URL을 지정해 주세요.');\n}\n\n// Optional trim range (explicit inputs or parsed from instruction e.g. \"3초~15초\")\nlet startSeconds = Number.isFinite(Number(inputs.start_seconds)) ? Math.max(0, Number(inputs.start_seconds)) : null;\nlet endSeconds = Number.isFinite(Number(inputs.end_seconds)) ? Math.max(0, Number(inputs.end_seconds)) : null;\nif (startSeconds === null && endSeconds === null && instruction) {\n  const rangeMatch = instruction.match(/(\\d+(?:\\.\\d+)?)\\s*(?:초|s)?\\s*(?:~|-|부터)\\s*(\\d+(?:\\.\\d+)?)\\s*(?:초|s|까지)?/i);\n  if (rangeMatch) {\n    const a = Number(rangeMatch[1]);\n    const b = Number(rangeMatch[2]);\n    if (Number.isFinite(a) && Number.isFinite(b) && b > a) {\n      startSeconds = a;\n      endSeconds = b;\n    }\n  }\n}\nif (startSeconds !== null && (endSeconds === null || endSeconds <= startSeconds)) {\n  startSeconds = null;\n  endSeconds = null;\n}\n\nlet rawPersona = String(inputs.persona_id || '').trim().toLowerCase();\nif (!rawPersona && instruction) {\n  if (/또리|ttori/i.test(instruction)) rawPersona = 'ttori';\n  else if (/봉프로|bongpro/i.test(instruction)) rawPersona = 'bongpro';\n  else if (/비비|vivi/i.test(instruction)) rawPersona = 'vivi';\n}\nif (!rawPersona) {\n  rawPersona = String(pMeta.persona_id || 'vivi').trim().toLowerCase();\n}\nconst personaId = ['vivi', 'ttori', 'bongpro'].includes(rawPersona) ? rawPersona : 'vivi';\n\nconst rawFormat = String(inputs.format || '').trim().toLowerCase();\nconst format = rawFormat === 'bvh' ? 'bvh' : 'vrma';\n\nconst rawTitle = String(inputs.title || pRig.title || parent?.title || '쇼츠 댄스 모션').trim();\nconst cleanTitle = rawTitle.replace(/^\\[[^\\]]+\\]\\s*/, '').trim() || rawTitle;\n\nconst vrmaRequestBody = {\n  format,\n  persona_id: personaId,\n  name: cleanTitle,\n  ...(videoPath ? { video_path: videoPath } : (videoBase64 ? { video_base64: videoBase64 } : { video_url: videoUrl })),\n  ...(startSeconds !== null && endSeconds !== null ? { start_seconds: startSeconds, end_seconds: endSeconds } : {}),\n  poll_timeout_sec: Math.max(120, Math.min(1800, Number(inputs.poll_timeout_sec) || 900))\n};\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    parent_job_id: payload.parent_job_id || null,\n    project_name: inputs.project_name || '쇼츠 뼈대·얼굴 리깅',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    pipeline_url: inputs.pipeline_url || 'http://host.docker.internal:8190',\n    instruction,\n    routed_reason: routedReason,\n    persona_id: personaId,\n    format,\n    clean_title: cleanTitle,\n    start_seconds: startSeconds,\n    end_seconds: endSeconds,\n    video_path: videoPath,\n    parent_video_url: pRig.video_url || pMeta.video_url || null,\n    parent_audio_url: pRig.audio_url || pMeta.audio_url || null,\n    parent_audio_path: pMeta.audio_path || null,\n    parent_rig_data_url: pRig.rig_data_url || pMeta.rig_data_url || null,\n    parent_thumbnail_url: pRig.thumbnail_url || pMeta.thumbnail_url || null,\n    parent_source_url: pRig.source_url || pMeta.source_url || null,\n    parent_source_links: Array.isArray(pMeta.source_links) ? pMeta.source_links : [],\n    parent_duration_sec: pRig.duration_sec ?? pMeta.duration_sec ?? null,\n    parent_fps: pRig.fps ?? pMeta.fps ?? null,\n    parent_estimated_bpm: pRig.estimated_bpm ?? pMeta.estimated_bpm ?? null,\n    parent_body_detection_rate: pRig.body_detection_rate ?? pMeta.body_detection_rate ?? null,\n    parent_face_detection_rate: pRig.face_detection_rate ?? pMeta.face_detection_rate ?? null,\n    parent_has_body: pRig.has_body !== false,\n    parent_has_face: pRig.has_face !== false,\n    vrma_request_body: vrmaRequestBody\n  }\n}];"
-      }
+        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\nconst parent = payload.parent_artifact ?? null;\nconst pMeta = parent?.metadata ?? {};\nconst pRig = (pMeta.rig_viewer && typeof pMeta.rig_viewer === 'object') ? pMeta.rig_viewer : {};\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\n\nconst videoPath = inputs.video_path || pMeta.video_path || null;\nconst videoUrl = inputs.video_url || pRig.video_url || pMeta.video_url || null;\nconst videoBase64 = inputs.video_base64 || null;\n\nif (!videoPath && !videoUrl && !videoBase64) {\n  throw new Error('VRMA 추출에 필요한 원본 영상(video_path 또는 video_url)이 없습니다. 쇼츠 리깅 피드에서 실행하거나 영상 경로/URL을 지정해 주세요.');\n}\n\n// Optional trim range (explicit inputs or parsed from instruction e.g. \"3초~15초\")\nlet startSeconds = Number.isFinite(Number(inputs.start_seconds)) ? Math.max(0, Number(inputs.start_seconds)) : null;\nlet endSeconds = Number.isFinite(Number(inputs.end_seconds)) ? Math.max(0, Number(inputs.end_seconds)) : null;\nif (startSeconds === null && endSeconds === null && instruction) {\n  const rangeMatch = instruction.match(/(\\d+(?:\\.\\d+)?)\\s*(?:초|s)?\\s*(?:~|-|부터)\\s*(\\d+(?:\\.\\d+)?)\\s*(?:초|s|까지)?/i);\n  if (rangeMatch) {\n    const a = Number(rangeMatch[1]);\n    const b = Number(rangeMatch[2]);\n    if (Number.isFinite(a) && Number.isFinite(b) && b > a) {\n      startSeconds = a;\n      endSeconds = b;\n    }\n  }\n}\nif (startSeconds !== null && (endSeconds === null || endSeconds <= startSeconds)) {\n  startSeconds = null;\n  endSeconds = null;\n}\n\nlet rawPersona = String(inputs.persona_id || '').trim().toLowerCase();\nif (!rawPersona && instruction) {\n  if (/또리|ttori/i.test(instruction)) rawPersona = 'ttori';\n  else if (/봉프로|bongpro/i.test(instruction)) rawPersona = 'bongpro';\n  else if (/비비|vivi/i.test(instruction)) rawPersona = 'vivi';\n}\nif (!rawPersona) {\n  rawPersona = String(pMeta.persona_id || 'vivi').trim().toLowerCase();\n}\nconst personaId = ['vivi', 'ttori', 'bongpro'].includes(rawPersona) ? rawPersona : 'vivi';\n\nconst rawFormat = String(inputs.format || '').trim().toLowerCase();\nconst format = rawFormat === 'bvh' ? 'bvh' : 'vrma';\n\nconst rawTitle = String(inputs.title || pRig.title || parent?.title || '쇼츠 댄스 모션').trim();\nconst cleanTitle = rawTitle.replace(/^\\[[^\\]]+\\]\\s*/, '').trim() || rawTitle;\n\nconst pipelineUrl = String(inputs.pipeline_url || 'http://host.docker.internal:8190').replace(/\\/+$/, '');\nconst parentRigDataUrl = pRig.rig_data_url || pMeta.rig_data_url || null;\nlet rigDataFetchUrl = null;\nif (typeof parentRigDataUrl === 'string' && parentRigDataUrl.trim()) {\n  const u = parentRigDataUrl.trim();\n  if (u.startsWith('/vrm-files/')) {\n    rigDataFetchUrl = `${pipelineUrl}/files/${u.slice('/vrm-files/'.length)}`;\n  } else if (/^https?:\\/\\//i.test(u)) {\n    rigDataFetchUrl = u;\n  }\n}\n\nconst explicitFraming = String(inputs.body_framing || pMeta.body_framing || '').trim().toLowerCase();\nconst knownFraming = ['full_body', 'knees_up', 'waist_up', 'bust_up'].includes(explicitFraming) ? explicitFraming : null;\n\nconst vrmaRequestBody = {\n  format,\n  persona_id: personaId,\n  name: cleanTitle,\n  ...(videoPath ? { video_path: videoPath } : (videoBase64 ? { video_base64: videoBase64 } : { video_url: videoUrl })),\n  ...(startSeconds !== null && endSeconds !== null ? { start_seconds: startSeconds, end_seconds: endSeconds } : {}),\n  poll_timeout_sec: Math.max(120, Math.min(1800, Number(inputs.poll_timeout_sec) || 900))\n};\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    parent_job_id: payload.parent_job_id || null,\n    project_name: inputs.project_name || '쇼츠 뼈대·얼굴 리깅',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    pipeline_url: pipelineUrl,\n    llm_url: inputs.llm_url || 'http://host.docker.internal:8080/v1/chat/completions',\n    llm_model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n    instruction,\n    routed_reason: routedReason,\n    persona_id: personaId,\n    format,\n    clean_title: cleanTitle,\n    start_seconds: startSeconds,\n    end_seconds: endSeconds,\n    video_path: videoPath,\n    parent_video_url: pRig.video_url || pMeta.video_url || null,\n    parent_audio_url: pRig.audio_url || pMeta.audio_url || null,\n    parent_audio_path: pMeta.audio_path || null,\n    parent_rig_data_url: parentRigDataUrl,\n    rig_data_fetch_url: rigDataFetchUrl,\n    has_rig_data_url: Boolean(rigDataFetchUrl),\n    known_body_framing: knownFraming,\n    parent_thumbnail_url: pRig.thumbnail_url || pMeta.thumbnail_url || null,\n    parent_source_url: pRig.source_url || pMeta.source_url || null,\n    parent_source_links: Array.isArray(pMeta.source_links) ? pMeta.source_links : [],\n    parent_duration_sec: pRig.duration_sec ?? pMeta.duration_sec ?? null,\n    parent_fps: pRig.fps ?? pMeta.fps ?? null,\n    parent_estimated_bpm: pRig.estimated_bpm ?? pMeta.estimated_bpm ?? null,\n    parent_body_detection_rate: pRig.body_detection_rate ?? pMeta.body_detection_rate ?? null,\n    parent_face_detection_rate: pRig.face_detection_rate ?? pMeta.face_detection_rate ?? null,\n    parent_has_body: pRig.has_body !== false,\n    parent_has_face: pRig.has_face !== false,\n    parent_top_expressions: Array.isArray(pRig.top_expressions) ? pRig.top_expressions : [],\n    vrma_request_body: vrmaRequestBody\n  }\n}];"
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-vrma-run",
@@ -52,7 +53,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        660,
+        640,
         300
       ],
       "parameters": {
@@ -71,7 +72,125 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json.vrma_request_body) }}",
         "options": {
-          "timeout": 900000
+          "timeout": 3300000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "node-vrma-has-rigdata",
+      "name": "Has Rig Data JSON?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "cond-has-rig-data",
+              "leftValue": "={{ $('Prepare VRMA Extraction Request').first().json.has_rig_data_url }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-vrma-fetch-rigdata",
+      "name": "Fetch Rig Data for Framing Analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1160,
+        200
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Prepare VRMA Extraction Request').first().json.rig_data_fetch_url }}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "node-vrma-skip-rigdata",
+      "name": "Skip Rig Data Fetch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        400
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { skipped: true } }];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "node-vrma-analyze-framing",
+      "name": "Analyze Framing & Prepare Camera Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const ctx = $('Prepare VRMA Extraction Request').first().json;\nconst vrmaRes = $('Extract VRMA via Holobox Pipeline').first()?.json ?? {};\nconst rigJsonRaw = $input.first()?.json ?? {};\nconst rigData = (!rigJsonRaw.skipped && Array.isArray(rigJsonRaw.frames)) ? rigJsonRaw : null;\n\nconst startSec = ctx.start_seconds ?? 0;\nconst endSec = ctx.end_seconds ?? null;\nconst rawDuration = Number(ctx.parent_duration_sec || rigData?.duration_sec || 16);\nconst effectiveDuration = (endSec !== null && endSec > startSec)\n  ? Math.max(4, Math.min(60, Number((endSec - startSec).toFixed(2))))\n  : Math.max(4, Math.min(60, Number(rawDuration.toFixed(2))));\nconst estimatedBpm = Number(ctx.parent_estimated_bpm || rigData?.estimated_bpm || 0) || null;\n\n// Analyze MediaPipe 33-joint visibility inside frame to determine whether full body is visible\nlet framingType = ctx.known_body_framing || 'waist_up';\nlet framingSource = ctx.known_body_framing ? 'metadata' : 'safe_default';\nlet hipsRatio = null;\nlet kneesRatio = null;\nlet anklesRatio = null;\nlet peakTimes = [];\n\nif (rigData && Array.isArray(rigData.frames)) {\n  const inRange = rigData.frames.filter((f) => {\n    const t = Number(f?.t ?? 0);\n    if (endSec !== null && (t < startSec || t > endSec)) return false;\n    return Array.isArray(f?.p2) && f.p2.length >= 33;\n  });\n  const frames = inRange.length >= 8 ? inRange : rigData.frames.filter((f) => Array.isArray(f?.p2) && f.p2.length >= 33);\n  if (frames.length > 0) {\n    const visibleRatio = (indices) => {\n      let hits = 0;\n      for (const f of frames) {\n        const p2 = f.p2;\n        const ok = indices.some((idx) => {\n          const pt = p2[idx];\n          return Array.isArray(pt) && pt.length >= 3 && pt[2] >= 0.55 && pt[1] >= 0.02 && pt[1] <= 0.96 && pt[0] >= 0.02 && pt[0] <= 0.98;\n        });\n        if (ok) hits += 1;\n      }\n      return Number((hits / frames.length).toFixed(3));\n    };\n    hipsRatio = visibleRatio([23, 24]);\n    kneesRatio = visibleRatio([25, 26]);\n    anklesRatio = visibleRatio([27, 28, 29, 30, 31, 32]);\n    framingSource = 'rig_data';\n    if (anklesRatio >= 0.55 && kneesRatio >= 0.70) {\n      framingType = 'full_body';\n    } else if (kneesRatio >= 0.55) {\n      framingType = 'knees_up';\n    } else if (hipsRatio >= 0.45) {\n      framingType = 'waist_up';\n    } else {\n      framingType = 'bust_up';\n    }\n\n    // Find motion/audio energy peaks (seconds relative to clip start) to guide beat cuts\n    const scoredFrames = frames.map((f) => ({\n      t: Number(Math.max(0, Number(f.t || 0) - startSec).toFixed(2)),\n      e: Number(f.me || 0) * 0.65 + Number(f.ae || 0) * 0.35\n    }));\n    const peaks = [];\n    for (const sf of scoredFrames.sort((a, b) => b.e - a.e)) {\n      if (sf.t < 1.2 || sf.t > effectiveDuration - 1.2) continue;\n      if (peaks.every((p) => Math.abs(p - sf.t) >= 2.0)) {\n        peaks.push(sf.t);\n        if (peaks.length >= 6) break;\n      }\n    }\n    peakTimes = peaks.sort((a, b) => a - b);\n  }\n}\n\nconst isFullBody = framingType === 'full_body';\nconst FRAMING_LABELS = {\n  full_body: '전신 (머리~발끝 노출)',\n  knees_up: '반신·무릎 위 (발목 미노출 · 상반신 각도 유지)',\n  waist_up: '상반신·허리 위 (하체 미노출 · 상반신 각도 유지)',\n  bust_up: '가슴 위 클로즈업 (하체 미노출 · 클로즈업 각도 유지)'\n};\n\nconst allowedPresetList = isFullBody\n  ? ['front-full', 'front-medium', 'front-close', 'low-angle', 'high-angle', 'side-left', 'side-right', 'orbit-left', 'orbit-right', 'dolly-in', 'dolly-out', 'dutch-tilt']\n  : (framingType === 'bust_up'\n    ? ['front-close', 'front-medium', 'side-left', 'side-right', 'dutch-tilt']\n    : ['front-medium', 'front-close', 'side-left', 'side-right', 'dutch-tilt', 'orbit-left', 'orbit-right']);\n\nconst framingRuleText = isFullBody\n  ? '원본 쇼츠에 전신이 모두 나오므로 front-full, dolly-in/out, low-angle, high-angle, orbit 등 전신·상반신 모든 앵글을 자유롭게 사용할 수 있습니다.'\n  : `매우 중요(리깅 품질 보호): 원본 쇼츠에 전신이 다 나오지 않습니다 (${FRAMING_LABELS[framingType]}). 하체 리깅 품질이 떨어지므로 front-full, low-angle, high-angle, dolly-in, dolly-out 은 절대 사용하지 마세요! 반드시 허용된 프리셋(${allowedPresetList.join(', ')})만 사용하고, 전신이 보이지 않는 상반신/클로즈업 화각(좁은 distanceScale, 높은 heightOffset)을 유지하세요.`;\n\nconst systemPrompt = [\n  '당신은 버추얼 아바타(VRMA 댄스 모션) 전문 3D 카메라 연출 감독입니다.',\n  '하나의 VRMA 모션에 대해 사용자가 골라 쓸 수 있는 **동적 카메라 연출 3종**을 설계하세요 (기본 고정 카메라 1종은 시스템이 자동 추가합니다).',\n  '1) smooth-flow (부드러운 무빙): transition=\"smooth\" 위주로 카메라가 자연스럽게 흐르듯 이동·줌·오빗하는 시네마틱 연출',\n  '2) beat-cut (비트 컷 전환): transition=\"cut\" 위주로 리듬·비트 포인트마다 앵글과 위치가 과감하게 탁탁 바뀌는 음악방송 컷편집 연출',\n  '3) hybrid-showcase (다이내믹 믹스): 주요 하이라이트에서는 transition=\"cut\"으로 순간 위치 전환하고, 사이 구간은 transition=\"smooth\"로 부드럽게 따라가는 하이브리드 연출',\n  '',\n  framingRuleText,\n  '',\n  '반드시 유효한 단일 JSON 객체만 출력하세요 (코드펜스 금지):',\n  '{',\n  '  \"dynamic_cameras\": [',\n  '    {',\n  '      \"id\": \"smooth-flow\",',\n  '      \"label\": \"짧은 한국어 이름 (예: 부드러운 무빙)\",',\n  '      \"description\": \"연출 특징 1문장\",',\n  '      \"mode\": \"smooth\",',\n  '      \"cues\": [',\n  '        { \"at\": 0, \"duration\": 3.5, \"preset\": \"front-medium\", \"transition\": \"smooth\", \"fov\": 31, \"distanceScale\": 0.72, \"heightOffset\": 0.2 }',\n  '      ]',\n  '    },',\n  '    { \"id\": \"beat-cut\", \"label\": \"비트 컷 전환\", \"description\": \"...\", \"mode\": \"cut\", \"cues\": [...] },',\n  '    { \"id\": \"hybrid-showcase\", \"label\": \"다이내믹 믹스\", \"description\": \"...\", \"mode\": \"hybrid\", \"cues\": [...] }',\n  '  ]',\n  '}'\n].join('\\n');\n\nconst userPrompt = [\n  `곡/영상 제목: ${ctx.clean_title}`,\n  `모션 길이: ${effectiveDuration}초 (totalDuration을 약 ${effectiveDuration}초 루프에 맞춰 5~8컷으로 구성)`,\n  `추정 BPM: ${estimatedBpm ? estimatedBpm + ' BPM' : '미상 (약 120 BPM 기준)'}`,\n  `원본 영상 프레이밍 분석: ${FRAMING_LABELS[framingType]} (hips=${hipsRatio ?? '-'}, knees=${kneesRatio ?? '-'}, ankles=${anklesRatio ?? '-'})`,\n  peakTimes.length > 0 ? `모션·비트 하이라이트 시점(초): ${peakTimes.join(', ')}` : '',\n  ctx.instruction ? `사용자 추가 지침: ${ctx.instruction}` : ''\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    ...ctx,\n    vrma_result: vrmaRes,\n    effective_duration: effectiveDuration,\n    estimated_bpm: estimatedBpm,\n    body_framing: framingType,\n    is_full_body: isFullBody,\n    framing_label: FRAMING_LABELS[framingType],\n    framing_analysis: {\n      framing_type: framingType,\n      is_full_body: isFullBody,\n      label: FRAMING_LABELS[framingType],\n      source: framingSource,\n      hips_visible_ratio: hipsRatio,\n      knees_visible_ratio: kneesRatio,\n      ankles_visible_ratio: anklesRatio,\n      peak_times_sec: peakTimes\n    },\n    llm_camera_request: {\n      model: ctx.llm_model,\n      temperature: 0.55,\n      max_tokens: 2560,\n      reasoning_effort: 'low',\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "node-vrma-camera-llm",
+      "name": "Design VRMA Camera Presets (LLM)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1700,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.llm_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Host",
+              "value": "localhost:8080"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.llm_camera_request) }}",
+        "options": {
+          "timeout": 90000
         }
       }
     },
@@ -81,12 +200,13 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        920,
+        1960,
         300
       ],
       "parameters": {
-        "jsCode": "const ctx = $('Prepare VRMA Extraction Request').first().json;\nconst res = $input.first()?.json ?? {};\n\nconst vrmaUrl = res?.urls?.vrma || null;\nconst vrmaPath = res?.files?.vrma || null;\nconst bvhUrl = res?.urls?.bvh || null;\nconst bvhPath = res?.files?.bvh || null;\nconst audioUrl = res?.urls?.audio || ctx.parent_audio_url || null;\nconst audioPath = res?.files?.audio || ctx.parent_audio_path || null;\nconst manifestUrl = res?.urls?.manifest || null;\n\nif (!vrmaUrl && !bvhUrl) {\n  throw new Error('VRMA/BVH 파일이 생성되지 않았습니다. Holobox Studio 추출 결과를 확인하세요.');\n}\n\nconst bodyPct = ctx.parent_body_detection_rate != null ? Math.round(Number(ctx.parent_body_detection_rate) * 100) : null;\nconst facePct = ctx.parent_face_detection_rate != null ? Math.round(Number(ctx.parent_face_detection_rate) * 100) : null;\nconst clipLabel = (ctx.start_seconds !== null && ctx.end_seconds !== null)\n  ? `${ctx.start_seconds}s ~ ${ctx.end_seconds}s 구간 트림`\n  : (ctx.parent_duration_sec ? `전체 구간 (${ctx.parent_duration_sec}초)` : '전체 구간');\n\nconst outputsList = Array.isArray(res.outputs) && res.outputs.length > 0\n  ? res.outputs.map((o) => `\\`${o}\\``).join(', ')\n  : [vrmaUrl ? '`motion.vrma`' : null, bvhUrl ? '`motion.bvh`' : null, audioUrl ? '`audio.mp3`' : null].filter(Boolean).join(', ');\n\nconst reportObj = (res.report && typeof res.report === 'object') ? res.report : null;\nconst reportLine = reportObj\n  ? `- **모션 리포트**: ${Object.entries(reportObj).slice(0, 6).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ')}`\n  : null;\n\nconst body = [\n  `- **VRMA 모션 추출 완료**: \\`${ctx.clean_title}\\` (${clipLabel} · 소요 **${res.elapsed_sec ?? '?'}초**)`,\n  `- **생성된 에셋**: ${outputsList}`,\n  bodyPct !== null\n    ? `- **원본 쇼츠 리깅 스펙**: 뼈대 추적률 **${bodyPct}%**${facePct !== null ? ` · 얼굴 **${facePct}%**` : ''}${ctx.parent_estimated_bpm ? ` · 약 **${ctx.parent_estimated_bpm} BPM**` : ''}`\n    : `- **프리뷰 아바타**: ${ctx.persona_id}${ctx.parent_estimated_bpm ? ` · 약 **${ctx.parent_estimated_bpm} BPM**` : ''}`,\n  '',\n  '## 1. 추출 스펙 & 파일',\n  `- **VRM 1.0 애니메이션 (.vrma)**: ${vrmaUrl ? '추출 완료 (상단 3D 프리뷰 자동 재생 및 다운로드 가능)' : '미생성'}`,\n  `- **3D 골격 모션 (.bvh)**: ${bvhUrl ? '추출 완료 (다운로드 가능)' : '미생성'}`,\n  `- **오디오 트랙**: ${audioUrl ? '포함 (3D 프리뷰와 동기화 재생)' : '없음'}`,\n  `- **Studio Job ID**: \\`${res.studio_job_id || res.job_id || '-'}\\``,\n  reportLine,\n  '',\n  '## 2. 다음 활용 안내',\n  '- 상단 **Holobox 3D 프리뷰**에서 아바타가 추출된 VRMA 모션으로 춤추는 모습을 바로 검수하세요.',\n  '- 마음에 들면 **저장함 / Studio 에셋 보관**으로 영구 저장하거나, 아래 다음 단계로 **무대·카메라 연출 생성** 또는 **Holobox 운영 무대 반영**을 바로 진행할 수 있습니다.'\n].filter((line) => line !== null).join('\\n');\n\nconst media = [];\nif (vrmaUrl) {\n  media.push({ type: 'file', url: vrmaUrl, caption: 'VRM 1.0 애니메이션 (motion.vrma) 다운로드' });\n}\nif (bvhUrl) {\n  media.push({ type: 'file', url: bvhUrl, caption: '3D 골격 모션 캡처 (motion.bvh) 다운로드' });\n}\nif (audioUrl) {\n  media.push({ type: 'audio', url: audioUrl, caption: '퍼포먼스 오디오 (audio.mp3)' });\n}\nif (manifestUrl) {\n  media.push({ type: 'file', url: manifestUrl, caption: '모션 매니페스트 (manifest.json)' });\n}\n\nconst feedPayload = {\n  job_id: ctx.job_id,\n  source_name: '쇼츠 리깅 VRMA 추출기',\n  project_name: ctx.project_name,\n  n8n_workflow_id: $workflow.id,\n  n8n_execution_id: $execution.id,\n  resume_url: '',\n  artifact: {\n    content_type: 'markdown',\n    title: `[VRMA 추출] ${ctx.clean_title}`,\n    body,\n    media,\n    metadata: {\n      category: 'VRMA·모션',\n      persona_id: ctx.persona_id,\n      vrma_url: vrmaUrl,\n      vrma_path: vrmaPath,\n      bvh_url: bvhUrl,\n      bvh_path: bvhPath,\n      manifest_url: manifestUrl,\n      audio_url: audioUrl,\n      audio_path: audioPath,\n      video_url: ctx.parent_video_url,\n      video_path: res?.files?.source_mp4 || ctx.video_path || null,\n      rig_data_url: ctx.parent_rig_data_url,\n      thumbnail_url: ctx.parent_thumbnail_url,\n      source_url: ctx.parent_source_url,\n      source_links: ctx.parent_source_links,\n      duration_sec: ctx.parent_duration_sec,\n      fps: ctx.parent_fps,\n      estimated_bpm: ctx.parent_estimated_bpm,\n      has_body: ctx.parent_has_body,\n      has_face: ctx.parent_has_face,\n      body_detection_rate: ctx.parent_body_detection_rate,\n      face_detection_rate: ctx.parent_face_detection_rate,\n      vrma_elapsed_sec: res.elapsed_sec ?? null,\n      vrma_report: reportObj,\n      studio_job_id: res.studio_job_id || null,\n      instruction: ctx.instruction || null,\n      routed_reason: ctx.routed_reason || null,\n      tags: ['VRMA', '쇼츠리깅', '모션캡처'],\n      holobox_embed: {\n        persona: ctx.persona_id,\n        theme: ctx.persona_id,\n        ...(vrmaUrl ? { vrma_url: vrmaUrl } : {}),\n        ...(audioUrl ? { audio_url: audioUrl } : {}),\n        overlay: false,\n        fit: 'fill',\n        align: 'auto',\n        initial_action: vrmaUrl ? null : 'dance-loop',\n        preview_note: `VRMA 모션 · ${ctx.clean_title}`\n      }\n    }\n  },\n  next_steps: [\n    {\n      id: 'vrma-to-stage-production',\n      label: '이 VRMA로 Holobox 무대·카메라 연출 생성',\n      description: '추출된 VRMA 모션과 오디오에 맞춘 다중 카메라 워크·3D 무대 조명·백드롭 연출 생성',\n      webhook_url: '/webhook/holobox-stage-production'\n    },\n    {\n      id: 'vrma-publish-holobox',\n      label: '이 VRMA 모션을 Holobox 운영 무대에 반영',\n      description: '추출된 VRMA와 오디오를 Holobox 운영 방송(/stage·/control)에 등록',\n      webhook_url: '/webhook/holobox-publish-production'\n    },\n    {\n      id: 'vrma-reextract',\n      label: '구간·옵션 바꿔 VRMA 다시 추출',\n      description: '지침에 구간(예: 3초~15초)이나 프리뷰 아바타(비비/또리/봉프로)를 지정해 재추출',\n      webhook_url: '/webhook/shorts-rig-vrma'\n    }\n  ]\n};\n\nreturn [{\n  json: {\n    callback_base_url: ctx.callback_base_url,\n    callback_token: ctx.callback_token,\n    feed_payload: feedPayload\n  }\n}];"
-      }
+        "jsCode": "const ctx = $('Analyze Framing & Prepare Camera Prompt').first().json;\nconst res = ctx.vrma_result || {};\nconst llmResp = $input.first()?.json ?? {};\n\nconst vrmaUrl = res?.urls?.vrma || null;\nconst vrmaPath = res?.files?.vrma || null;\nconst bvhUrl = res?.urls?.bvh || null;\nconst bvhPath = res?.files?.bvh || null;\nconst audioUrl = res?.urls?.audio || ctx.parent_audio_url || null;\nconst audioPath = res?.files?.audio || ctx.parent_audio_path || null;\nconst manifestUrl = res?.urls?.manifest || null;\n\nif (!vrmaUrl && !bvhUrl) {\n  throw new Error('VRMA/BVH 파일이 생성되지 않았습니다. Holobox Studio 추출 결과를 확인하세요.');\n}\n\nconst totalDur = Math.max(4, Math.min(60, Number(ctx.effective_duration || 16)));\nconst bpm = Number(ctx.estimated_bpm || 120);\nconst beatSec = 60 / Math.max(75, Math.min(180, bpm));\nconst barSec = Number(Math.max(1.4, Math.min(4.0, beatSec * 4)).toFixed(2));\nconst framing = ctx.body_framing || 'waist_up';\nconst isFullBody = ctx.is_full_body === true;\n\nconst clamp = (v, lo, hi, fb) => (Number.isFinite(Number(v)) ? Number(Math.min(hi, Math.max(lo, Number(v))).toFixed(2)) : fb);\n\n// Per-framing safe preset limits so non-full-body clips NEVER expose un-rigged lower body\nconst SAFE_LIMITS = {\n  full_body: {\n    allowed: new Set(['front-full', 'front-medium', 'front-close', 'low-angle', 'high-angle', 'side-left', 'side-right', 'orbit-left', 'orbit-right', 'dolly-in', 'dolly-out', 'dutch-tilt']),\n    remap: {},\n    perPreset: {}\n  },\n  knees_up: {\n    allowed: new Set(['front-medium', 'front-close', 'side-left', 'side-right', 'dutch-tilt', 'orbit-left', 'orbit-right']),\n    remap: { 'front-full': 'front-medium', 'low-angle': 'dutch-tilt', 'high-angle': 'side-right', 'dolly-in': 'front-close', 'dolly-out': 'front-medium', 'auto-showcase': 'orbit-right' },\n    perPreset: {\n      'front-medium': { maxDist: 0.84, minDist: 0.62, minHeight: 0.14, maxHeight: 0.32, maxFov: 32 },\n      'front-close':  { maxDist: 1.05, minDist: 0.78, minHeight: -0.02, maxHeight: 0.12, maxFov: 32 },\n      'side-left':    { maxDist: 0.72, minDist: 0.56, minHeight: 0.16, maxHeight: 0.32, maxFov: 32 },\n      'side-right':   { maxDist: 0.72, minDist: 0.56, minHeight: 0.16, maxHeight: 0.32, maxFov: 32 },\n      'dutch-tilt':   { maxDist: 0.72, minDist: 0.56, minHeight: 0.16, maxHeight: 0.32, maxFov: 32 },\n      'orbit-left':   { maxDist: 0.62, minDist: 0.50, minHeight: 0.26, maxHeight: 0.40, maxFov: 31 },\n      'orbit-right':  { maxDist: 0.62, minDist: 0.50, minHeight: 0.26, maxHeight: 0.40, maxFov: 31 }\n    }\n  },\n  waist_up: {\n    allowed: new Set(['front-medium', 'front-close', 'side-left', 'side-right', 'dutch-tilt', 'orbit-left', 'orbit-right']),\n    remap: { 'front-full': 'front-medium', 'low-angle': 'dutch-tilt', 'high-angle': 'side-left', 'dolly-in': 'front-close', 'dolly-out': 'front-medium', 'auto-showcase': 'orbit-left' },\n    perPreset: {\n      'front-medium': { maxDist: 0.74, minDist: 0.58, minHeight: 0.20, maxHeight: 0.36, maxFov: 31 },\n      'front-close':  { maxDist: 1.00, minDist: 0.76, minHeight: 0.00, maxHeight: 0.14, maxFov: 31 },\n      'side-left':    { maxDist: 0.64, minDist: 0.50, minHeight: 0.22, maxHeight: 0.36, maxFov: 31 },\n      'side-right':   { maxDist: 0.64, minDist: 0.50, minHeight: 0.22, maxHeight: 0.36, maxFov: 31 },\n      'dutch-tilt':   { maxDist: 0.64, minDist: 0.50, minHeight: 0.22, maxHeight: 0.36, maxFov: 31 },\n      'orbit-left':   { maxDist: 0.56, minDist: 0.46, minHeight: 0.30, maxHeight: 0.44, maxFov: 30 },\n      'orbit-right':  { maxDist: 0.56, minDist: 0.46, minHeight: 0.30, maxHeight: 0.44, maxFov: 30 }\n    }\n  },\n  bust_up: {\n    allowed: new Set(['front-close', 'front-medium', 'side-left', 'side-right', 'dutch-tilt']),\n    remap: { 'front-full': 'front-close', 'low-angle': 'front-close', 'high-angle': 'front-close', 'dolly-in': 'front-close', 'dolly-out': 'front-medium', 'orbit-left': 'side-left', 'orbit-right': 'side-right', 'auto-showcase': 'front-close' },\n    perPreset: {\n      'front-close':  { maxDist: 0.96, minDist: 0.74, minHeight: 0.00, maxHeight: 0.12, maxFov: 31 },\n      'front-medium': { maxDist: 0.62, minDist: 0.52, minHeight: 0.28, maxHeight: 0.42, maxFov: 30 },\n      'side-left':    { maxDist: 0.54, minDist: 0.46, minHeight: 0.28, maxHeight: 0.42, maxFov: 30 },\n      'side-right':   { maxDist: 0.54, minDist: 0.46, minHeight: 0.28, maxHeight: 0.42, maxFov: 30 },\n      'dutch-tilt':   { maxDist: 0.54, minDist: 0.46, minHeight: 0.28, maxHeight: 0.42, maxFov: 30 }\n    }\n  }\n};\n\nconst activeRule = SAFE_LIMITS[framing] || SAFE_LIMITS.waist_up;\n\nfunction sanitizeCue(rawCue, defaultAt, defaultDur, forcedTransition) {\n  let preset = String(rawCue?.preset || '').trim();\n  if (!activeRule.allowed.has(preset)) {\n    preset = activeRule.remap[preset] || (isFullBody ? 'front-full' : (framing === 'bust_up' ? 'front-close' : 'front-medium'));\n  }\n  const lim = activeRule.perPreset[preset];\n  const at = clamp(rawCue?.at, 0, Math.max(0, totalDur - 0.5), defaultAt);\n  const duration = clamp(rawCue?.duration, 0.8, totalDur, defaultDur);\n  const transition = forcedTransition || (rawCue?.transition === 'cut' ? 'cut' : 'smooth');\n  let fov = clamp(rawCue?.fov, 22, 42, isFullBody ? 34 : 31);\n  let distanceScale = clamp(rawCue?.distanceScale, 0.45, 1.35, 1.0);\n  let heightOffset = clamp(rawCue?.heightOffset, -0.3, 0.5, 0);\n  if (lim) {\n    distanceScale = clamp(distanceScale, lim.minDist, lim.maxDist, lim.maxDist);\n    heightOffset = clamp(heightOffset, lim.minHeight, lim.maxHeight, lim.minHeight);\n    fov = clamp(fov, 22, lim.maxFov, lim.maxFov);\n  }\n  const shake = Number.isFinite(Number(rawCue?.shake)) ? clamp(rawCue.shake, 0, 0.45, 0) : 0;\n  return {\n    at,\n    duration,\n    preset,\n    transition,\n    fov,\n    distanceScale,\n    heightOffset,\n    ...(shake > 0 ? { shake } : {})\n  };\n}\n\nfunction buildNormalizedTimeline(rawCues, mode) {\n  const list = Array.isArray(rawCues) ? rawCues.slice(0, 16) : [];\n  if (list.length === 0) return null;\n  let cursor = 0;\n  const out = [];\n  for (let i = 0; i < list.length; i++) {\n    const raw = list[i];\n    const forced = mode === 'smooth' ? 'smooth' : (mode === 'cut' ? 'cut' : null);\n    const cue = sanitizeCue(raw, Number(cursor.toFixed(2)), barSec, forced);\n    if (i === 0) cue.at = 0;\n    else if (cue.at <= out[i - 1].at) cue.at = Number((out[i - 1].at + Math.max(0.8, out[i - 1].duration)).toFixed(2));\n    if (cue.at >= totalDur - 0.5) break;\n    cue.duration = Number(Math.max(0.8, Math.min(cue.duration, totalDur - cue.at)).toFixed(2));\n    out.push(cue);\n    cursor = cue.at + cue.duration;\n  }\n  if (out.length === 0) return null;\n  const last = out[out.length - 1];\n  const endT = Number((last.at + last.duration).toFixed(2));\n  if (endT < totalDur) {\n    last.duration = Number((totalDur - last.at).toFixed(2));\n  }\n  return { loop: true, totalDuration: totalDur, cues: out };\n}\n\nfunction buildSequenceCues(seq, mode) {\n  const step = Number(Math.max(1.2, totalDur / seq.length).toFixed(2));\n  return seq.map((item, idx) => {\n    const at = Number((idx * step).toFixed(2));\n    const dur = idx === seq.length - 1 ? Number(Math.max(1.0, totalDur - at).toFixed(2)) : step;\n    return sanitizeCue({ ...item, at, duration: dur }, at, dur, mode === 'smooth' ? 'smooth' : (mode === 'cut' ? 'cut' : null));\n  });\n}\n\n// 1. Default Fixed Camera (ALWAYS first and default)\nconst fixedPresetSpec = isFullBody\n  ? { preset: 'front-full', fov: 35, distanceScale: 0.96, heightOffset: 0.0, label: '고정 (전신 정면)', desc: '전신 안무를 안정적으로 검수하는 기본 고정 정면 카메라' }\n  : (framing === 'bust_up'\n    ? { preset: 'front-close', fov: 31, distanceScale: 0.94, heightOffset: 0.02, label: '고정 (클로즈업)', desc: '원본이 가슴 위 클로즈업이므로 하체를 숨기고 표정·상체를 고정 포착' }\n    : (framing === 'knees_up'\n      ? { preset: 'front-medium', fov: 31, distanceScale: 0.80, heightOffset: 0.16, label: '고정 (상반신)', desc: '원본에 발목이 노출되지 않아 하체를 제외한 상반신 고정 각도 유지' }\n      : { preset: 'front-medium', fov: 31, distanceScale: 0.72, heightOffset: 0.20, label: '고정 (상반신)', desc: '원본이 상반신 위주이므로 하체 리깅 노이즈를 가린 기본 고정 각도 유지' }));\n\nconst fixedCameraOption = {\n  id: 'fixed-default',\n  label: fixedPresetSpec.label,\n  description: fixedPresetSpec.desc,\n  mode: 'fixed',\n  is_default: true,\n  timeline: {\n    loop: true,\n    totalDuration: totalDur,\n    cues: [\n      {\n        at: 0,\n        duration: totalDur,\n        preset: fixedPresetSpec.preset,\n        transition: 'cut',\n        fov: fixedPresetSpec.fov,\n        distanceScale: fixedPresetSpec.distanceScale,\n        heightOffset: fixedPresetSpec.heightOffset\n      }\n    ]\n  }\n};\n\n// 2. Deterministic framing-safe fallback templates for the 3 dynamic cameras\nconst FALLBACK_DYNAMIC = isFullBody\n  ? [\n      {\n        id: 'smooth-flow',\n        label: '부드러운 무빙',\n        description: '전신에서 돌리인·오빗으로 매끄럽게 흐르는 시네마틱 카메라 연출',\n        mode: 'smooth',\n        cues: buildSequenceCues([\n          { preset: 'front-full', fov: 35, distanceScale: 0.96, heightOffset: 0 },\n          { preset: 'dolly-in', fov: 33, distanceScale: 0.94, heightOffset: 0.02 },\n          { preset: 'orbit-right', fov: 35, distanceScale: 0.95, heightOffset: 0.04 },\n          { preset: 'front-medium', fov: 33, distanceScale: 0.92, heightOffset: 0.06 },\n          { preset: 'orbit-left', fov: 35, distanceScale: 0.95, heightOffset: 0.04 },\n          { preset: 'dolly-out', fov: 35, distanceScale: 0.96, heightOffset: 0 }\n        ], 'smooth')\n      },\n      {\n        id: 'beat-cut',\n        label: '비트 컷 전환',\n        description: '리듬 박자에 맞춰 전신·로우·측면·클로즈업으로 순간 전환되는 컷편집 연출',\n        mode: 'cut',\n        cues: buildSequenceCues([\n          { preset: 'front-full', fov: 35, distanceScale: 0.95, heightOffset: 0 },\n          { preset: 'low-angle', fov: 37, distanceScale: 0.95, heightOffset: 0, shake: 0.12 },\n          { preset: 'side-right', fov: 33, distanceScale: 0.94, heightOffset: 0.04 },\n          { preset: 'front-close', fov: 31, distanceScale: 0.96, heightOffset: 0 },\n          { preset: 'high-angle', fov: 36, distanceScale: 0.95, heightOffset: 0 },\n          { preset: 'side-left', fov: 33, distanceScale: 0.94, heightOffset: 0.04 },\n          { preset: 'dutch-tilt', fov: 36, distanceScale: 0.92, heightOffset: 0.04, shake: 0.1 }\n        ], 'cut')\n      },\n      {\n        id: 'hybrid-showcase',\n        label: '다이내믹 믹스',\n        description: '포인트 동작은 컷 전환으로 강조하고 사이 구간은 부드럽게 따라가는 쇼케이스 연출',\n        mode: 'hybrid',\n        cues: buildSequenceCues([\n          { preset: 'front-full', transition: 'cut', fov: 35, distanceScale: 0.96, heightOffset: 0 },\n          { preset: 'dolly-in', transition: 'smooth', fov: 33, distanceScale: 0.92, heightOffset: 0.02 },\n          { preset: 'low-angle', transition: 'cut', fov: 37, distanceScale: 0.94, heightOffset: 0, shake: 0.15 },\n          { preset: 'orbit-right', transition: 'smooth', fov: 35, distanceScale: 0.95, heightOffset: 0.04 },\n          { preset: 'front-close', transition: 'cut', fov: 31, distanceScale: 0.96, heightOffset: 0 },\n          { preset: 'dolly-out', transition: 'smooth', fov: 35, distanceScale: 0.96, heightOffset: 0 }\n        ], 'hybrid')\n      }\n    ]\n  : [\n      {\n        id: 'smooth-flow',\n        label: '부드러운 무빙',\n        description: '하체를 노출하지 않고 상반신·클로즈업·측면을 매끄럽게 이동하는 연출',\n        mode: 'smooth',\n        cues: buildSequenceCues([\n          { preset: 'front-medium', fov: 31, distanceScale: 0.72, heightOffset: 0.22 },\n          { preset: 'front-close', fov: 30, distanceScale: 0.92, heightOffset: 0.04 },\n          { preset: 'side-right', fov: 31, distanceScale: 0.62, heightOffset: 0.24 },\n          { preset: framing === 'bust_up' ? 'side-left' : 'orbit-left', fov: 30, distanceScale: 0.56, heightOffset: 0.30 },\n          { preset: 'front-medium', fov: 31, distanceScale: 0.70, heightOffset: 0.22 }\n        ], 'smooth')\n      },\n      {\n        id: 'beat-cut',\n        label: '비트 컷 전환',\n        description: '상반신 안전 화각을 유지하며 비트마다 정면·좌우 측면·틸트·클로즈업으로 순간 전환',\n        mode: 'cut',\n        cues: buildSequenceCues([\n          { preset: 'front-medium', fov: 31, distanceScale: 0.72, heightOffset: 0.22 },\n          { preset: 'side-left', fov: 31, distanceScale: 0.62, heightOffset: 0.24 },\n          { preset: 'front-close', fov: 30, distanceScale: 0.90, heightOffset: 0.04 },\n          { preset: 'side-right', fov: 31, distanceScale: 0.62, heightOffset: 0.24 },\n          { preset: 'dutch-tilt', fov: 31, distanceScale: 0.62, heightOffset: 0.24, shake: 0.12 },\n          { preset: 'front-medium', fov: 31, distanceScale: 0.70, heightOffset: 0.22 }\n        ], 'cut')\n      },\n      {\n        id: 'hybrid-showcase',\n        label: '다이내믹 믹스',\n        description: '상반신 화각을 유지하면서 포인트 컷 전환과 부드러운 패닝을 결합한 연출',\n        mode: 'hybrid',\n        cues: buildSequenceCues([\n          { preset: 'front-medium', transition: 'cut', fov: 31, distanceScale: 0.72, heightOffset: 0.22 },\n          { preset: 'front-close', transition: 'smooth', fov: 30, distanceScale: 0.90, heightOffset: 0.04 },\n          { preset: 'dutch-tilt', transition: 'cut', fov: 31, distanceScale: 0.62, heightOffset: 0.24, shake: 0.14 },\n          { preset: 'side-right', transition: 'smooth', fov: 31, distanceScale: 0.62, heightOffset: 0.24 },\n          { preset: 'side-left', transition: 'cut', fov: 31, distanceScale: 0.62, heightOffset: 0.24 },\n          { preset: 'front-medium', transition: 'smooth', fov: 31, distanceScale: 0.70, heightOffset: 0.22 }\n        ], 'hybrid')\n      }\n    ];\n\n// Parse optional LLM dynamic cameras and merge with strict framing sanitization\nfunction parseJsonSafe(text) {\n  const cleaned = String(text || '').replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/i, '').trim();\n  try { return JSON.parse(cleaned); } catch {}\n  const a = cleaned.indexOf('{');\n  const b = cleaned.lastIndexOf('}');\n  if (a !== -1 && b > a) {\n    try { return JSON.parse(cleaned.slice(a, b + 1)); } catch {}\n  }\n  return {};\n}\n\nconst llmParsed = parseJsonSafe(llmResp?.choices?.[0]?.message?.content || '');\nconst llmDynamic = Array.isArray(llmParsed?.dynamic_cameras) ? llmParsed.dynamic_cameras : [];\n\nconst dynamicOptions = FALLBACK_DYNAMIC.map((fb) => {\n  const matched = llmDynamic.find((d) => String(d?.id || '').trim() === fb.id || String(d?.mode || '').trim() === fb.mode);\n  const timeline = matched ? buildNormalizedTimeline(matched.cues, fb.mode) : null;\n  if (timeline && timeline.cues.length >= 2) {\n    return {\n      id: fb.id,\n      label: String(matched.label || fb.label).trim().slice(0, 24),\n      description: String(matched.description || fb.description).trim().slice(0, 140),\n      mode: fb.mode,\n      is_default: false,\n      timeline\n    };\n  }\n  return {\n    id: fb.id,\n    label: fb.label,\n    description: fb.description,\n    mode: fb.mode,\n    is_default: false,\n    timeline: { loop: true, totalDuration: totalDur, cues: fb.cues }\n  };\n});\n\nconst cameraOptions = [fixedCameraOption, ...dynamicOptions];\n\nconst bodyPct = ctx.parent_body_detection_rate != null ? Math.round(Number(ctx.parent_body_detection_rate) * 100) : null;\nconst facePct = ctx.parent_face_detection_rate != null ? Math.round(Number(ctx.parent_face_detection_rate) * 100) : null;\nconst clipLabel = (ctx.start_seconds !== null && ctx.end_seconds !== null)\n  ? `${ctx.start_seconds}s ~ ${ctx.end_seconds}s 구간 트림`\n  : (ctx.parent_duration_sec ? `전체 구간 (${ctx.parent_duration_sec}초)` : '전체 구간');\n\nconst outputsList = Array.isArray(res.outputs) && res.outputs.length > 0\n  ? res.outputs.map((o) => `\\`${o}\\``).join(', ')\n  : [vrmaUrl ? '`motion.vrma`' : null, bvhUrl ? '`motion.bvh`' : null, audioUrl ? '`audio.mp3`' : null].filter(Boolean).join(', ');\n\nconst cameraLines = cameraOptions.map((opt, idx) => {\n  const modeTag = opt.mode === 'fixed' ? '기본 · 고정' : (opt.mode === 'smooth' ? '동적 · 부드러운 이동' : (opt.mode === 'cut' ? '동적 · 컷 전환' : '동적 · 믹스'));\n  return `${idx + 1}. **${opt.label}** (${modeTag} · ${opt.timeline.cues.length}컷) — ${opt.description}`;\n});\n\nconst body = [\n  `- **VRMA 모션 추출 완료**: \\`${ctx.clean_title}\\` (${clipLabel} · 소요 **${res.elapsed_sec ?? '?'}초**)`,\n  `- **원본 화각 감지**: **${ctx.framing_label}**${!isFullBody ? ' — 하체 리깅 품질 저하를 막기 위해 모든 카메라 연출에서 전신이 보이지 않는 각도를 유지합니다.' : ' — 전신·상반신 다중 앵글 모두 활성화됨'}`,\n  `- **생성된 카메라 연출**: 기본 고정 1종 + 동적 카메라 ${dynamicOptions.length}종 (상단 3D 프리뷰 카메라 바에서 실시간 전환 가능)`,\n  '',\n  '## 1. 카메라 연출 프리셋 (기본: 고정)',\n  ...cameraLines,\n  '',\n  '## 2. 추출 스펙 & 파일',\n  `- **생성된 에셋**: ${outputsList}`,\n  bodyPct !== null\n    ? `- **원본 쇼츠 리깅 스펙**: 뼈대 추적률 **${bodyPct}%**${facePct !== null ? ` · 얼굴 **${facePct}%**` : ''}${ctx.estimated_bpm ? ` · 약 **${ctx.estimated_bpm} BPM**` : ''}`\n    : `- **프리뷰 아바타**: ${ctx.persona_id}${ctx.estimated_bpm ? ` · 약 **${ctx.estimated_bpm} BPM**` : ''}`,\n  `- **Studio Job ID**: \\`${res.studio_job_id || res.job_id || '-'}\\``,\n  '',\n  '## 3. 다음 활용 안내',\n  '- 상단 **Holobox 3D 프리뷰**에서 기본 고정 카메라와 동적 카메라(부드러운 무빙·비트 컷 전환·다이내믹 믹스)를 즉시 비교해 보세요.',\n  '- 마음에 드는 연출을 **Holobox 운영 무대에 반영**하거나(지침에 `부드러운 무빙` / `비트 컷` 등 지정 가능), **무대·카메라 연출 생성**으로 조명·배경까지 확장할 수 있습니다.'\n].join('\\n');\n\nconst media = [];\nif (vrmaUrl) {\n  media.push({ type: 'file', url: vrmaUrl, caption: 'VRM 1.0 애니메이션 (motion.vrma) 다운로드' });\n}\nif (bvhUrl) {\n  media.push({ type: 'file', url: bvhUrl, caption: '3D 골격 모션 캡처 (motion.bvh) 다운로드' });\n}\nif (audioUrl) {\n  media.push({ type: 'audio', url: audioUrl, caption: '퍼포먼스 오디오 (audio.mp3)' });\n}\nif (manifestUrl) {\n  media.push({ type: 'file', url: manifestUrl, caption: '모션 매니페스트 (manifest.json)' });\n}\n\nconst feedPayload = {\n  job_id: ctx.job_id,\n  source_name: '쇼츠 리깅 VRMA 추출기',\n  project_name: ctx.project_name,\n  n8n_workflow_id: $workflow.id,\n  n8n_execution_id: $execution.id,\n  resume_url: '',\n  artifact: {\n    content_type: 'markdown',\n    title: `[VRMA 추출] ${ctx.clean_title}`,\n    body,\n    media,\n    metadata: {\n      category: 'VRMA·모션',\n      persona_id: ctx.persona_id,\n      vrma_url: vrmaUrl,\n      vrma_path: vrmaPath,\n      bvh_url: bvhUrl,\n      bvh_path: bvhPath,\n      manifest_url: manifestUrl,\n      audio_url: audioUrl,\n      audio_path: audioPath,\n      video_url: ctx.parent_video_url,\n      video_path: res?.files?.source_mp4 || ctx.video_path || null,\n      rig_data_url: ctx.parent_rig_data_url,\n      thumbnail_url: ctx.parent_thumbnail_url,\n      source_url: ctx.parent_source_url,\n      source_links: ctx.parent_source_links,\n      duration_sec: totalDur,\n      fps: ctx.parent_fps,\n      estimated_bpm: ctx.estimated_bpm,\n      has_body: ctx.parent_has_body,\n      has_face: ctx.parent_has_face,\n      body_detection_rate: ctx.parent_body_detection_rate,\n      face_detection_rate: ctx.parent_face_detection_rate,\n      body_framing: framing,\n      is_full_body: isFullBody,\n      framing_analysis: ctx.framing_analysis,\n      default_camera_id: fixedCameraOption.id,\n      camera_timeline: fixedCameraOption.timeline,\n      camera_options: cameraOptions,\n      vrma_elapsed_sec: res.elapsed_sec ?? null,\n      vrma_report: res.report || null,\n      studio_job_id: res.studio_job_id || null,\n      instruction: ctx.instruction || null,\n      routed_reason: ctx.routed_reason || null,\n      tags: ['VRMA', '쇼츠리깅', isFullBody ? '전신카메라' : '상반신카메라'],\n      holobox_embed: {\n        persona: ctx.persona_id,\n        theme: ctx.persona_id,\n        ...(vrmaUrl ? { vrma_url: vrmaUrl } : {}),\n        ...(audioUrl ? { audio_url: audioUrl } : {}),\n        body_framing: framing,\n        default_camera_id: fixedCameraOption.id,\n        camera_timeline: fixedCameraOption.timeline,\n        camera_options: cameraOptions,\n        overlay: false,\n        fit: 'fill',\n        align: 'auto',\n        initial_action: vrmaUrl ? null : 'dance-loop',\n        preview_note: `VRMA · ${isFullBody ? '전신' : '상반신 유지'} · 카메라 ${cameraOptions.length}종`\n      }\n    }\n  },\n  next_steps: [\n    {\n      id: 'vrma-to-stage-production',\n      label: '이 VRMA로 Holobox 무대·카메라 연출 생성',\n      description: '추출된 VRMA 모션과 오디오에 맞춘 3D 무대 조명·파티클·백드롭 연출 확장',\n      webhook_url: '/webhook/holobox-stage-production'\n    },\n    {\n      id: 'vrma-publish-holobox',\n      label: '이 VRMA 모션을 Holobox 운영 무대에 반영',\n      description: '선택한 카메라(기본 고정 · 지침으로 부드러운 무빙/비트 컷/다이내믹 믹스 지정 가능)와 VRMA를 운영 방송에 등록',\n      webhook_url: '/webhook/holobox-publish-production'\n    },\n    {\n      id: 'vrma-reextract',\n      label: '구간·옵션 바꿔 VRMA 다시 추출',\n      description: '지침에 구간(예: 3초~15초)이나 프리뷰 아바타(비비/또리/봉프로)를 지정해 재추출',\n      webhook_url: '/webhook/shorts-rig-vrma'\n    }\n  ]\n};\n\nreturn [{\n  json: {\n    callback_base_url: ctx.callback_base_url,\n    callback_token: ctx.callback_token,\n    feed_payload: feedPayload\n  }\n}];"
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-vrma-push",
@@ -94,7 +214,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1180,
+        2220,
         300
       ],
       "parameters": {
@@ -116,6 +236,118 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json.feed_payload) }}",
+        "options": {}
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "kok-collect-failure-detail",
+      "name": "Collect Failure Detail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        120,
+        660
+      ],
+      "parameters": {
+        "jsCode": "let ctx = {};\nconst pools = [];\n\n// n8n Code 노드는 $()을 직접 호출 형태로만 해석한다. 노드명을 리터럴로 박은 블록을 노드마다 하나씩 만든다.\ntry {\n  const ctxFrom1 = $(\"Build VRMA Feed Payload\").all();\n  pools.push(ctxFrom1);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom2 = $(\"Prepare VRMA Extraction Request\").all();\n  pools.push(ctxFrom2);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom3 = $(\"Push Feed to Kok\").all();\n  pools.push(ctxFrom3);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom4 = $(\"Webhook Trigger\").all();\n  pools.push(ctxFrom4);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\nfor (const items of pools) {\n  for (const item of items ?? []) {\n    const json = (item && item.json) || {};\n    const payload = json.body && typeof json.body === 'object' ? json.body : json;\n    if (payload.job_id || payload.callback_base_url) {\n      ctx = payload;\n      break;\n    }\n  }\n  if (ctx.job_id) break;\n}\n\nconst items = $input.all();\nif (!ctx.job_id) {\n  for (const item of items) {\n    const json = (item && item.json) || {};\n    const payload = json.body && typeof json.body === 'object' ? json.body : json;\n    if (payload.job_id || payload.callback_base_url) {\n      ctx = payload;\n      break;\n    }\n  }\n}\n\nconst failed = (items.find((item) => item?.json?.error || item?.json?.detail) ?? items[0])?.json ?? {};\n\n// n8n continueErrorOutput은 json.error에 메시지 '문자열'만 실어 보낸다(node 실패) / 가드 경과는 파이프라인 detail을 그대로 실어 보낸다.\nconst rawError = failed.error;\nconst errorText = typeof rawError === 'string'\n  ? rawError\n  : [rawError?.message, rawError?.description, rawError?.context?.detail]\n      .filter((value) => typeof value === 'string' && value.trim())\n      .join(' — ');\nconst pipelineDetail = typeof failed.detail === 'string' ? failed.detail : '';\nconst rawNodeName = (typeof rawError === 'object' && rawError?.node?.name)\n  || $prevNode?.name\n  || '알 수 없는 노드';\nconst nodeName = rawNodeName.replace(/^Detect Pipeline Failure \\((.*)\\)$/, '$1');\nconst detail = [pipelineDetail, errorText]\n  .filter((value) => value && value.trim())\n  .join(' / ')\n  .slice(0, 700) || 'n8n 실행 실패 (상세 정보 없음)';\n\nreturn [{\n  json: {\n    job_id: typeof ctx.job_id === 'string' && ctx.job_id ? ctx.job_id : null,\n    callback_base_url: String(ctx.callback_base_url || 'http://host.docker.internal:24200').replace(/\\/+$/, ''),\n    callback_token: String(ctx.callback_token || 'kok-dev-secret-change-me'),\n    n8n_execution_id: $execution.id,\n    error_message: `[${nodeName}] ${detail}`.slice(0, 900)\n  }\n}];"
+      }
+    },
+    {
+      "id": "kok-has-job-id",
+      "name": "Has Job ID?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        340,
+        660
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "kok-error-has-job-id",
+              "leftValue": "={{ $json.job_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "kok-report-failure-to-kok",
+      "name": "Report Failure to Kok",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        660
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/error",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{ $json.callback_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, n8n_execution_id: $json.n8n_execution_id, error_message: $json.error_message }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "kok-guard-b9d6fe0a",
+      "name": "Detect Pipeline Failure (Extract VRMA via Holobox Pipeline)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        760,
+        500
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "pipeline-detail-kok-guard-b9d6fe0a",
+              "leftValue": "={{ $json.detail }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
         "options": {}
       }
     }
@@ -151,10 +383,100 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
     "Extract VRMA via Holobox Pipeline": {
+      "main": [
+        [
+          {
+            "node": "Detect Pipeline Failure (Extract VRMA via Holobox Pipeline)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Rig Data JSON?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Rig Data for Framing Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip Rig Data Fetch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Rig Data for Framing Analysis": {
+      "main": [
+        [
+          {
+            "node": "Analyze Framing & Prepare Camera Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Rig Data Fetch": {
+      "main": [
+        [
+          {
+            "node": "Analyze Framing & Prepare Camera Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Framing & Prepare Camera Prompt": {
+      "main": [
+        [
+          {
+            "node": "Design VRMA Camera Presets (LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Design VRMA Camera Presets (LLM)": {
       "main": [
         [
           {
@@ -170,6 +492,66 @@
         [
           {
             "node": "Push Feed to Kok",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Push Feed to Kok": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Job ID?": {
+      "main": [
+        [
+          {
+            "node": "Report Failure to Kok",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Collect Failure Detail": {
+      "main": [
+        [
+          {
+            "node": "Has Job ID?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Pipeline Failure (Extract VRMA via Holobox Pipeline)": {
+      "main": [
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Has Rig Data JSON?",
             "type": "main",
             "index": 0
           }

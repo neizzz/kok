@@ -42,8 +42,9 @@
         300
       ],
       "parameters": {
-        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\nconst parent = payload.parent_artifact ?? null;\nconst pMeta = parent?.metadata ?? {};\nconst pEmbed = (pMeta.holobox_embed && typeof pMeta.holobox_embed === 'object') ? pMeta.holobox_embed : {};\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\n\nconst hasExplicitVideoInput = Boolean(inputs.video_path || inputs.video_url || inputs.video_base64);\nconst videoPath = inputs.video_path || pMeta.video_path || null;\nconst videoUrl = inputs.video_url || pMeta.video_url || null;\nconst videoBase64 = inputs.video_base64 || null;\nconst startSeconds = Number.isFinite(Number(inputs.start_seconds)) ? Number(inputs.start_seconds) : null;\nconst endSeconds = Number.isFinite(Number(inputs.end_seconds)) ? Number(inputs.end_seconds) : null;\n\nconst inheritedVrmUrl = inputs.vrm_url || pEmbed.vrm_url || pMeta.vrm_url || (Array.isArray(parent?.media) ? parent.media.find((m) => /\\.vrm(?:$|\\?)/i.test(String(m.url || '')))?.url : null) || null;\nconst inheritedVrmPath = inputs.vrm_path || pMeta.vrm_path || null;\nconst inheritedVrmaUrl = inputs.vrma_url || pEmbed.vrma_url || pMeta.vrma_url || null;\nconst inheritedVrmaPath = inputs.vrma_path || pMeta.vrma_path || null;\nconst inheritedAudioUrl = inputs.audio_url || pEmbed.audio_url || pMeta.audio_url || null;\nconst inheritedAudioPath = inputs.audio_path || pMeta.audio_path || null;\n\nconst rawPersonaId = String(inputs.persona_id || pMeta.persona_id || 'vivi').trim().toLowerCase();\nconst basePersona = ['vivi', 'ttori', 'bongpro'].includes(rawPersonaId) ? rawPersonaId : 'vivi';\nconst personaName = String(inputs.persona_name || inputs.name || pMeta.persona_name || pEmbed.avatar_label || '').trim();\nconst generateBackdrop = inputs.generate_backdrop !== false;\n\nconst systemPrompt = [\n  '당신은 Holobox 3D 가상 방송 스튜디오의 총괄 연출 디렉터(카메라 감독 + 조명·무대 디자이너)입니다.',\n  '사용자 지침과 컨셉을 바탕으로 (1) 다중 카메라 타임라인, (2) 동적 3D 무대 조명·파티클·색감 스펙, (3) ComfyUI 16:9 무대 배경 프롬프트를 설계하세요.',\n  '반드시 유효한 단일 JSON 객체만 출력하세요. 코드펜스나 마크다운 설명을 JSON 바깥에 붙이지 마세요.',\n  '',\n  '허용되는 camera preset 값 (정확히 이 문자열만 사용):',\n  '\"front-close\", \"front-medium\", \"front-full\", \"low-angle\", \"high-angle\", \"side-left\", \"side-right\", \"orbit-left\", \"orbit-right\", \"dolly-in\", \"dolly-out\", \"dutch-tilt\", \"auto-showcase\"',\n  '허용되는 particles 값: \"none\", \"sparkles\", \"confetti\", \"neon-rain\", \"petals\", \"embers\"',\n  '허용되는 baseTheme 값: \"vivi\", \"ttori\", \"bongpro\"',\n  '모든 색상은 반드시 #RRGGBB 6자리 16진수 문자열로 작성하세요.',\n  '',\n  '출력 JSON 스키마:',\n  '{',\n  '  \"title\": \"[무대 연출] 한 줄 제목\",',\n  '  \"persona_id\": \"vivi | ttori | bongpro\",',\n  '  \"summary_bullets\": [\"핵심 요약 1\", \"핵심 요약 2\", \"핵심 요약 3\"],',\n  '  \"concept_note\": \"한국어 연출 의도 및 카메라·조명 디렉팅 노트 (2~4문장)\",',\n  '  \"tags\": [\"무대연출\", \"카메라워크\", \"키워드\"],',\n  '  \"backdrop_prompt\": \"masterpiece, best quality, wide shot, 16:9 concert stage backdrop, no humans, empty stage, ... (영문 태그, 인물 절대 포함 금지)\",',\n  '  \"stage_spec\": {',\n  '    \"baseTheme\": \"bongpro\",',\n  '    \"skyHorizon\": \"#2a1859\",',\n  '    \"skyZenith\": \"#0b0e28\",',\n  '    \"skyGlow\": \"#ff4da6\",',\n  '    \"fogColor\": \"#1a1238\",',\n  '    \"darkness\": 0.72,',\n  '    \"keyLightColor\": \"#ffe4f2\",',\n  '    \"keyLightIntensity\": 1.8,',\n  '    \"fillLightColor\": \"#9be7ff\",',\n  '    \"fillLightIntensity\": 1.4,',\n  '    \"spotLeftColor\": \"#00e5ff\",',\n  '    \"spotRightColor\": \"#ff4da6\",',\n  '    \"spotIntensity\": 5.2,',\n  '    \"strobeBpm\": 124,',\n  '    \"mirrorBall\": true,',\n  '    \"stageRing\": true,',\n  '    \"floorGlowColor\": \"#00e5ff\",',\n  '    \"particles\": \"sparkles\",',\n  '    \"particleColor\": \"#fff3b0\",',\n  '    \"particleDensity\": 1.2,',\n  '    \"backdropOpacity\": 0.92,',\n  '    \"cues\": [',\n  '      { \"at\": 0, \"darkness\": 0.75, \"spotLeftColor\": \"#00e5ff\", \"spotRightColor\": \"#ff4da6\", \"spotIntensity\": 4.8 },',\n  '      { \"at\": 8, \"darkness\": 0.62, \"spotLeftColor\": \"#a855f7\", \"spotRightColor\": \"#38bdf8\", \"spotIntensity\": 6.0 }',\n  '    ]',\n  '  },',\n  '  \"camera_timeline\": {',\n  '    \"loop\": true,',\n  '    \"totalDuration\": 18,',\n  '    \"cues\": [',\n  '      { \"at\": 0, \"duration\": 3, \"preset\": \"front-full\", \"transition\": \"cut\", \"fov\": 36 },',\n  '      { \"at\": 3, \"duration\": 3, \"preset\": \"dolly-in\", \"transition\": \"smooth\", \"fov\": 32 },',\n  '      { \"at\": 6, \"duration\": 3, \"preset\": \"low-angle\", \"transition\": \"cut\", \"fov\": 38, \"shake\": 0.15 },',\n  '      { \"at\": 9, \"duration\": 4, \"preset\": \"orbit-right\", \"transition\": \"smooth\", \"fov\": 35 },',\n  '      { \"at\": 13, \"duration\": 2.5, \"preset\": \"front-close\", \"transition\": \"cut\", \"fov\": 30 },',\n  '      { \"at\": 15.5, \"duration\": 2.5, \"preset\": \"high-angle\", \"transition\": \"smooth\", \"fov\": 37 }',\n  '    ]',\n  '  }',\n  '}'\n].join('\\n');\n\nconst userPrompt = [\n  instruction ? `사용자 연출 지침 (최우선 반영): ${instruction}` : '사용자 연출 지침: 아이돌 쇼케이스 느낌의 역동적인 다중 카메라 컷 전환과 네온 스포트라이트·파티클 무대 연출을 설계해 주세요.',\n  personaName ? `- 아바타/방송인: ${personaName} (${rawPersonaId})` : `- 기본 방송인: ${basePersona}`,\n  videoPath || videoUrl ? `- 영상 기반 VRMA 모션 추출 입력 있음 (${videoPath || videoUrl})` : '- 영상 입력 없음 (카메라·무대 연출 패키지 생성)',\n  parent?.title ? `- 참고 원본 피드 제목: ${parent.title}` : '',\n  parent?.body ? `\\n[원본 피드 요약]\\n${String(parent.body).slice(0, 1200)}` : ''\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    project_name: inputs.project_name || 'Holobox 무대·카메라 연출',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    pipeline_url: inputs.pipeline_url || 'http://host.docker.internal:8190',\n    llm_url: inputs.llm_url || 'http://host.docker.internal:8080/v1/chat/completions',\n    llm_model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n    instruction,\n    routedReason,\n    raw_persona_id: rawPersonaId,\n    base_persona: basePersona,\n    persona_name: personaName,\n    video_path: videoPath,\n    video_url: videoUrl,\n    video_base64: videoBase64,\n    has_explicit_video_input: hasExplicitVideoInput,\n    start_seconds: startSeconds,\n    end_seconds: endSeconds,\n    inherited_vrm_url: inheritedVrmUrl,\n    inherited_vrm_path: inheritedVrmPath,\n    inherited_vrma_url: inheritedVrmaUrl,\n    inherited_vrma_path: inheritedVrmaPath,\n    inherited_audio_url: inheritedAudioUrl,\n    inherited_audio_path: inheritedAudioPath,\n    generate_backdrop: generateBackdrop,\n    llm_request: {\n      model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n      temperature: 0.7,\n      max_tokens: 3072,\n      reasoning_effort: 'low',\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
-      }
+        "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\nconst parent = payload.parent_artifact ?? null;\nconst pMeta = parent?.metadata ?? {};\nconst pEmbed = (pMeta.holobox_embed && typeof pMeta.holobox_embed === 'object') ? pMeta.holobox_embed : {};\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\n\nconst hasExplicitVideoInput = Boolean(inputs.video_path || inputs.video_url || inputs.video_base64);\nconst videoPath = inputs.video_path || pMeta.video_path || null;\nconst videoUrl = inputs.video_url || pMeta.video_url || null;\nconst videoBase64 = inputs.video_base64 || null;\nconst startSeconds = Number.isFinite(Number(inputs.start_seconds)) ? Number(inputs.start_seconds) : null;\nconst endSeconds = Number.isFinite(Number(inputs.end_seconds)) ? Number(inputs.end_seconds) : null;\n\nconst inheritedVrmUrl = inputs.vrm_url || pEmbed.vrm_url || pMeta.vrm_url || (Array.isArray(parent?.media) ? parent.media.find((m) => /\\.vrm(?:$|\\?)/i.test(String(m.url || '')))?.url : null) || null;\nconst inheritedVrmPath = inputs.vrm_path || pMeta.vrm_path || null;\nconst inheritedVrmaUrl = inputs.vrma_url || pEmbed.vrma_url || pMeta.vrma_url || null;\nconst inheritedVrmaPath = inputs.vrma_path || pMeta.vrma_path || null;\nconst inheritedAudioUrl = inputs.audio_url || pEmbed.audio_url || pMeta.audio_url || null;\nconst inheritedAudioPath = inputs.audio_path || pMeta.audio_path || null;\n\nconst rawPersonaId = String(inputs.persona_id || pMeta.persona_id || 'vivi').trim().toLowerCase();\nconst basePersona = ['vivi', 'ttori', 'bongpro'].includes(rawPersonaId) ? rawPersonaId : 'vivi';\nconst personaName = String(inputs.persona_name || inputs.name || pMeta.persona_name || pEmbed.avatar_label || '').trim();\nconst generateBackdrop = inputs.generate_backdrop !== false;\nconst rawFraming = String(inputs.body_framing || pEmbed.body_framing || pMeta.body_framing || '').trim().toLowerCase();\nconst bodyFraming = ['full_body', 'knees_up', 'waist_up', 'bust_up'].includes(rawFraming) ? rawFraming : null;\nconst isNonFullBody = Boolean(bodyFraming && bodyFraming !== 'full_body');\nconst inheritedCameraOptions = Array.isArray(pMeta.camera_options) ? pMeta.camera_options : (Array.isArray(pEmbed.camera_options) ? pEmbed.camera_options : null);\n\nconst systemPrompt = [\n  '당신은 Holobox 3D 가상 방송 스튜디오의 총괄 연출 디렉터(카메라 감독 + 조명·무대 디자이너)입니다.',\n  '사용자 지침과 컨셉을 바탕으로 (1) 다중 카메라 타임라인, (2) 동적 3D 무대 조명·파티클·색감 스펙, (3) ComfyUI 16:9 무대 배경 프롬프트를 설계하세요.',\n  '반드시 유효한 단일 JSON 객체만 출력하세요. 코드펜스나 마크다운 설명을 JSON 바깥에 붙이지 마세요.',\n  '',\n  '허용되는 camera preset 값 (정확히 이 문자열만 사용):',\n  '\"front-close\", \"front-medium\", \"front-full\", \"low-angle\", \"high-angle\", \"side-left\", \"side-right\", \"orbit-left\", \"orbit-right\", \"dolly-in\", \"dolly-out\", \"dutch-tilt\", \"auto-showcase\"',\n  '허용되는 particles 값: \"none\", \"sparkles\", \"confetti\", \"neon-rain\", \"petals\", \"embers\"',\n  '허용되는 baseTheme 값: \"vivi\", \"ttori\", \"bongpro\"',\n  '모든 색상은 반드시 #RRGGBB 6자리 16진수 문자열로 작성하세요.',\n  '',\n  '출력 JSON 스키마:',\n  '{',\n  '  \"title\": \"[무대 연출] 한 줄 제목\",',\n  '  \"persona_id\": \"vivi | ttori | bongpro\",',\n  '  \"summary_bullets\": [\"핵심 요약 1\", \"핵심 요약 2\", \"핵심 요약 3\"],',\n  '  \"concept_note\": \"한국어 연출 의도 및 카메라·조명 디렉팅 노트 (2~4문장)\",',\n  '  \"tags\": [\"무대연출\", \"카메라워크\", \"키워드\"],',\n  '  \"backdrop_prompt\": \"masterpiece, best quality, wide shot, 16:9 concert stage backdrop, no humans, empty stage, ... (영문 태그, 인물 절대 포함 금지)\",',\n  '  \"stage_spec\": {',\n  '    \"baseTheme\": \"bongpro\",',\n  '    \"skyHorizon\": \"#2a1859\",',\n  '    \"skyZenith\": \"#0b0e28\",',\n  '    \"skyGlow\": \"#ff4da6\",',\n  '    \"fogColor\": \"#1a1238\",',\n  '    \"darkness\": 0.72,',\n  '    \"keyLightColor\": \"#ffe4f2\",',\n  '    \"keyLightIntensity\": 1.8,',\n  '    \"fillLightColor\": \"#9be7ff\",',\n  '    \"fillLightIntensity\": 1.4,',\n  '    \"spotLeftColor\": \"#00e5ff\",',\n  '    \"spotRightColor\": \"#ff4da6\",',\n  '    \"spotIntensity\": 5.2,',\n  '    \"strobeBpm\": 124,',\n  '    \"mirrorBall\": true,',\n  '    \"stageRing\": true,',\n  '    \"floorGlowColor\": \"#00e5ff\",',\n  '    \"particles\": \"sparkles\",',\n  '    \"particleColor\": \"#fff3b0\",',\n  '    \"particleDensity\": 1.2,',\n  '    \"backdropOpacity\": 0.92,',\n  '    \"cues\": [',\n  '      { \"at\": 0, \"darkness\": 0.75, \"spotLeftColor\": \"#00e5ff\", \"spotRightColor\": \"#ff4da6\", \"spotIntensity\": 4.8 },',\n  '      { \"at\": 8, \"darkness\": 0.62, \"spotLeftColor\": \"#a855f7\", \"spotRightColor\": \"#38bdf8\", \"spotIntensity\": 6.0 }',\n  '    ]',\n  '  },',\n  '  \"camera_timeline\": {',\n  '    \"loop\": true,',\n  '    \"totalDuration\": 18,',\n  '    \"cues\": [',\n  '      { \"at\": 0, \"duration\": 3, \"preset\": \"front-full\", \"transition\": \"cut\", \"fov\": 36 },',\n  '      { \"at\": 3, \"duration\": 3, \"preset\": \"dolly-in\", \"transition\": \"smooth\", \"fov\": 32 },',\n  '      { \"at\": 6, \"duration\": 3, \"preset\": \"low-angle\", \"transition\": \"cut\", \"fov\": 38, \"shake\": 0.15 },',\n  '      { \"at\": 9, \"duration\": 4, \"preset\": \"orbit-right\", \"transition\": \"smooth\", \"fov\": 35 },',\n  '      { \"at\": 13, \"duration\": 2.5, \"preset\": \"front-close\", \"transition\": \"cut\", \"fov\": 30 },',\n  '      { \"at\": 15.5, \"duration\": 2.5, \"preset\": \"high-angle\", \"transition\": \"smooth\", \"fov\": 37 }',\n  '    ]',\n  '  }',\n  '}'\n].join('\\n');\n\nconst userPrompt = [\n  instruction ? `사용자 연출 지침 (최우선 반영): ${instruction}` : '사용자 연출 지침: 아이돌 쇼케이스 느낌의 역동적인 다중 카메라 컷 전환과 네온 스포트라이트·파티클 무대 연출을 설계해 주세요.',\n  personaName ? `- 아바타/방송인: ${personaName} (${rawPersonaId})` : `- 기본 방송인: ${basePersona}`,\n  videoPath || videoUrl ? `- 영상 기반 VRMA 모션 추출 입력 있음 (${videoPath || videoUrl})` : '- 영상 입력 없음 (카메라·무대 연출 패키지 생성)',\n  isNonFullBody ? `- [중요 화각 제한] 원본 영상이 전신이 다 나오지 않는 ${bodyFraming} 프레이밍입니다. 하체 리깅 품질 보호를 위해 front-full, low-angle, high-angle, dolly-in, dolly-out은 절대 쓰지 말고 상반신/클로즈업(front-medium, front-close, side-left, side-right, dutch-tilt)만 좁은 distanceScale과 높은 heightOffset으로 사용하세요.` : '',\n  parent?.title ? `- 참고 원본 피드 제목: ${parent.title}` : '',\n  parent?.body ? `\\n[원본 피드 요약]\\n${String(parent.body).slice(0, 1200)}` : ''\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    project_name: inputs.project_name || 'Holobox 무대·카메라 연출',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    pipeline_url: inputs.pipeline_url || 'http://host.docker.internal:8190',\n    llm_url: inputs.llm_url || 'http://host.docker.internal:8080/v1/chat/completions',\n    llm_model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n    instruction,\n    routedReason,\n    raw_persona_id: rawPersonaId,\n    base_persona: basePersona,\n    persona_name: personaName,\n    video_path: videoPath,\n    video_url: videoUrl,\n    video_base64: videoBase64,\n    has_explicit_video_input: hasExplicitVideoInput,\n    start_seconds: startSeconds,\n    end_seconds: endSeconds,\n    inherited_vrm_url: inheritedVrmUrl,\n    inherited_vrm_path: inheritedVrmPath,\n    inherited_vrma_url: inheritedVrmaUrl,\n    inherited_vrma_path: inheritedVrmaPath,\n    inherited_audio_url: inheritedAudioUrl,\n    inherited_audio_path: inheritedAudioPath,\n    body_framing: bodyFraming,\n    is_non_full_body: isNonFullBody,\n    inherited_camera_options: inheritedCameraOptions,\n    generate_backdrop: generateBackdrop,\n    llm_request: {\n      model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n      temperature: 0.7,\n      max_tokens: 3072,\n      reasoning_effort: 'low',\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-hb-prod-llm",
@@ -76,7 +77,8 @@
         "options": {
           "timeout": 120000
         }
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-hb-prod-parse",
@@ -88,8 +90,9 @@
         300
       ],
       "parameters": {
-        "jsCode": "const ctx = $('Prepare Stage Production Prompt').first().json;\nconst llmResp = $input.first()?.json ?? {};\nconst rawText = String(llmResp?.choices?.[0]?.message?.content || '').trim();\n\nfunction parseJsonSafe(text) {\n  const cleaned = text.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/i, '').trim();\n  try { return JSON.parse(cleaned); } catch {}\n  const start = cleaned.indexOf('{');\n  const end = cleaned.lastIndexOf('}');\n  if (start !== -1 && end > start) {\n    try { return JSON.parse(cleaned.slice(start, end + 1)); } catch {}\n  }\n  return {};\n}\n\nconst parsed = parseJsonSafe(rawText);\nconst VALID_PRESETS = new Set(['front-close','front-medium','front-full','low-angle','high-angle','side-left','side-right','orbit-left','orbit-right','dolly-in','dolly-out','dutch-tilt','auto-showcase']);\nconst VALID_PARTICLES = new Set(['none','sparkles','confetti','neon-rain','petals','embers']);\nconst VALID_THEMES = new Set(['vivi','ttori','bongpro']);\nconst hex = (v, fb) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.trim()) ? v.trim() : fb);\nconst clamp = (v, lo, hi, fb) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : fb);\n\nconst personaId = VALID_THEMES.has(String(parsed.persona_id || '').toLowerCase())\n  ? String(parsed.persona_id).toLowerCase()\n  : ctx.base_persona;\n\nconst rawStage = (parsed.stage_spec && typeof parsed.stage_spec === 'object') ? parsed.stage_spec : {};\nconst stageCues = Array.isArray(rawStage.cues)\n  ? rawStage.cues.slice(0, 16).map((c) => ({\n      at: clamp(c?.at, 0, 600, 0),\n      ...(Number.isFinite(Number(c?.darkness)) ? { darkness: clamp(c.darkness, 0, 1, 0.7) } : {}),\n      ...(typeof c?.spotLeftColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(c.spotLeftColor) ? { spotLeftColor: c.spotLeftColor } : {}),\n      ...(typeof c?.spotRightColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(c.spotRightColor) ? { spotRightColor: c.spotRightColor } : {}),\n      ...(Number.isFinite(Number(c?.spotIntensity)) ? { spotIntensity: clamp(c.spotIntensity, 0, 10, 5) } : {}),\n      ...(typeof c?.floorGlowColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(c.floorGlowColor) ? { floorGlowColor: c.floorGlowColor } : {}),\n      ...(typeof c?.particleColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(c.particleColor) ? { particleColor: c.particleColor } : {})\n    }))\n  : [];\n\nconst stageSpec = {\n  baseTheme: VALID_THEMES.has(String(rawStage.baseTheme || '').toLowerCase()) ? String(rawStage.baseTheme).toLowerCase() : personaId,\n  skyHorizon: hex(rawStage.skyHorizon, '#2a1859'),\n  skyZenith: hex(rawStage.skyZenith, '#0c102b'),\n  skyGlow: hex(rawStage.skyGlow, '#ff4da6'),\n  fogColor: hex(rawStage.fogColor, '#1c123c'),\n  darkness: clamp(rawStage.darkness, 0, 1, 0.72),\n  keyLightColor: hex(rawStage.keyLightColor, '#ffe6f3'),\n  keyLightIntensity: clamp(rawStage.keyLightIntensity, 0.2, 4, 1.8),\n  fillLightColor: hex(rawStage.fillLightColor, '#9be7ff'),\n  fillLightIntensity: clamp(rawStage.fillLightIntensity, 0.2, 4, 1.4),\n  spotLeftColor: hex(rawStage.spotLeftColor, '#00e5ff'),\n  spotRightColor: hex(rawStage.spotRightColor, '#ff4da6'),\n  spotIntensity: clamp(rawStage.spotIntensity, 0, 10, 5.2),\n  strobeBpm: clamp(rawStage.strobeBpm, 0, 240, 124),\n  mirrorBall: rawStage.mirrorBall !== false,\n  stageRing: rawStage.stageRing !== false,\n  floorGlowColor: hex(rawStage.floorGlowColor, '#00e5ff'),\n  particles: VALID_PARTICLES.has(String(rawStage.particles || '')) ? String(rawStage.particles) : 'sparkles',\n  particleColor: hex(rawStage.particleColor, '#fff3b0'),\n  particleDensity: clamp(rawStage.particleDensity, 0.2, 2, 1.2),\n  backdropOpacity: clamp(rawStage.backdropOpacity, 0, 1, 0.92),\n  ...(stageCues.length > 0 ? { cues: stageCues } : {})\n};\n\nconst rawCam = (parsed.camera_timeline && typeof parsed.camera_timeline === 'object') ? parsed.camera_timeline : {};\nlet camCues = Array.isArray(rawCam.cues)\n  ? rawCam.cues.slice(0, 32).map((c) => ({\n      at: clamp(c?.at, 0, 600, 0),\n      duration: clamp(c?.duration, 0.5, 60, 3),\n      preset: VALID_PRESETS.has(String(c?.preset || '')) ? String(c.preset) : 'front-full',\n      transition: c?.transition === 'cut' ? 'cut' : 'smooth',\n      ...(Number.isFinite(Number(c?.fov)) ? { fov: clamp(c.fov, 18, 70, 34) } : {}),\n      ...(Number.isFinite(Number(c?.shake)) ? { shake: clamp(c.shake, 0, 1, 0) } : {}),\n      ...(Number.isFinite(Number(c?.distanceScale)) ? { distanceScale: clamp(c.distanceScale, 0.5, 2, 1) } : {})\n    }))\n  : [];\n\nif (camCues.length === 0) {\n  camCues = [\n    { at: 0, duration: 3, preset: 'front-full', transition: 'cut', fov: 36 },\n    { at: 3, duration: 3, preset: 'dolly-in', transition: 'smooth', fov: 32 },\n    { at: 6, duration: 3, preset: 'low-angle', transition: 'cut', fov: 38, shake: 0.15 },\n    { at: 9, duration: 4, preset: 'orbit-right', transition: 'smooth', fov: 35 },\n    { at: 13, duration: 2.5, preset: 'front-close', transition: 'cut', fov: 30 },\n    { at: 15.5, duration: 2.5, preset: 'high-angle', transition: 'smooth', fov: 37 }\n  ];\n}\nconst computedDur = camCues.reduce((m, c) => Math.max(m, c.at + c.duration), 12);\nconst cameraTimeline = {\n  loop: rawCam.loop !== false,\n  totalDuration: clamp(rawCam.totalDuration, 2, 600, computedDur),\n  cues: camCues\n};\n\nconst title = String(parsed.title || '').trim() || `[무대 연출] ${ctx.persona_name || personaId} 쇼케이스 카메라·무대 패키지`;\nconst bullets = Array.isArray(parsed.summary_bullets) && parsed.summary_bullets.length > 0\n  ? parsed.summary_bullets.slice(0, 4).map((b) => String(b).trim()).filter(Boolean)\n  : [`다중 카메라 ${camCues.length}컷 타임라인 (${cameraTimeline.totalDuration}s 루프) 설계 완료`, `동적 무대 연출: ${stageSpec.particles} 파티클 · BPM ${stageSpec.strobeBpm} 스포트라이트 · 네온 링`, 'Holobox iframe 프리뷰 확인 후 버튼 한 번으로 운영 무대(/stage)에 즉시 반영 가능'];\nconst conceptNote = String(parsed.concept_note || '').trim() || '다중 카메라 앵글 전환과 동적 무대 조명을 결합한 Holobox 쇼케이스 연출 패키지입니다.';\nconst tags = Array.from(new Set(['무대연출', ...(Array.isArray(parsed.tags) ? parsed.tags.map((t) => String(t).trim().replace(/^#+/, '')).filter(Boolean) : ['카메라워크', 'VRMA'])])).slice(0, 3);\nconst backdropPrompt = String(parsed.backdrop_prompt || '').trim() || 'masterpiece, best quality, wide shot, 16:9 anime virtual concert stage backdrop, empty stage, no humans, neon cyber lights, volumetric spotlights, glowing floor, atmospheric haze, vibrant cyan and magenta palette';\n\nconst hasVideo = Boolean(ctx.video_path || ctx.video_url || ctx.video_base64) && (!ctx.inherited_vrma_url || ctx.has_explicit_video_input === true);\nconst vrmaBody = {\n  format: 'vrma',\n  persona_id: ctx.raw_persona_id || personaId,\n  name: title,\n  ...(ctx.video_path ? { video_path: ctx.video_path } : {}),\n  ...(ctx.video_url ? { video_url: ctx.video_url } : {}),\n  ...(ctx.video_base64 ? { video_base64: ctx.video_base64 } : {}),\n  ...(ctx.start_seconds !== null && ctx.end_seconds !== null ? { start_seconds: ctx.start_seconds, end_seconds: ctx.end_seconds } : {})\n};\n\nconst backdropBody = {\n  prompt: backdropPrompt,\n  width: 1344,\n  height: 768,\n  steps: 24,\n  cfg: 5.5,\n  style_id: personaId\n};\n\nreturn [{\n  json: {\n    ...ctx,\n    persona_id: personaId,\n    title,\n    bullets,\n    concept_note: conceptNote,\n    tags,\n    backdrop_prompt: backdropPrompt,\n    stage_spec: stageSpec,\n    camera_timeline: cameraTimeline,\n    has_video: hasVideo,\n    vrma_body: vrmaBody,\n    backdrop_body: backdropBody,\n    llm_model_used: llmResp?.model || ctx.llm_model\n  }\n}];"
-      }
+        "jsCode": "const ctx = $('Prepare Stage Production Prompt').first().json;\nconst llmResp = $input.first()?.json ?? {};\nconst rawText = String(llmResp?.choices?.[0]?.message?.content || '').trim();\n\nfunction parseJsonSafe(text) {\n  const cleaned = text.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/i, '').trim();\n  try { return JSON.parse(cleaned); } catch {}\n  const start = cleaned.indexOf('{');\n  const end = cleaned.lastIndexOf('}');\n  if (start !== -1 && end > start) {\n    try { return JSON.parse(cleaned.slice(start, end + 1)); } catch {}\n  }\n  return {};\n}\n\nconst parsed = parseJsonSafe(rawText);\nconst VALID_PRESETS = new Set(['front-close','front-medium','front-full','low-angle','high-angle','side-left','side-right','orbit-left','orbit-right','dolly-in','dolly-out','dutch-tilt','auto-showcase']);\nconst VALID_PARTICLES = new Set(['none','sparkles','confetti','neon-rain','petals','embers']);\nconst VALID_THEMES = new Set(['vivi','ttori','bongpro']);\nconst hex = (v, fb) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.trim()) ? v.trim() : fb);\nconst clamp = (v, lo, hi, fb) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : fb);\n\nconst personaId = VALID_THEMES.has(String(parsed.persona_id || '').toLowerCase())\n  ? String(parsed.persona_id).toLowerCase()\n  : ctx.base_persona;\n\nconst rawStage = (parsed.stage_spec && typeof parsed.stage_spec === 'object') ? parsed.stage_spec : {};\nconst stageCues = Array.isArray(rawStage.cues)\n  ? rawStage.cues.slice(0, 16).map((c) => ({\n      at: clamp(c?.at, 0, 600, 0),\n      ...(Number.isFinite(Number(c?.darkness)) ? { darkness: clamp(c.darkness, 0, 1, 0.7) } : {}),\n      ...(typeof c?.spotLeftColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(c.spotLeftColor) ? { spotLeftColor: c.spotLeftColor } : {}),\n      ...(typeof c?.spotRightColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(c.spotRightColor) ? { spotRightColor: c.spotRightColor } : {}),\n      ...(Number.isFinite(Number(c?.spotIntensity)) ? { spotIntensity: clamp(c.spotIntensity, 0, 10, 5) } : {}),\n      ...(typeof c?.floorGlowColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(c.floorGlowColor) ? { floorGlowColor: c.floorGlowColor } : {}),\n      ...(typeof c?.particleColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(c.particleColor) ? { particleColor: c.particleColor } : {})\n    }))\n  : [];\n\nconst stageSpec = {\n  baseTheme: VALID_THEMES.has(String(rawStage.baseTheme || '').toLowerCase()) ? String(rawStage.baseTheme).toLowerCase() : personaId,\n  skyHorizon: hex(rawStage.skyHorizon, '#2a1859'),\n  skyZenith: hex(rawStage.skyZenith, '#0c102b'),\n  skyGlow: hex(rawStage.skyGlow, '#ff4da6'),\n  fogColor: hex(rawStage.fogColor, '#1c123c'),\n  darkness: clamp(rawStage.darkness, 0, 1, 0.72),\n  keyLightColor: hex(rawStage.keyLightColor, '#ffe6f3'),\n  keyLightIntensity: clamp(rawStage.keyLightIntensity, 0.2, 4, 1.8),\n  fillLightColor: hex(rawStage.fillLightColor, '#9be7ff'),\n  fillLightIntensity: clamp(rawStage.fillLightIntensity, 0.2, 4, 1.4),\n  spotLeftColor: hex(rawStage.spotLeftColor, '#00e5ff'),\n  spotRightColor: hex(rawStage.spotRightColor, '#ff4da6'),\n  spotIntensity: clamp(rawStage.spotIntensity, 0, 10, 5.2),\n  strobeBpm: clamp(rawStage.strobeBpm, 0, 240, 124),\n  mirrorBall: rawStage.mirrorBall !== false,\n  stageRing: rawStage.stageRing !== false,\n  floorGlowColor: hex(rawStage.floorGlowColor, '#00e5ff'),\n  particles: VALID_PARTICLES.has(String(rawStage.particles || '')) ? String(rawStage.particles) : 'sparkles',\n  particleColor: hex(rawStage.particleColor, '#fff3b0'),\n  particleDensity: clamp(rawStage.particleDensity, 0.2, 2, 1.2),\n  backdropOpacity: clamp(rawStage.backdropOpacity, 0, 1, 0.92),\n  ...(stageCues.length > 0 ? { cues: stageCues } : {})\n};\n\nconst rawCam = (parsed.camera_timeline && typeof parsed.camera_timeline === 'object') ? parsed.camera_timeline : {};\nconst nonFullBody = ctx.is_non_full_body === true;\nconst framingMode = ctx.body_framing || 'full_body';\nconst UPPER_ALLOWED = new Set(framingMode === 'bust_up' ? ['front-close', 'front-medium', 'side-left', 'side-right', 'dutch-tilt'] : ['front-medium', 'front-close', 'side-left', 'side-right', 'dutch-tilt', 'orbit-left', 'orbit-right']);\nconst UPPER_REMAP = { 'front-full': framingMode === 'bust_up' ? 'front-close' : 'front-medium', 'low-angle': 'dutch-tilt', 'high-angle': 'side-right', 'dolly-in': 'front-close', 'dolly-out': 'front-medium', 'auto-showcase': 'front-medium' };\nfunction clampUpperCue(cue) {\n  if (!nonFullBody) return cue;\n  const preset = UPPER_ALLOWED.has(cue.preset) ? cue.preset : (UPPER_REMAP[cue.preset] || 'front-medium');\n  const isBust = framingMode === 'bust_up';\n  const maxDist = preset === 'front-close' ? (isBust ? 0.96 : 1.0) : (preset.startsWith('orbit') ? 0.56 : (isBust ? 0.58 : 0.72));\n  const minHeight = preset === 'front-close' ? 0.0 : (preset.startsWith('orbit') ? 0.30 : (isBust ? 0.28 : 0.20));\n  const maxFov = preset.startsWith('orbit') || isBust ? 30 : 31;\n  return {\n    ...cue,\n    preset,\n    fov: clamp(cue.fov, 22, maxFov, maxFov),\n    distanceScale: clamp(cue.distanceScale, 0.46, maxDist, maxDist),\n    heightOffset: clamp(cue.heightOffset, minHeight, 0.44, minHeight)\n  };\n}\nlet camCues = Array.isArray(rawCam.cues)\n  ? rawCam.cues.slice(0, 32).map((c) => clampUpperCue({\n      at: clamp(c?.at, 0, 600, 0),\n      duration: clamp(c?.duration, 0.5, 60, 3),\n      preset: VALID_PRESETS.has(String(c?.preset || '')) ? String(c.preset) : (nonFullBody ? 'front-medium' : 'front-full'),\n      transition: c?.transition === 'cut' ? 'cut' : 'smooth',\n      ...(Number.isFinite(Number(c?.fov)) ? { fov: clamp(c.fov, 18, 70, 34) } : {}),\n      ...(Number.isFinite(Number(c?.shake)) ? { shake: clamp(c.shake, 0, 1, 0) } : {}),\n      ...(Number.isFinite(Number(c?.distanceScale)) ? { distanceScale: clamp(c.distanceScale, 0.5, 2, 1) } : {}),\n      ...(Number.isFinite(Number(c?.heightOffset)) ? { heightOffset: clamp(c.heightOffset, -0.5, 0.6, 0) } : {})\n    }))\n  : [];\n\nif (camCues.length === 0) {\n  camCues = nonFullBody\n    ? [\n        clampUpperCue({ at: 0, duration: 3, preset: 'front-medium', transition: 'cut', fov: 31, distanceScale: 0.72, heightOffset: 0.20 }),\n        clampUpperCue({ at: 3, duration: 3, preset: 'front-close', transition: 'smooth', fov: 30, distanceScale: 0.92, heightOffset: 0.04 }),\n        clampUpperCue({ at: 6, duration: 3, preset: 'dutch-tilt', transition: 'cut', fov: 31, distanceScale: 0.62, heightOffset: 0.22, shake: 0.12 }),\n        clampUpperCue({ at: 9, duration: 4, preset: 'side-right', transition: 'smooth', fov: 31, distanceScale: 0.62, heightOffset: 0.22 }),\n        clampUpperCue({ at: 13, duration: 2.5, preset: 'side-left', transition: 'cut', fov: 31, distanceScale: 0.62, heightOffset: 0.22 }),\n        clampUpperCue({ at: 15.5, duration: 2.5, preset: 'front-medium', transition: 'smooth', fov: 31, distanceScale: 0.72, heightOffset: 0.20 })\n      ]\n    : [\n        { at: 0, duration: 3, preset: 'front-full', transition: 'cut', fov: 36 },\n        { at: 3, duration: 3, preset: 'dolly-in', transition: 'smooth', fov: 32 },\n        { at: 6, duration: 3, preset: 'low-angle', transition: 'cut', fov: 38, shake: 0.15 },\n        { at: 9, duration: 4, preset: 'orbit-right', transition: 'smooth', fov: 35 },\n        { at: 13, duration: 2.5, preset: 'front-close', transition: 'cut', fov: 30 },\n        { at: 15.5, duration: 2.5, preset: 'high-angle', transition: 'smooth', fov: 37 }\n      ];\n}\nconst computedDur = camCues.reduce((m, c) => Math.max(m, c.at + c.duration), 12);\nconst cameraTimeline = {\n  loop: rawCam.loop !== false,\n  totalDuration: clamp(rawCam.totalDuration, 2, 600, computedDur),\n  cues: camCues\n};\n\nconst title = String(parsed.title || '').trim() || `[무대 연출] ${ctx.persona_name || personaId} 쇼케이스 카메라·무대 패키지`;\nconst bullets = Array.isArray(parsed.summary_bullets) && parsed.summary_bullets.length > 0\n  ? parsed.summary_bullets.slice(0, 4).map((b) => String(b).trim()).filter(Boolean)\n  : [`다중 카메라 ${camCues.length}컷 타임라인 (${cameraTimeline.totalDuration}s 루프) 설계 완료`, `동적 무대 연출: ${stageSpec.particles} 파티클 · BPM ${stageSpec.strobeBpm} 스포트라이트 · 네온 링`, 'Holobox iframe 프리뷰 확인 후 버튼 한 번으로 운영 무대(/stage)에 즉시 반영 가능'];\nconst conceptNote = String(parsed.concept_note || '').trim() || '다중 카메라 앵글 전환과 동적 무대 조명을 결합한 Holobox 쇼케이스 연출 패키지입니다.';\nconst tags = Array.from(new Set(['무대연출', ...(Array.isArray(parsed.tags) ? parsed.tags.map((t) => String(t).trim().replace(/^#+/, '')).filter(Boolean) : ['카메라워크', 'VRMA'])])).slice(0, 3);\nconst backdropPrompt = String(parsed.backdrop_prompt || '').trim() || 'masterpiece, best quality, wide shot, 16:9 anime virtual concert stage backdrop, empty stage, no humans, neon cyber lights, volumetric spotlights, glowing floor, atmospheric haze, vibrant cyan and magenta palette';\n\nconst hasVideo = Boolean(ctx.video_path || ctx.video_url || ctx.video_base64) && (!ctx.inherited_vrma_url || ctx.has_explicit_video_input === true);\nconst vrmaBody = {\n  format: 'vrma',\n  persona_id: ctx.raw_persona_id || personaId,\n  name: title,\n  ...(ctx.video_path ? { video_path: ctx.video_path } : {}),\n  ...(ctx.video_url ? { video_url: ctx.video_url } : {}),\n  ...(ctx.video_base64 ? { video_base64: ctx.video_base64 } : {}),\n  ...(ctx.start_seconds !== null && ctx.end_seconds !== null ? { start_seconds: ctx.start_seconds, end_seconds: ctx.end_seconds } : {})\n};\n\nconst backdropBody = {\n  prompt: backdropPrompt,\n  width: 1344,\n  height: 768,\n  steps: 24,\n  cfg: 5.5,\n  style_id: personaId\n};\n\nreturn [{\n  json: {\n    ...ctx,\n    persona_id: personaId,\n    title,\n    bullets,\n    concept_note: conceptNote,\n    tags,\n    backdrop_prompt: backdropPrompt,\n    stage_spec: stageSpec,\n    camera_timeline: cameraTimeline,\n    has_video: hasVideo,\n    vrma_body: vrmaBody,\n    backdrop_body: backdropBody,\n    llm_model_used: llmResp?.model || ctx.llm_model\n  }\n}];"
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-hb-prod-if-video",
@@ -148,9 +151,15 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json.vrma_body) }}",
         "options": {
-          "timeout": 900000
+          "timeout": 3300000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
         }
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-hb-prod-skip-video",
@@ -163,7 +172,8 @@
       ],
       "parameters": {
         "jsCode": "return [{ json: { skipped: true } }];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-hb-prod-merge-video",
@@ -176,7 +186,8 @@
       ],
       "parameters": {
         "jsCode": "const spec = $('Parse & Validate Production Spec').first().json;\nconst motionRes = $input.first()?.json ?? {};\nconst extracted = !motionRes.skipped && motionRes.status === 'completed' ? motionRes : null;\n\nreturn [{\n  json: {\n    ...spec,\n    vrma_url: extracted?.urls?.vrma || spec.inherited_vrma_url || null,\n    vrma_path: extracted?.files?.vrma || spec.inherited_vrma_path || null,\n    bvh_url: extracted?.urls?.bvh || null,\n    bvh_path: extracted?.files?.bvh || null,\n    audio_url: extracted?.urls?.audio || spec.inherited_audio_url || null,\n    audio_path: extracted?.files?.audio || spec.inherited_audio_path || null,\n    vrma_report: extracted?.report || null,\n    vrma_elapsed_sec: extracted?.elapsed_sec || null\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-hb-prod-if-backdrop",
@@ -251,7 +262,8 @@
       ],
       "parameters": {
         "jsCode": "return [{ json: { skipped: true } }];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-hb-prod-build",
@@ -263,8 +275,9 @@
         300
       ],
       "parameters": {
-        "jsCode": "const state = $('Merge Motion Result').first().json;\nconst bgRes = $input.first()?.json ?? {};\nconst backdropUrl = (!bgRes.skipped && bgRes?.urls?.backdrop) ? bgRes.urls.backdrop : null;\nconst backdropPath = (!bgRes.skipped && bgRes?.backdrop_path) ? bgRes.backdrop_path : null;\n\nconst camItems = state.camera_timeline.cues.map((c, i) => {\n  const detail = [c.transition || 'smooth', c.fov != null ? `FOV ${c.fov}°` : '', c.shake ? `shake ${c.shake}` : ''].filter(Boolean).join(' · ');\n  return `${i + 1}. **${c.at}s ~ ${(c.at + c.duration).toFixed(1)}s** · \\`${c.preset}\\` (${detail})`;\n}).join('\\n');\n\nconst st = state.stage_spec;\nconst body = [\n  ...state.bullets.map((b) => `- ${b}`),\n  '',\n  '## 1. 연출 디렉팅 노트',\n  state.concept_note,\n  '',\n  `## 2. 다중 카메라 타임라인 (${state.camera_timeline.totalDuration}s · ${state.camera_timeline.loop ? '반복' : '1회'})`,\n  camItems,\n  '',\n  '## 3. 동적 3D 무대 연출 스펙',\n  `- **하늘/배경 팔레트**: 지평선 \\`${st.skyHorizon}\\` → 천정 \\`${st.skyZenith}\\` · 글로우 \\`${st.skyGlow}\\` (암전 ${Math.round((st.darkness ?? 0.7) * 100)}%)`,\n  `- **조명/스포트라이트**: 좌 \\`${st.spotLeftColor}\\` / 우 \\`${st.spotRightColor}\\` (강도 ${st.spotIntensity} · BPM ${st.strobeBpm})`,\n  `- **특수효과**: 파티클 \\`${st.particles}\\` (${st.particleColor}) · 미러볼 ${st.mirrorBall ? 'ON' : 'OFF'} · 네온 무대 링 ${st.stageRing ? 'ON' : 'OFF'}`,\n  backdropUrl ? `- **무대 백드롭 이미지**: ComfyUI 16:9 생성 완료 (seed ${bgRes.seed ?? '-'})` : '- **무대 백드롭 이미지**: 3D 동적 스카이/조명 사용',\n  state.vrma_url ? `- **영상 기반 VRMA 모션**: 추출 완료 (${state.vrma_elapsed_sec ?? '?'}s) — Holobox iframe 및 운영 무대에서 즉시 재생 가능` : '- **모션**: 기본 춤/포즈 (영상 입력 시 VRMA 자동 리깅·추출)',\n  '',\n  '> 상단 Holobox iframe에서 카메라·무대·모션을 실시간 확인한 뒤, 아래 **\"Holobox 운영에 최종 반영\"** 버튼으로 실제 OBS 운영 무대(`/stage` · `/control`)에 즉시 적용하세요.'\n].join('\\n');\n\nconst media = [];\nif (backdropUrl) {\n  media.push({ type: 'image', url: backdropUrl, caption: `16:9 무대 백드롭 이미지 (ComfyUI · seed ${bgRes.seed ?? '-'})` });\n}\nif (state.audio_url) {\n  media.push({ type: 'audio', url: state.audio_url, caption: '추출된 퍼포먼스 오디오' });\n}\nif (state.vrma_url) {\n  media.push({ type: 'file', url: state.vrma_url, caption: '추출된 VRM 애니메이션 (.vrma) 다운로드' });\n}\nif (state.bvh_url) {\n  media.push({ type: 'file', url: state.bvh_url, caption: '추출된 모션 캡처 (.bvh) 다운로드' });\n}\n\nconst avatarLabel = state.persona_name || undefined;\nconst previewParts = [];\nif (state.vrma_url) previewParts.push('VRMA 모션');\npreviewParts.push(`카메라 ${state.camera_timeline.cues.length}컷`);\npreviewParts.push(`무대 ${st.particles}`);\n\nreturn [{\n  json: {\n    callback_base_url: state.callback_base_url,\n    callback_token: state.callback_token,\n    job_id: state.job_id,\n    source_name: 'Holobox 영상·카메라·무대 연출 생성기',\n    project_name: state.project_name,\n    artifact: {\n      content_type: 'markdown',\n      title: state.title,\n      body,\n      media,\n      metadata: {\n        category: '무대·연출',\n        persona_id: state.persona_id,\n        persona_name: state.persona_name || null,\n        vrm_url: state.inherited_vrm_url,\n        vrm_path: state.inherited_vrm_path,\n        vrma_url: state.vrma_url,\n        vrma_path: state.vrma_path,\n        bvh_url: state.bvh_url,\n        bvh_path: state.bvh_path,\n        audio_url: state.audio_url,\n        audio_path: state.audio_path,\n        backdrop_url: backdropUrl,\n        backdrop_path: backdropPath,\n        camera_timeline: state.camera_timeline,\n        stage_spec: state.stage_spec,\n        llm_model: state.llm_model_used,\n        instruction: state.instruction || null,\n        routed_reason: state.routedReason || null,\n        tags: state.tags,\n        holobox_embed: {\n          persona: state.persona_id,\n          theme: st.baseTheme || state.persona_id,\n          ...(state.inherited_vrm_url ? { vrm_url: state.inherited_vrm_url } : {}),\n          ...(avatarLabel ? { avatar_label: avatarLabel } : {}),\n          ...(state.vrma_url ? { vrma_url: state.vrma_url } : {}),\n          ...(state.audio_url ? { audio_url: state.audio_url } : {}),\n          ...(backdropUrl ? { backdrop_url: backdropUrl } : {}),\n          camera_timeline: state.camera_timeline,\n          stage_spec: state.stage_spec,\n          overlay: false,\n          fit: 'fill',\n          align: 'auto',\n          initial_action: state.vrma_url ? null : 'dance-loop',\n          preview_note: previewParts.join(' · ')\n        }\n      }\n    }\n  }\n}];"
-      }
+        "jsCode": "const state = $('Merge Motion Result').first().json;\nconst bgRes = $input.first()?.json ?? {};\nconst backdropUrl = (!bgRes.skipped && bgRes?.urls?.backdrop) ? bgRes.urls.backdrop : null;\nconst backdropPath = (!bgRes.skipped && bgRes?.backdrop_path) ? bgRes.backdrop_path : null;\n\nconst camItems = state.camera_timeline.cues.map((c, i) => {\n  const detail = [c.transition || 'smooth', c.fov != null ? `FOV ${c.fov}°` : '', c.shake ? `shake ${c.shake}` : ''].filter(Boolean).join(' · ');\n  return `${i + 1}. **${c.at}s ~ ${(c.at + c.duration).toFixed(1)}s** · \\`${c.preset}\\` (${detail})`;\n}).join('\\n');\n\nconst st = state.stage_spec;\nconst body = [\n  ...state.bullets.map((b) => `- ${b}`),\n  '',\n  '## 1. 연출 디렉팅 노트',\n  state.concept_note,\n  '',\n  `## 2. 다중 카메라 타임라인 (${state.camera_timeline.totalDuration}s · ${state.camera_timeline.loop ? '반복' : '1회'})`,\n  camItems,\n  '',\n  '## 3. 동적 3D 무대 연출 스펙',\n  `- **하늘/배경 팔레트**: 지평선 \\`${st.skyHorizon}\\` → 천정 \\`${st.skyZenith}\\` · 글로우 \\`${st.skyGlow}\\` (암전 ${Math.round((st.darkness ?? 0.7) * 100)}%)`,\n  `- **조명/스포트라이트**: 좌 \\`${st.spotLeftColor}\\` / 우 \\`${st.spotRightColor}\\` (강도 ${st.spotIntensity} · BPM ${st.strobeBpm})`,\n  `- **특수효과**: 파티클 \\`${st.particles}\\` (${st.particleColor}) · 미러볼 ${st.mirrorBall ? 'ON' : 'OFF'} · 네온 무대 링 ${st.stageRing ? 'ON' : 'OFF'}`,\n  backdropUrl ? `- **무대 백드롭 이미지**: ComfyUI 16:9 생성 완료 (seed ${bgRes.seed ?? '-'})` : '- **무대 백드롭 이미지**: 3D 동적 스카이/조명 사용',\n  state.vrma_url ? `- **영상 기반 VRMA 모션**: 추출 완료 (${state.vrma_elapsed_sec ?? '?'}s) — Holobox iframe 및 운영 무대에서 즉시 재생 가능` : '- **모션**: 기본 춤/포즈 (영상 입력 시 VRMA 자동 리깅·추출)',\n  '',\n  '> 상단 Holobox iframe에서 카메라·무대·모션을 실시간 확인한 뒤, 아래 **\"Holobox 운영에 최종 반영\"** 버튼으로 실제 OBS 운영 무대(`/stage` · `/control`)에 즉시 적용하세요.'\n].join('\\n');\n\nconst media = [];\nif (backdropUrl) {\n  media.push({ type: 'image', url: backdropUrl, caption: `16:9 무대 백드롭 이미지 (ComfyUI · seed ${bgRes.seed ?? '-'})` });\n}\nif (state.audio_url) {\n  media.push({ type: 'audio', url: state.audio_url, caption: '추출된 퍼포먼스 오디오' });\n}\nif (state.vrma_url) {\n  media.push({ type: 'file', url: state.vrma_url, caption: '추출된 VRM 애니메이션 (.vrma) 다운로드' });\n}\nif (state.bvh_url) {\n  media.push({ type: 'file', url: state.bvh_url, caption: '추출된 모션 캡처 (.bvh) 다운로드' });\n}\n\nconst avatarLabel = state.persona_name || undefined;\nconst previewParts = [];\nif (state.vrma_url) previewParts.push('VRMA 모션');\npreviewParts.push(`카메라 ${state.camera_timeline.cues.length}컷`);\npreviewParts.push(`무대 ${st.particles}`);\n\nreturn [{\n  json: {\n    callback_base_url: state.callback_base_url,\n    callback_token: state.callback_token,\n    job_id: state.job_id,\n    source_name: 'Holobox 영상·카메라·무대 연출 생성기',\n    project_name: state.project_name,\n    artifact: {\n      content_type: 'markdown',\n      title: state.title,\n      body,\n      media,\n      metadata: {\n        category: '무대·연출',\n        persona_id: state.persona_id,\n        persona_name: state.persona_name || null,\n        vrm_url: state.inherited_vrm_url,\n        vrm_path: state.inherited_vrm_path,\n        vrma_url: state.vrma_url,\n        vrma_path: state.vrma_path,\n        bvh_url: state.bvh_url,\n        bvh_path: state.bvh_path,\n        audio_url: state.audio_url,\n        audio_path: state.audio_path,\n        backdrop_url: backdropUrl,\n        backdrop_path: backdropPath,\n        camera_timeline: state.camera_timeline,\n        body_framing: state.body_framing || null,\n        stage_spec: state.stage_spec,\n        llm_model: state.llm_model_used,\n        instruction: state.instruction || null,\n        routed_reason: state.routedReason || null,\n        tags: state.tags,\n        holobox_embed: {\n          persona: state.persona_id,\n          theme: st.baseTheme || state.persona_id,\n          ...(state.inherited_vrm_url ? { vrm_url: state.inherited_vrm_url } : {}),\n          ...(avatarLabel ? { avatar_label: avatarLabel } : {}),\n          ...(state.vrma_url ? { vrma_url: state.vrma_url } : {}),\n          ...(state.audio_url ? { audio_url: state.audio_url } : {}),\n          ...(backdropUrl ? { backdrop_url: backdropUrl } : {}),\n          ...(state.body_framing ? { body_framing: state.body_framing } : {}),\n          camera_timeline: state.camera_timeline,\n          stage_spec: state.stage_spec,\n          overlay: false,\n          fit: 'fill',\n          align: 'auto',\n          initial_action: state.vrma_url ? null : 'dance-loop',\n          preview_note: previewParts.join(' · ')\n        }\n      }\n    }\n  }\n}];"
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-hb-prod-push",
@@ -294,6 +307,118 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, source_name: $json.source_name, project_name: $json.project_name, n8n_workflow_id: $workflow.id, n8n_execution_id: $execution.id, resume_url: '', artifact: $json.artifact, next_steps: [{ id: 'publish-holobox-production', label: 'Holobox 운영에 최종 반영', description: '생성된 VRMA 모션·카메라 워크·무대 연출·배경(및 VRM)을 실제 Holobox 운영 방송(/stage·/control)에 등록하고 즉시 활성화', webhook_url: '/webhook/holobox-publish-production' }, { id: 'publish-and-play-production', label: 'Holobox 운영 반영 + 즉시 무대 재생', description: '운영 반영과 동시에 OBS 방송 무대(/stage)에서 연출을 즉시 재생', webhook_url: '/webhook/holobox-publish-production' }, { id: 'regenerate-stage-production', label: '카메라·무대 연출 다시 생성', description: '지침을 반영해 새로운 카메라 타임라인·조명·무대 백드롭 재생성', webhook_url: '/webhook/holobox-stage-production' }] }) }}",
+        "options": {}
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "kok-collect-failure-detail",
+      "name": "Collect Failure Detail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        140,
+        660
+      ],
+      "parameters": {
+        "jsCode": "let ctx = {};\nconst pools = [];\n\n// n8n Code 노드는 $()을 직접 호출 형태로만 해석한다. 노드명을 리터럴로 박은 블록을 노드마다 하나씩 만든다.\ntry {\n  const ctxFrom1 = $(\"Build Stage Production Feed\").all();\n  pools.push(ctxFrom1);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom2 = $(\"Prepare Stage Production Prompt\").all();\n  pools.push(ctxFrom2);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom3 = $(\"Push Feed to Kok\").all();\n  pools.push(ctxFrom3);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom4 = $(\"Webhook Trigger\").all();\n  pools.push(ctxFrom4);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\nfor (const items of pools) {\n  for (const item of items ?? []) {\n    const json = (item && item.json) || {};\n    const payload = json.body && typeof json.body === 'object' ? json.body : json;\n    if (payload.job_id || payload.callback_base_url) {\n      ctx = payload;\n      break;\n    }\n  }\n  if (ctx.job_id) break;\n}\n\nconst items = $input.all();\nif (!ctx.job_id) {\n  for (const item of items) {\n    const json = (item && item.json) || {};\n    const payload = json.body && typeof json.body === 'object' ? json.body : json;\n    if (payload.job_id || payload.callback_base_url) {\n      ctx = payload;\n      break;\n    }\n  }\n}\n\nconst failed = (items.find((item) => item?.json?.error || item?.json?.detail) ?? items[0])?.json ?? {};\n\n// n8n continueErrorOutput은 json.error에 메시지 '문자열'만 실어 보낸다(node 실패) / 가드 경과는 파이프라인 detail을 그대로 실어 보낸다.\nconst rawError = failed.error;\nconst errorText = typeof rawError === 'string'\n  ? rawError\n  : [rawError?.message, rawError?.description, rawError?.context?.detail]\n      .filter((value) => typeof value === 'string' && value.trim())\n      .join(' — ');\nconst pipelineDetail = typeof failed.detail === 'string' ? failed.detail : '';\nconst rawNodeName = (typeof rawError === 'object' && rawError?.node?.name)\n  || $prevNode?.name\n  || '알 수 없는 노드';\nconst nodeName = rawNodeName.replace(/^Detect Pipeline Failure \\((.*)\\)$/, '$1');\nconst detail = [pipelineDetail, errorText]\n  .filter((value) => value && value.trim())\n  .join(' / ')\n  .slice(0, 700) || 'n8n 실행 실패 (상세 정보 없음)';\n\nreturn [{\n  json: {\n    job_id: typeof ctx.job_id === 'string' && ctx.job_id ? ctx.job_id : null,\n    callback_base_url: String(ctx.callback_base_url || 'http://host.docker.internal:24200').replace(/\\/+$/, ''),\n    callback_token: String(ctx.callback_token || 'kok-dev-secret-change-me'),\n    n8n_execution_id: $execution.id,\n    error_message: `[${nodeName}] ${detail}`.slice(0, 900)\n  }\n}];"
+      }
+    },
+    {
+      "id": "kok-has-job-id",
+      "name": "Has Job ID?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        360,
+        660
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "kok-error-has-job-id",
+              "leftValue": "={{ $json.job_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "kok-report-failure-to-kok",
+      "name": "Report Failure to Kok",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        580,
+        660
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/error",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{ $json.callback_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, n8n_execution_id: $json.n8n_execution_id, error_message: $json.error_message }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "kok-guard-23bf4eaf",
+      "name": "Detect Pipeline Failure (Extract Video Motion (VRMA))",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1460,
+        380
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "pipeline-detail-kok-guard-23bf4eaf",
+              "leftValue": "={{ $json.detail }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
         "options": {}
       }
     }
@@ -329,6 +454,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -340,6 +472,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -348,6 +487,13 @@
         [
           {
             "node": "Has Source Video?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
             "type": "main",
             "index": 0
           }
@@ -376,7 +522,14 @@
       "main": [
         [
           {
-            "node": "Merge Motion Result",
+            "node": "Detect Pipeline Failure (Extract Video Motion (VRMA))",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
             "type": "main",
             "index": 0
           }
@@ -391,6 +544,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -399,6 +559,13 @@
         [
           {
             "node": "Generate Backdrop?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
             "type": "main",
             "index": 0
           }
@@ -442,6 +609,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -450,6 +624,66 @@
         [
           {
             "node": "Push Feed to Kok",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Push Feed to Kok": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Job ID?": {
+      "main": [
+        [
+          {
+            "node": "Report Failure to Kok",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Collect Failure Detail": {
+      "main": [
+        [
+          {
+            "node": "Has Job ID?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Pipeline Failure (Extract Video Motion (VRMA))": {
+      "main": [
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge Motion Result",
             "type": "main",
             "index": 0
           }

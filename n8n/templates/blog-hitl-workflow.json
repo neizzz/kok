@@ -6,7 +6,10 @@
       "name": "Webhook Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [200, 300],
+      "position": [
+        200,
+        300
+      ],
       "webhookId": "kok-blog-hitl-trigger",
       "parameters": {
         "httpMethod": "POST",
@@ -20,27 +23,38 @@
       "name": "Prepare Context",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [440, 300],
+      "position": [
+        440,
+        300
+      ],
       "parameters": {
         "jsCode": "const raw = $input.first().json;\nconst payload = raw.body ?? raw;\nreturn [{\n  json: {\n    job_id: payload.job_id,\n    blueprint_id: payload.blueprint_id,\n    inputs: payload.inputs || {},\n    callback_base_url: payload.callback_base_url || 'http://backend:8000',\n    callback_token: payload.callback_token || '',\n    version: 1,\n    feedback: '',\n    previous_artifact: null\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-generate-draft",
       "name": "Generate Draft",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [680, 300],
+      "position": [
+        680,
+        300
+      ],
       "parameters": {
         "jsCode": "// 이 노드를 OpenAI / Gemini / AI Agent 노드로 교체하여 커스터마이징하세요.\nconst ctx = $input.first().json;\nconst inputs = ctx.inputs || {};\nconst topic = inputs.topic || 'n8n 기반 컨텐츠 자동화';\nconst tone = inputs.tone || '전문적이면서 친근한';\nconst audience = inputs.audience || '프로덕트 메이커 및 마케터';\nconst version = ctx.version || 1;\nconst feedback = ctx.feedback || '';\n\nconst revisionNote = feedback\n  ? `\\n> **리비전 v${version} 반영 피드백**: ${feedback}\\n`\n  : '';\n\nconst body = [\n  `# ${topic}`,\n  '',\n  `> 대상 독자: **${audience}** | 톤앤매너: **${tone}** | 버전: **v${version}**`,\n  revisionNote,\n  '## 1. 핵심 요약',\n  `본 문서는 **${topic}**에 대해 ${audience} 관점에서 정리한 초안입니다. n8n 워크플로에서 생성되었으며, Web UI에서 직접 수정하거나 피드백을 남겨 재생성할 수 있습니다.`,\n  '',\n  '## 2. 주요 포인트',\n  '- 컨텐츠 유형별 맞춤형 n8n 워크플로 연결',\n  '- Wait 노드를 활용한 Human-in-the-Loop 검토 및 승인',\n  '- 승인된 결과물을 SNS/블로그 발행 등 후속 워크플로로 확장',\n  '',\n  feedback ? `## 3. 피드백 반영 보완 내용\\n요청하신 내용('${feedback}')을 중심으로 문장 흐름과 강조 포인트를 보강했습니다.` : '## 3. 다음 액션',\n  '검토 후 **승인(Approve)**하면 최종 산출물로 확정되며, **재생성(Revise)** 시 피드백이 반영된 다음 버전이 생성됩니다.'\n].join('\\n');\n\nreturn [{\n  json: {\n    ...ctx,\n    artifact: {\n      content_type: 'markdown',\n      title: `${topic} (v${version})`,\n      body,\n      media: [],\n      metadata: {\n        tone,\n        audience,\n        version,\n        feedback_applied: feedback || null\n      }\n    }\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-send-checkpoint",
       "name": "Send Checkpoint",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [940, 300],
+      "position": [
+        940,
+        300
+      ],
       "parameters": {
         "method": "POST",
         "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/checkpoint",
@@ -61,14 +75,18 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, step_key: 'draft_review', step_name: '초안 검토 (v' + $json.version + ')', resume_url: $execution.resumeUrl, n8n_execution_id: $execution.id, artifact: $json.artifact, available_actions: ['approve', 'revise', 'discard'] }) }}",
         "options": {}
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-wait-review",
       "name": "Wait for Review",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
-      "position": [1180, 300],
+      "position": [
+        1180,
+        300
+      ],
       "webhookId": "kok-blog-hitl-wait",
       "parameters": {
         "resume": "webhook",
@@ -82,17 +100,24 @@
       "name": "Merge Decision",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1420, 300],
+      "position": [
+        1420,
+        300
+      ],
       "parameters": {
         "jsCode": "const draftCtx = $('Generate Draft').last().json;\nconst raw = $input.first().json;\nconst decision = raw.body ?? raw;\nconst finalArtifact = decision.edited_artifact || draftCtx.artifact;\n\nreturn [{\n  json: {\n    ...draftCtx,\n    action: decision.action || 'discard',\n    feedback: decision.feedback || '',\n    extra_params: decision.extra_params || {},\n    artifact: finalArtifact\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-route-decision",
       "name": "Route Decision",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
-      "position": [1660, 300],
+      "position": [
+        1660,
+        300
+      ],
       "parameters": {
         "rules": {
           "values": [
@@ -169,7 +194,10 @@
       "name": "Send Complete",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1940, 140],
+      "position": [
+        1940,
+        140
+      ],
       "parameters": {
         "method": "POST",
         "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/complete",
@@ -190,57 +218,299 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, n8n_execution_id: $execution.id, final_artifact: $json.artifact }) }}",
         "options": {}
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-prepare-revision",
       "name": "Prepare Revision",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1940, 320],
+      "position": [
+        1940,
+        320
+      ],
       "parameters": {
         "jsCode": "const ctx = $input.first().json;\nreturn [{\n  json: {\n    ...ctx,\n    version: (ctx.version || 1) + 1,\n    previous_artifact: ctx.artifact\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-mark-discarded",
       "name": "Mark Discarded",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1940, 500],
+      "position": [
+        1940,
+        500
+      ],
       "parameters": {
         "jsCode": "const ctx = $input.first().json;\nreturn [{ json: { status: 'discarded', job_id: ctx.job_id, feedback: ctx.feedback } }];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "kok-collect-failure-detail",
+      "name": "Collect Failure Detail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        200,
+        760
+      ],
+      "parameters": {
+        "jsCode": "let ctx = {};\nconst pools = [];\n\n// n8n Code 노드는 $()을 직접 호출 형태로만 해석한다. 노드명을 리터럴로 박은 블록을 노드마다 하나씩 만든다.\ntry {\n  const ctxFrom1 = $(\"Prepare Context\").all();\n  pools.push(ctxFrom1);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom2 = $(\"Send Checkpoint\").all();\n  pools.push(ctxFrom2);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom3 = $(\"Send Complete\").all();\n  pools.push(ctxFrom3);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom4 = $(\"Webhook Trigger\").all();\n  pools.push(ctxFrom4);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\nfor (const items of pools) {\n  for (const item of items ?? []) {\n    const json = (item && item.json) || {};\n    const payload = json.body && typeof json.body === 'object' ? json.body : json;\n    if (payload.job_id || payload.callback_base_url) {\n      ctx = payload;\n      break;\n    }\n  }\n  if (ctx.job_id) break;\n}\n\nconst items = $input.all();\nif (!ctx.job_id) {\n  for (const item of items) {\n    const json = (item && item.json) || {};\n    const payload = json.body && typeof json.body === 'object' ? json.body : json;\n    if (payload.job_id || payload.callback_base_url) {\n      ctx = payload;\n      break;\n    }\n  }\n}\n\nconst failed = (items.find((item) => item?.json?.error || item?.json?.detail) ?? items[0])?.json ?? {};\n\n// n8n continueErrorOutput은 json.error에 메시지 '문자열'만 실어 보낸다(node 실패) / 가드 경과는 파이프라인 detail을 그대로 실어 보낸다.\nconst rawError = failed.error;\nconst errorText = typeof rawError === 'string'\n  ? rawError\n  : [rawError?.message, rawError?.description, rawError?.context?.detail]\n      .filter((value) => typeof value === 'string' && value.trim())\n      .join(' — ');\nconst pipelineDetail = typeof failed.detail === 'string' ? failed.detail : '';\nconst rawNodeName = (typeof rawError === 'object' && rawError?.node?.name)\n  || $prevNode?.name\n  || '알 수 없는 노드';\nconst nodeName = rawNodeName.replace(/^Detect Pipeline Failure \\((.*)\\)$/, '$1');\nconst detail = [pipelineDetail, errorText]\n  .filter((value) => value && value.trim())\n  .join(' / ')\n  .slice(0, 700) || 'n8n 실행 실패 (상세 정보 없음)';\n\nreturn [{\n  json: {\n    job_id: typeof ctx.job_id === 'string' && ctx.job_id ? ctx.job_id : null,\n    callback_base_url: String(ctx.callback_base_url || 'http://host.docker.internal:24200').replace(/\\/+$/, ''),\n    callback_token: String(ctx.callback_token || 'kok-dev-secret-change-me'),\n    n8n_execution_id: $execution.id,\n    error_message: `[${nodeName}] ${detail}`.slice(0, 900)\n  }\n}];"
+      }
+    },
+    {
+      "id": "kok-has-job-id",
+      "name": "Has Job ID?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        420,
+        760
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "kok-error-has-job-id",
+              "leftValue": "={{ $json.job_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "kok-report-failure-to-kok",
+      "name": "Report Failure to Kok",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        640,
+        760
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/error",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{ $json.callback_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, n8n_execution_id: $json.n8n_execution_id, error_message: $json.error_message }) }}",
+        "options": {
+          "timeout": 20000
+        }
       }
     }
   ],
   "connections": {
     "Webhook Trigger": {
-      "main": [[{ "node": "Prepare Context", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Prepare Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Prepare Context": {
-      "main": [[{ "node": "Generate Draft", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Generate Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Generate Draft": {
-      "main": [[{ "node": "Send Checkpoint", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Send Checkpoint",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Send Checkpoint": {
-      "main": [[{ "node": "Wait for Review", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Wait for Review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Wait for Review": {
-      "main": [[{ "node": "Merge Decision", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Merge Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Merge Decision": {
-      "main": [[{ "node": "Route Decision", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Route Decision",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Route Decision": {
       "main": [
-        [{ "node": "Send Complete", "type": "main", "index": 0 }],
-        [{ "node": "Prepare Revision", "type": "main", "index": 0 }],
-        [{ "node": "Mark Discarded", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Send Complete",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Revision",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Discarded",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Prepare Revision": {
-      "main": [[{ "node": "Generate Draft", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Generate Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Complete": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Discarded": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Job ID?": {
+      "main": [
+        [
+          {
+            "node": "Report Failure to Kok",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Collect Failure Detail": {
+      "main": [
+        [
+          {
+            "node": "Has Job ID?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {

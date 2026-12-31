@@ -42,7 +42,8 @@
       ],
       "parameters": {
         "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\nconst parent = payload.parent_artifact ?? null;\nconst instruction = String(inputs.instruction || payload.instruction || '').trim();\nconst routedReason = String(inputs.routed_reason || '').trim();\n\nconst trendTitle = inputs.trend_title || parent?.title || '숏폼 바이럴 댄스 · 밈 송 챌린지';\nconst requestedTargets = Array.isArray(inputs.target_personas)\n  ? inputs.target_personas.filter((p) => ['vivi', 'ttori', 'bongpro'].includes(p))\n  : [];\n\nlet targetPersonas = requestedTargets;\nif (targetPersonas.length === 0) {\n  const explicitId = String(inputs.persona_id || '').toLowerCase();\n  if (['vivi', 'ttori', 'bongpro'].includes(explicitId)) {\n    targetPersonas = [explicitId];\n  } else {\n    const mentioned = [];\n    if (/비비|vivi/i.test(instruction)) mentioned.push('vivi');\n    if (/또리|ttori/i.test(instruction)) mentioned.push('ttori');\n    if (/봉프로|bongpro/i.test(instruction)) mentioned.push('bongpro');\n    if (mentioned.length > 0) targetPersonas = mentioned;\n    else if (['vivi', 'ttori', 'bongpro'].includes(String(parent?.metadata?.persona_id || ''))) {\n      targetPersonas = [String(parent.metadata.persona_id)];\n    } else {\n      targetPersonas = ['vivi', 'ttori', 'bongpro'];\n    }\n  }\n}\n\nconst personaSpecs = {\n  vivi: '비비(vivi): retro-mv, 차분한 해요체, memeUsage 2/10(절제), 로파이·어쿠스틱/부드러운 입반주 어울림',\n  ttori: '또리(ttori): recess-notebook, 8살 장난꾸러기 반말, quirkiness 10, memeUsage 6/10, 발랄한 챌린지·허밍 입반주 어울림',\n  bongpro: '봉프로(bongpro): coin-chart, 코인 직장인 반말, memeUsage 9/10, intensity 9/10, 훅(Hook) 강한 비트·떡상 세리머니·공연 WAV 어울림'\n};\n\nconst systemPrompt = [\n  '당신은 Holobox 가상 방송 스튜디오의 춤·노래 퍼포먼스 프로듀서입니다.',\n  'Holobox 생성 작업실(http://127.0.0.1:4110/admin/generate)의 실제 파이프라인(128MiB 이하 MP4 춤 추출 BVH+VRMA, 추출 구간 첫 후렴까지 자동 감지, 페르소나 입반주 humming.wav, RVC v2 가이드 보컬 변환 pitch_shift, 공연 음원 WAV 믹스, 독립 춤 뷰어 :4173 검수)을 기준으로 구체적인 제작안을 작성하세요.',\n  '아래 출력 형식을 정확히 지키세요 (JSON 사용 금지, 모바일 가독성을 위해 마크다운 표(|...|) 사용 금지 — 소제목·번호 목록·불릿 리스트로 작성):',\n  'TITLE: 한 줄 제목',\n  'TAGS: Holobox, 트렌드챌린지, 키워드',\n  '---',\n  '- 핵심 요약 불릿 1 (피드 카드용)',\n  '- 핵심 요약 불릿 2',\n  '- 핵심 요약 불릿 3',\n  '',\n  '## 1. 방송인별 맞춤 각색 결과물 (오프닝 멘트 · 안무 구간 · 입반주/RVC 설정)',\n  '## 2. Holobox 생성 작업실 실행 순서'\n].join('\\n');\n\nconst userPrompt = [\n  `트렌드/소재: ${trendTitle}`,\n  `대상 방송인: ${targetPersonas.map((id) => personaSpecs[id]).join(' / ')}`,\n  instruction ? `사용자 지침 (최우선 반영): ${instruction}` : '사용자 지침: 각 방송인 성격에 맞는 차별화된 춤·노래 챌린지 제작안을 작성해 주세요.',\n  parent?.body ? `\\n[원본 피드 참고 내용]\\n${String(parent.body).slice(0, 1800)}` : ''\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    job_id: payload.job_id || null,\n    project_name: inputs.project_name || 'Holobox 트렌드 춤·노래',\n    callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n    callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n    llm_url: inputs.llm_url || 'http://host.docker.internal:8080/v1/chat/completions',\n    llm_model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n    trendTitle,\n    targetPersonas,\n    instruction,\n    routedReason,\n    llm_request: {\n      model: inputs.llm_model || 'qwen3.8-flash-next-unsloth-ud-q4_k_xl',\n      temperature: 0.7,\n      max_tokens: 6144,\n      reasoning_effort: 'low',\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-hb-perf-llm",
@@ -75,7 +76,8 @@
         "options": {
           "timeout": 120000
         }
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-hb-perf-format",
@@ -88,7 +90,8 @@
       ],
       "parameters": {
         "jsCode": "const ctx = $('Prepare Performance LLM Prompt').first().json;\nconst llmResp = $input.first()?.json ?? {};\nconst raw = String(llmResp?.choices?.[0]?.message?.content || '').trim();\n\nconst sepIdx = raw.search(/^---\\s*$/m);\nconst header = sepIdx !== -1 ? raw.slice(0, sepIdx) : '';\nconst body = (sepIdx !== -1 ? raw.slice(sepIdx).replace(/^---\\s*\\r?\\n?/, '') : raw).trim();\nconst titleMatch = header.match(/^TITLE:\\s*(.+)$/im);\nconst tagsMatch = header.match(/^TAGS:\\s*(.+)$/im);\n\nconst targets = ctx.targetPersonas;\nconst leadPersona = targets[0] || 'vivi';\nconst title = (titleMatch ? titleMatch[1].trim() : '') || `[트렌드 춤·노래] ${ctx.trendTitle} — 방송인 맞춤 제작안`;\nconst parsedTags = tagsMatch ? tagsMatch[1].split(/[,，]/).map((s) => s.trim().replace(/^#+/, '')).filter(Boolean) : [];\nconst tags = Array.from(new Set(['춤노래', ...parsedTags.filter((t) => !/^holobox$/i.test(t))])).slice(0, 3);\n\nreturn [{\n  json: {\n    ...ctx,\n    artifact: {\n      content_type: 'markdown',\n      title,\n      body: body || '- 퍼포먼스 제작안 생성 결과가 비어 있습니다.',\n      media: [],\n      metadata: {\n        category: '춤·노래',\n        target_personas: targets,\n        llm_model: llmResp?.model || ctx.llm_model,\n        instruction: ctx.instruction || null,\n        routed_reason: ctx.routedReason || null,\n        tags,\n        holobox_embed: {\n          persona: leadPersona,\n          theme: leadPersona,\n          personas: targets,\n          overlay: false,\n          fit: 'fill',\n          align: 'auto',\n          initial_action: 'dance'\n        }\n      }\n    }\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-hb-perf-push",
@@ -119,6 +122,84 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, source_name: 'Holobox 트렌드 춤·노래 생성기 (LLM)', project_name: $json.project_name, n8n_workflow_id: $workflow.id, n8n_execution_id: $execution.id, resume_url: '', artifact: $json.artifact, next_steps: [{ id: 'plan-broadcast', label: '이 퍼포먼스 중심 방송 기획안 생성', description: '생성된 춤·노래를 메인 코너로 넣은 방송 큐시트와 대본 생성', webhook_url: '/webhook/holobox-broadcast-plan' }] }) }}",
         "options": {}
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "kok-collect-failure-detail",
+      "name": "Collect Failure Detail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        180,
+        660
+      ],
+      "parameters": {
+        "jsCode": "let ctx = {};\nconst pools = [];\n\n// n8n Code 노드는 $()을 직접 호출 형태로만 해석한다. 노드명을 리터럴로 박은 블록을 노드마다 하나씩 만든다.\ntry {\n  const ctxFrom1 = $(\"Prepare Performance LLM Prompt\").all();\n  pools.push(ctxFrom1);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom2 = $(\"Push Feed to Kok\").all();\n  pools.push(ctxFrom2);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom3 = $(\"Webhook Trigger\").all();\n  pools.push(ctxFrom3);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\nfor (const items of pools) {\n  for (const item of items ?? []) {\n    const json = (item && item.json) || {};\n    const payload = json.body && typeof json.body === 'object' ? json.body : json;\n    if (payload.job_id || payload.callback_base_url) {\n      ctx = payload;\n      break;\n    }\n  }\n  if (ctx.job_id) break;\n}\n\nconst items = $input.all();\nif (!ctx.job_id) {\n  for (const item of items) {\n    const json = (item && item.json) || {};\n    const payload = json.body && typeof json.body === 'object' ? json.body : json;\n    if (payload.job_id || payload.callback_base_url) {\n      ctx = payload;\n      break;\n    }\n  }\n}\n\nconst failed = (items.find((item) => item?.json?.error || item?.json?.detail) ?? items[0])?.json ?? {};\n\n// n8n continueErrorOutput은 json.error에 메시지 '문자열'만 실어 보낸다(node 실패) / 가드 경과는 파이프라인 detail을 그대로 실어 보낸다.\nconst rawError = failed.error;\nconst errorText = typeof rawError === 'string'\n  ? rawError\n  : [rawError?.message, rawError?.description, rawError?.context?.detail]\n      .filter((value) => typeof value === 'string' && value.trim())\n      .join(' — ');\nconst pipelineDetail = typeof failed.detail === 'string' ? failed.detail : '';\nconst rawNodeName = (typeof rawError === 'object' && rawError?.node?.name)\n  || $prevNode?.name\n  || '알 수 없는 노드';\nconst nodeName = rawNodeName.replace(/^Detect Pipeline Failure \\((.*)\\)$/, '$1');\nconst detail = [pipelineDetail, errorText]\n  .filter((value) => value && value.trim())\n  .join(' / ')\n  .slice(0, 700) || 'n8n 실행 실패 (상세 정보 없음)';\n\nreturn [{\n  json: {\n    job_id: typeof ctx.job_id === 'string' && ctx.job_id ? ctx.job_id : null,\n    callback_base_url: String(ctx.callback_base_url || 'http://host.docker.internal:24200').replace(/\\/+$/, ''),\n    callback_token: String(ctx.callback_token || 'kok-dev-secret-change-me'),\n    n8n_execution_id: $execution.id,\n    error_message: `[${nodeName}] ${detail}`.slice(0, 900)\n  }\n}];"
+      }
+    },
+    {
+      "id": "kok-has-job-id",
+      "name": "Has Job ID?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        400,
+        660
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "kok-error-has-job-id",
+              "leftValue": "={{ $json.job_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "kok-report-failure-to-kok",
+      "name": "Report Failure to Kok",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        620,
+        660
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/error",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{ $json.callback_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, n8n_execution_id: $json.n8n_execution_id, error_message: $json.error_message }) }}",
+        "options": {
+          "timeout": 20000
+        }
       }
     }
   ],
@@ -153,6 +234,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -161,6 +249,13 @@
         [
           {
             "node": "Format Performance Feed Payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
             "type": "main",
             "index": 0
           }
@@ -175,11 +270,54 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Push Feed to Kok": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Job ID?": {
+      "main": [
+        [
+          {
+            "node": "Report Failure to Kok",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Collect Failure Detail": {
+      "main": [
+        [
+          {
+            "node": "Has Job ID?",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     }
   },
   "settings": {
     "executionOrder": "v1"
-  }
+  },
+  "id": "UWsjROdqHrlz1fYN"
 }

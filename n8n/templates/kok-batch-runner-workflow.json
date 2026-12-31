@@ -61,7 +61,8 @@
       ],
       "parameters": {
         "jsCode": "const raw = $input.first()?.json ?? {};\nconst payload = raw.body ?? raw;\nconst inputs = payload.inputs ?? payload;\n\nconst WORKFLOW_REGISTRY = {\n  'trend-performance': { id: 'UWsjROdqHrlz1fYN', label: '트렌드 춤·노래 제작' },\n  'avatar-illustration': { id: 'k29wEIsonDbaRf64', label: '신규 페르소나 (일러스트+TTS)' },\n  'shorts-dance-rig': { id: 'ShortsDanceRig01', label: '인기 쇼츠 뼈대·얼굴 리깅' },\n  'shorts-rig-vrma': { id: 'ShortsRigVrma001', label: '쇼츠 리깅 → VRMA 추출' },\n  'stage-production': { id: 'HbStageProd00001', label: 'Holobox 무대·카메라 연출' },\n  'publish-production': { id: 'HbPublishProd001', label: 'Holobox 운영 반영' },\n  'broadcast-plan': { id: 'HF225BG8AArDUfSD', label: '방송 기획안 · 대본' },\n  'new-persona': { id: 'Fyw5TqLrI4wkDHp9', label: '신규 페르소나 기획' },\n  'avatar-vrm': { id: 'Qo5DnOCoMUaJVrY2', label: 'VRM 3D 아바타 생성' },\n  'trends-report': { id: 'zuT9YT1Yn3M0hxdt', label: '10~30대 트렌드 리포트' },\n  'instruction-router': { id: '4dqbOeseej9sG4sN', label: '지침 자동 라우팅' }\n};\n\nconst nowMs = Date.now();\nconst kstMs = nowMs + 9 * 60 * 60 * 1000;\nconst kstNow = new Date(kstMs);\nconst dateTag = kstNow.toISOString().slice(0, 10);\n\n// 기본 필수 배치 큐: (Kok 새벽 예약 작업 모두 완료 후) 춤·노래 5회 -> 신규 페르소나(일러스트 5안+TTS) 3회 -> 인기 쇼츠 리깅 최대 10회/일\nconst DEFAULT_PRIMARY_JOBS = [\n  {\n    key: 'trend-performance',\n    count: 5,\n    variants: [\n      {\n        trend_title: `${dateTag} 10~20대 감성 로파이·어쿠스틱 숏폼 챌린지`,\n        target_personas: ['vivi'],\n        instruction: '비비(vivi) 단독: 10~20대 심야 감성·로파이 무드에 어울리는 절제된 춤과 부드러운 입반주 숏폼 챌린지 제작안을 만들어 주세요.'\n      },\n      {\n        trend_title: `${dateTag} 10대 유행어·밈 기반 하이텐션 15초 댄스 챌린지`,\n        target_personas: ['ttori'],\n        instruction: '또리(ttori) 단독: 10대 사이에서 빠르게 퍼질 장난스럽고 중독성 강한 15초 댄스·허밍 챌린지 제작안을 만들어 주세요.'\n      },\n      {\n        trend_title: `${dateTag} 20~30대 직장인 공감·강한 훅 비트 밈 송 챌린지`,\n        target_personas: ['bongpro'],\n        instruction: '봉프로(bongpro) 단독: 20~30대 직장인·투자 밈과 강한 드롭 비트를 결합한 떡상 세리머니 춤·노래 제작안을 만들어 주세요.'\n      },\n      {\n        trend_title: `${dateTag} 비비×또리 극과 극 텐션 반전 듀엣 챌린지`,\n        target_personas: ['vivi', 'ttori'],\n        instruction: '비비와 또리 듀엣: 차분한 비비와 장난꾸러기 또리의 온도 차 케미가 돋보이는 릴스·쇼츠용 듀엣 퍼포먼스 제작안을 만들어 주세요.'\n      },\n      {\n        trend_title: `${dateTag} Holobox 3인 합동 릴레이 K-POP·밈 송 챌린지`,\n        target_personas: ['vivi', 'ttori', 'bongpro'],\n        instruction: '비비·또리·봉프로 3인 합동: 파트 교대와 훅 합창이 살아있는 최신 바이럴 릴레이 춤·노래 패키지 제작안을 만들어 주세요.'\n      }\n    ]\n  },\n  {\n    key: 'avatar-illustration',\n    count: 3,\n    inputs: {\n      variant_count: 5\n    },\n    variants: [\n      {\n        instruction: `[배치 시안 #1 · ${dateTag}] 기존 3인(비비/또리/봉프로)과 겹치지 않는 10~20대 타깃 Y2K·사이버 스트릿 감성의 쿨한 여성 인디 프로듀서 겸 게이머 신규 방송인. 헤드셋/테크웨어 포인트, 청량한 보이스(F1~F2), 정면 전신 A-pose 캐릭터 시트.`\n      },\n      {\n        instruction: `[배치 시안 #2 · ${dateTag}] 기존 3인과 겹치지 않는 20~30대 타깃 심야 카페 바리스타 겸 감성 스토리텔러 남성 신규 방송인. 깔끔한 모던 캐주얼·에이프런 포인트, 부드럽고 차분한 보이스(M1~M2), 정면 전신 A-pose 캐릭터 시트.`\n      },\n      {\n        instruction: `[배치 시안 #3 · ${dateTag}] 기존 3인과 겹치지 않는 10~20대 타깃 별자리·우주 여행자 판타지 컨셉의 하이텐션 버튜버 신규 방송인. 선명한 파스텔 포인트 컬러·별 액세서리, 통통 튀는 보이스(F3~F4), 정면 전신 A-pose 캐릭터 시트.`\n      }\n    ]\n  },\n  {\n    key: 'shorts-dance-rig',\n    count: 10,\n    inputs: {\n      popular_mode: true,\n      min_views: 10000,\n      require_solo: true,\n      extract_vrma: false,\n      project_name: '쇼츠 뼈대·얼굴 리깅'\n    },\n    variants: [\n      {\n        query_dance: 'kpop dance challenge solo shorts',\n        query_rhythm: '아이돌 댄스 챌린지 솔로 쇼츠',\n        instruction: `[새벽 쇼츠 리깅 #1 · ${dateTag}] 조회수 높은 최신 인기 K-POP 1인 단독 댄스 챌린지 쇼츠를 찾아 뼈대·얼굴 리깅해줘`\n      },\n      {\n        query_dance: 'girl group kpop dance challenge solo shorts',\n        query_rhythm: '걸그룹 댄스 챌린지 혼자 쇼츠',\n        instruction: `[새벽 쇼츠 리깅 #2 · ${dateTag}] 인기 걸그룹 포인트 안무 1인 단독 쇼츠를 찾아 뼈대·얼굴 리깅해줘`\n      },\n      {\n        query_dance: 'boy group kpop dance cover solo shorts',\n        query_rhythm: '남돌 댄스 챌린지 솔로 쇼츠',\n        instruction: `[새벽 쇼츠 리깅 #3 · ${dateTag}] 파워풀한 보이그룹 인기 1인 댄스 커버 쇼츠를 찾아 뼈대·얼굴 리깅해줘`\n      },\n      {\n        query_dance: 'viral dance challenge solo shorts',\n        query_rhythm: 'trending tiktok dance solo shorts',\n        instruction: `[새벽 쇼츠 리깅 #4 · ${dateTag}] 글로벌 인기 바이럴 틱톡·쇼츠 1인 댄스 챌린지를 찾아 뼈대·얼굴 리깅해줘`\n      },\n      {\n        query_dance: '한국 인기 댄스 챌린지 쇼츠',\n        query_rhythm: '인기 춤 챌린지 솔로 쇼츠',\n        instruction: `[새벽 쇼츠 리깅 #5 · ${dateTag}] 한국에서 인기 있는 1인 숏폼 댄스 챌린지를 찾아 뼈대·얼굴 리깅해줘`\n      },\n      {\n        query_dance: 'dance practice solo cover shorts',\n        query_rhythm: '연습실 댄스 커버 1인 쇼츠',\n        instruction: `[새벽 쇼츠 리깅 #6 · ${dateTag}] 전신 동작이 선명한 연습실 인기 1인 댄스 커버 쇼츠를 찾아 뼈대·얼굴 리깅해줘`\n      },\n      {\n        query_dance: 'hiphop street dance solo shorts',\n        query_rhythm: '스트릿 댄스 솔로 쇼츠',\n        instruction: `[새벽 쇼츠 리깅 #7 · ${dateTag}] 리듬감이 돋보이는 인기 스트릿·힙합 1인 댄스 쇼츠를 찾아 뼈대·얼굴 리깅해줘`\n      },\n      {\n        query_dance: 'jpop dance challenge solo shorts',\n        query_rhythm: '일본 댄스 챌린지 솔로 쇼츠',\n        instruction: `[새벽 쇼츠 리깅 #8 · ${dateTag}] 인기 J-POP·애니송 1인 댄스 챌린지 쇼츠를 찾아 뼈대·얼굴 리깅해줘`\n      },\n      {\n        query_dance: 'shuffle dance solo shorts',\n        query_rhythm: '리듬 댄스 스텝 솔로 쇼츠',\n        instruction: `[새벽 쇼츠 리깅 #9 · ${dateTag}] 발 스텝과 리듬이 뚜렷한 인기 셔플·리듬 1인 댄스 쇼츠를 찾아 뼈대·얼굴 리깅해줘`\n      },\n      {\n        query_dance: 'kpop idol solo dance shorts',\n        query_rhythm: '아이돌 챌린지 단독 쇼츠',\n        instruction: `[새벽 쇼츠 리깅 #10 · ${dateTag}] 표정 연기와 리듬 동작이 좋은 인기 아이돌 단독 쇼츠를 찾아 뼈대·얼굴 리깅해줘`\n      }\n    ]\n  }\n];\n\n// 오전 07:00 KST 이전에 예약+필수 작업이 일찍 끝났을 때 자동 추가 실행할 Bonus 작업 목록 (기본 비워둠).\nconst DEFAULT_BONUS_JOBS = [];\n\nconst primarySpecs = Array.isArray(inputs.primary_jobs) ? inputs.primary_jobs : DEFAULT_PRIMARY_JOBS;\nconst bonusSpecs = Array.isArray(inputs.bonus_jobs) ? inputs.bonus_jobs : DEFAULT_BONUS_JOBS;\n\nconst cutoffHour = Number.isFinite(Number(inputs.cutoff_hour)) ? Number(inputs.cutoff_hour) : 7;\nconst cutoffMinute = Number.isFinite(Number(inputs.cutoff_minute)) ? Number(inputs.cutoff_minute) : 0;\nconst bufferMinutes = Number.isFinite(Number(inputs.buffer_minutes)) ? Math.max(0, Number(inputs.buffer_minutes)) : 10;\nconst enforceCutoffOnPrimary = inputs.enforce_cutoff_on_primary !== false;\nconst checkReserved = inputs.check_reserved !== false;\nconst maxReservedRuns = Number.isFinite(Number(inputs.max_reserved_runs)) ? Math.max(0, Number(inputs.max_reserved_runs)) : 50;\nconst maxBonusRuns = Number.isFinite(Number(inputs.max_bonus_runs)) ? Math.max(0, Number(inputs.max_bonus_runs)) : 10;\nconst maxDailyShortsRig = Number.isFinite(Number(inputs.max_daily_shorts_rig)) ? Math.max(0, Math.min(10, Number(inputs.max_daily_shorts_rig))) : 10;\nconst ignoreDailyRigLimit = inputs.ignore_daily_rig_limit === true;\nconst maxConsecutiveFailures = Number.isFinite(Number(inputs.max_consecutive_failures)) ? Math.max(1, Number(inputs.max_consecutive_failures)) : 3;\nconst cooldownSeconds = Number.isFinite(Number(inputs.cooldown_seconds)) ? Math.max(0, Number(inputs.cooldown_seconds)) : 8;\nconst dryRun = inputs.dry_run === true;\n\nlet todayRigDone = 0;\nlet persistedRigVideoIds = [];\ntry {\n  const sd = $getWorkflowStaticData('global');\n  if (sd.daily_shorts_rig_counts && typeof sd.daily_shorts_rig_counts === 'object') {\n    todayRigDone = Math.max(0, Number(sd.daily_shorts_rig_counts[dateTag]) || 0);\n  }\n  const cutoff45d = nowMs - 45 * 24 * 60 * 60 * 1000;\n  if (Array.isArray(sd.rigged_video_ids)) {\n    persistedRigVideoIds = sd.rigged_video_ids\n      .map((e) => (typeof e === 'string' ? { id: e, ts: nowMs } : e))\n      .filter((e) => e && e.id && (!e.ts || Number(e.ts) >= cutoff45d))\n      .map((e) => String(e.id));\n  }\n} catch {}\n\nlet remainingDailyRigQuota = (dryRun || ignoreDailyRigLimit)\n  ? maxDailyShortsRig\n  : Math.max(0, maxDailyShortsRig - todayRigDone);\n\nlet cutoffTs;\nif (Number.isFinite(Number(inputs.cutoff_minutes_from_now))) {\n  cutoffTs = nowMs + Number(inputs.cutoff_minutes_from_now) * 60 * 1000;\n} else {\n  const y = kstNow.getUTCFullYear();\n  const m = kstNow.getUTCMonth();\n  const d = kstNow.getUTCDate();\n  let targetTs = Date.UTC(y, m, d, cutoffHour - 9, cutoffMinute, 0, 0);\n  if (inputs.cutoff_same_day !== true && targetTs <= nowMs) {\n    targetTs += 24 * 60 * 60 * 1000;\n  }\n  cutoffTs = targetTs;\n}\n\nfunction formatKst(ts) {\n  const dt = new Date(ts + 9 * 60 * 60 * 1000);\n  return dt.toISOString().replace('T', ' ').slice(0, 19) + ' KST';\n}\n\nfunction resolveJobMeta(spec) {\n  const key = String(spec.key || spec.workflow || '').trim();\n  const reg = WORKFLOW_REGISTRY[key];\n  const workflowId = String(spec.workflow_id || reg?.id || '').trim();\n  const label = String(spec.label || reg?.label || key || workflowId);\n  return { key: key || workflowId, workflow_id: workflowId, label };\n}\n\nconst primaryQueue = [];\nlet pSeq = 0;\nfor (const spec of primarySpecs) {\n  let count = Math.max(0, Math.min(50, Number(spec.count ?? 1)));\n  const meta = resolveJobMeta(spec);\n  if (meta.key === 'shorts-dance-rig' || meta.workflow_id === 'ShortsDanceRig01') {\n    count = Math.min(count, remainingDailyRigQuota);\n    remainingDailyRigQuota = Math.max(0, remainingDailyRigQuota - count);\n  }\n  if (!meta.workflow_id || count === 0) continue;\n  const variants = Array.isArray(spec.variants) ? spec.variants : [];\n  const baseInputs = (spec.inputs && typeof spec.inputs === 'object') ? spec.inputs : {};\n\n  for (let i = 0; i < count; i++) {\n    pSeq += 1;\n    const variant = variants.length > 0 ? variants[i % variants.length] : {};\n    primaryQueue.push({\n      phase: 'primary',\n      run_in_group: i + 1,\n      group_total: count,\n      key: meta.key,\n      label: meta.label,\n      workflow_id: meta.workflow_id,\n      inputs: {\n        ...baseInputs,\n        ...variant,\n        batch_run_id: `batch-${dateTag}-${nowMs}`,\n        batch_phase: 'primary',\n        batch_group_index: i + 1,\n        batch_group_total: count\n      }\n    });\n  }\n}\n\nconst normalizedBonusJobs = [];\nfor (const spec of bonusSpecs) {\n  const meta = resolveJobMeta(spec);\n  if (!meta.workflow_id) continue;\n  normalizedBonusJobs.push({\n    key: meta.key,\n    label: meta.label,\n    workflow_id: meta.workflow_id,\n    inputs: (spec.inputs && typeof spec.inputs === 'object') ? spec.inputs : {},\n    variants: Array.isArray(spec.variants) ? spec.variants : []\n  });\n}\n\nconst triggerSource = payload.job_id\n  ? 'kok'\n  : (raw.headers ? 'webhook' : (raw.timestamp || raw['Readable date'] ? 'schedule' : 'manual'));\n\nconst state = {\n  batch_id: `batch-${dateTag}-${String(nowMs).slice(-6)}`,\n  date_tag: dateTag,\n  trigger_source: triggerSource,\n  parent_job_id: payload.job_id || null,\n  callback_base_url: payload.callback_base_url || 'http://host.docker.internal:24200',\n  callback_token: payload.callback_token || 'kok-dev-secret-change-me',\n  started_ts: nowMs,\n  started_kst: formatKst(nowMs),\n  cutoff_ts: cutoffTs,\n  cutoff_kst: formatKst(cutoffTs),\n  buffer_minutes: bufferMinutes,\n  enforce_cutoff_on_primary: enforceCutoffOnPrimary,\n  check_reserved: checkReserved,\n  reserved_exhausted: !checkReserved || dryRun,\n  reserved_runs: 0,\n  max_reserved_runs: maxReservedRuns,\n  max_bonus_runs: maxBonusRuns,\n  max_consecutive_failures: maxConsecutiveFailures,\n  cooldown_seconds: cooldownSeconds,\n  dry_run: dryRun,\n  primary_queue: primaryQueue,\n  bonus_jobs: normalizedBonusJobs,\n  primary_cursor: 0,\n  bonus_cursor: 0,\n  bonus_runs: 0,\n  max_daily_shorts_rig: maxDailyShortsRig,\n  daily_shorts_rig_before: todayRigDone,\n  daily_shorts_rig_done: 0,\n  used_video_ids: Array.from(new Set(persistedRigVideoIds)),\n  consecutive_failures: 0,\n  stop_reason: null,\n  logs: []\n};\n\nreturn [{ json: { state } }];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-batch-guard",
@@ -74,7 +75,8 @@
       ],
       "parameters": {
         "jsCode": "const incoming = $input.first()?.json ?? {};\nconst state = incoming.state;\nif (!state) {\n  throw new Error('Batch state missing in Check Guard & Reserved Queue');\n}\n\nconst nowMs = Date.now();\nconst remainingMs = state.cutoff_ts - nowMs;\nconst bufferMs = state.buffer_minutes * 60 * 1000;\nconst hasPrimaryLeft = state.primary_cursor < state.primary_queue.length;\n\nlet stopReason = null;\nif (state.consecutive_failures >= state.max_consecutive_failures) {\n  stopReason = `연속 실패 ${state.consecutive_failures}회로 안전 중단 (Circuit Breaker)`;\n} else if (remainingMs <= bufferMs && (!hasPrimaryLeft || state.enforce_cutoff_on_primary)) {\n  stopReason = `마감 시각 도달 (${state.cutoff_kst}, 여유 ${state.buffer_minutes}분 전 중단)`;\n}\n\nconst needClaim = !stopReason && !state.dry_run && state.check_reserved && !state.reserved_exhausted && state.reserved_runs < state.max_reserved_runs;\n\nreturn [{\n  json: {\n    need_claim: needClaim,\n    stop_reason: stopReason,\n    callback_base_url: state.callback_base_url,\n    callback_token: state.callback_token,\n    state\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-batch-need-claim",
@@ -155,7 +157,8 @@
       ],
       "parameters": {
         "jsCode": "let guardCtx = null;\ntry {\n  guardCtx = $('Check Guard & Reserved Queue').all(0, $runIndex)?.[0]?.json ?? null;\n} catch {}\nif (!guardCtx) {\n  guardCtx = $('Check Guard & Reserved Queue').last()?.json ?? null;\n}\nif (!guardCtx?.state) {\n  throw new Error('Failed to restore guard state in Pick Next Job & Check Cutoff');\n}\n\nconst state = { ...guardCtx.state };\nconst incoming = $input.first()?.json ?? {};\nconst nowMs = Date.now();\nconst kstStr = new Date(nowMs + 9 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(11, 19);\n\nfunction stop(reason) {\n  return [{\n    json: {\n      should_run: false,\n      dry_run: state.dry_run,\n      state: {\n        ...state,\n        stop_reason: reason,\n        finished_ts: nowMs\n      }\n    }\n  }];\n}\n\nif (guardCtx.stop_reason) {\n  return stop(guardCtx.stop_reason);\n}\n\nconst WEBHOOK_PATH_TO_WORKFLOW = {\n  '/webhook/holobox-trend-performance': { id: 'UWsjROdqHrlz1fYN', key: 'trend-performance', label: '트렌드 춤·노래 제작' },\n  '/webhook/holobox-avatar-illustration': { id: 'k29wEIsonDbaRf64', key: 'avatar-illustration', label: '신규 페르소나 (일러스트+TTS)' },\n  '/webhook/shorts-dance-rig': { id: 'ShortsDanceRig01', key: 'shorts-dance-rig', label: '인기 쇼츠 뼈대·얼굴 리깅' },\n  '/webhook/shorts-rig-vrma': { id: 'ShortsRigVrma001', key: 'shorts-rig-vrma', label: '쇼츠 리깅 → VRMA 추출' },\n  '/webhook/holobox-stage-production': { id: 'HbStageProd00001', key: 'stage-production', label: 'Holobox 무대·카메라 연출' },\n  '/webhook/holobox-publish-production': { id: 'HbPublishProd001', key: 'publish-production', label: 'Holobox 운영 반영' },\n  '/webhook/holobox-broadcast-plan': { id: 'HF225BG8AArDUfSD', key: 'broadcast-plan', label: '방송 기획안 · 대본' },\n  '/webhook/holobox-new-persona': { id: 'Fyw5TqLrI4wkDHp9', key: 'new-persona', label: '신규 페르소나 기획' },\n  '/webhook/holobox-avatar-vrm': { id: 'Qo5DnOCoMUaJVrY2', key: 'avatar-vrm', label: 'VRM 3D 아바타 생성' },\n  '/webhook/google-trends-report': { id: 'zuT9YT1Yn3M0hxdt', key: 'trends-report', label: '10~30대 트렌드 리포트' },\n  '/webhook/kok-instruction-router': { id: '4dqbOeseej9sG4sN', key: 'instruction-router', label: '지침 자동 라우팅' }\n};\n\nfunction resolveWebhookPath(url) {\n  const rawUrl = String(url || '').trim();\n  const m = rawUrl.match(/(\\/webhook\\/[a-zA-Z0-9_-]+)/);\n  return m ? m[1] : rawUrl;\n}\n\n// Phase 0: Kok 새벽 예약 작업 최우선 실행\nif (guardCtx.need_claim) {\n  if (incoming?.has_job === true && incoming?.job) {\n    const reserved = incoming.job;\n    const webhookPath = resolveWebhookPath(reserved.webhook_url);\n    const mapped = WEBHOOK_PATH_TO_WORKFLOW[webhookPath] || null;\n    const workflowId = mapped?.id || reserved.n8n_workflow_id || null;\n    const seq = state.logs.length + 1;\n    const jobPayload = (reserved.payload && typeof reserved.payload === 'object') ? reserved.payload : {};\n    const customWebhookUrl = /^https?:\\/\\//i.test(String(reserved.webhook_url || ''))\n      ? String(reserved.webhook_url)\n      : `http://127.0.0.1:5678${webhookPath.startsWith('/') ? webhookPath : '/' + webhookPath}`;\n\n    return [{\n      json: {\n        ...jobPayload,\n        should_run: true,\n        dry_run: false,\n        use_subworkflow: Boolean(workflowId),\n        workflow_id: workflowId,\n        custom_webhook_url: customWebhookUrl,\n        custom_webhook_payload: jobPayload,\n        _batch_state: state,\n        _current_job: {\n          seq,\n          phase: 'reserved',\n          run_in_group: state.reserved_runs + 1,\n          group_total: state.reserved_runs + 1,\n          key: mapped?.key || 'reserved-custom',\n          label: reserved.action_label || mapped?.label || reserved.title || '예약 작업',\n          workflow_id: workflowId || webhookPath,\n          kok_reserved_job_id: reserved.id,\n          started_ts: nowMs,\n          started_time: kstStr\n        }\n      }\n    }];\n  }\n  // 예약된 작업 없음(또는 조회 실패) -> 예약 큐 소진 처리 후 Phase 1(필수 큐)로 즉시 진행\n  state.reserved_exhausted = true;\n}\n\n// Phase 1: 기본 필수 큐\nlet nextJob = null;\nconst seq = state.logs.length + 1;\n\nif (state.primary_cursor < state.primary_queue.length) {\n  nextJob = {\n    ...state.primary_queue[state.primary_cursor],\n    seq\n  };\n} else {\n  // Phase 2: 오전 07:00 KST 이전 Bonus 추가 큐\n  if (!Array.isArray(state.bonus_jobs) || state.bonus_jobs.length === 0) {\n    return stop('예약·필수 배치 작업 모두 완료 (Bonus 작업 미설정)');\n  }\n  if (state.bonus_runs >= state.max_bonus_runs) {\n    return stop(`Bonus 추가 작업 최대 횟수(${state.max_bonus_runs}회) 도달`);\n  }\n  const bonusIdx = state.bonus_cursor % state.bonus_jobs.length;\n  const bonusSpec = state.bonus_jobs[bonusIdx];\n  const variants = Array.isArray(bonusSpec.variants) ? bonusSpec.variants : [];\n  const variantIdx = Math.floor(state.bonus_cursor / state.bonus_jobs.length);\n  const variant = variants.length > 0 ? variants[variantIdx % variants.length] : {};\n\n  nextJob = {\n    seq,\n    phase: 'bonus',\n    run_in_group: state.bonus_runs + 1,\n    group_total: state.max_bonus_runs,\n    key: bonusSpec.key,\n    label: bonusSpec.label,\n    workflow_id: bonusSpec.workflow_id,\n    inputs: {\n      ...bonusSpec.inputs,\n      ...variant,\n      batch_run_id: state.batch_id,\n      batch_phase: 'bonus',\n      batch_seq: seq,\n      batch_bonus_index: state.bonus_runs + 1\n    }\n  };\n}\n\nconst finalJobInputs = {\n  ...(nextJob.inputs || {}),\n  ...((nextJob.key === 'shorts-dance-rig' || nextJob.workflow_id === 'ShortsDanceRig01') && Array.isArray(state.used_video_ids)\n    ? { exclude_video_ids: state.used_video_ids }\n    : {})\n};\n\nreturn [{\n  json: {\n    should_run: true,\n    dry_run: state.dry_run,\n    use_subworkflow: true,\n    workflow_id: nextJob.workflow_id,\n    job_id: null,\n    callback_base_url: state.callback_base_url,\n    callback_token: state.callback_token,\n    inputs: finalJobInputs,\n    _batch_state: state,\n    _current_job: {\n      ...nextJob,\n      started_ts: nowMs,\n      started_time: kstStr\n    }\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-batch-should-run",
@@ -323,7 +326,8 @@
       ],
       "parameters": {
         "jsCode": "let pickCtx = null;\ntry {\n  pickCtx = $('Pick Next Job & Check Cutoff').all(0, $runIndex)?.[0]?.json ?? null;\n} catch {}\nif (!pickCtx) {\n  try {\n    pickCtx = $('Pick Next Job & Check Cutoff').item?.json ?? null;\n  } catch {}\n}\nif (!pickCtx) {\n  pickCtx = $('Pick Next Job & Check Cutoff').last()?.json ?? null;\n}\n\nconst state = pickCtx?._batch_state;\nconst job = pickCtx?._current_job;\nif (!state || !job) {\n  throw new Error('Failed to restore batch state/current job in Record Job Result');\n}\n\nconst resp = $input.first()?.json ?? {};\nconst finishedTs = Date.now();\nconst durationSec = Math.max(0, Math.round((finishedTs - job.started_ts) / 100) / 10);\n\nlet status = 'success';\nlet errorMessage = null;\nlet kokJobId = job.kok_reserved_job_id || null;\n\nif (pickCtx.dry_run === true) {\n  status = 'simulated';\n} else if (resp?.error) {\n  status = 'failed';\n  errorMessage = typeof resp.error === 'string' ? resp.error : (resp.error.message || JSON.stringify(resp.error));\n} else {\n  kokJobId = resp?.job?.id || resp?.job_id || resp?.id || kokJobId;\n}\n\nconst nextLogs = [\n  ...state.logs,\n  {\n    seq: job.seq,\n    phase: job.phase,\n    key: job.key,\n    label: job.label,\n    workflow_id: job.workflow_id,\n    run_in_group: job.run_in_group,\n    group_total: job.group_total,\n    started_time: job.started_time,\n    duration_sec: durationSec,\n    status,\n    kok_job_id: kokJobId,\n    error: errorMessage ? String(errorMessage).slice(0, 180) : null\n  }\n];\n\nfunction extractYtVideoId(raw) {\n  const s = String(raw || '').trim();\n  if (/^[\\w-]{11}$/.test(s)) return s;\n  const m = s.match(/(?:youtube\\.com\\/(?:shorts\\/|embed\\/|live\\/|watch\\?[^\\s]*v=)|youtu\\.be\\/)([\\w-]{11})/i);\n  return m ? m[1] : null;\n}\n\nconst rigVideoId = extractYtVideoId(\n  resp?.artifact?.metadata?.source_video_id ||\n  resp?.artifact?.metadata?.rig_viewer?.source_url ||\n  resp?.artifact?.metadata?.source_url ||\n  resp?.artifact?.metadata?.source_links?.[0]?.url\n);\n\nconst nextUsedVideoIds = Array.isArray(state.used_video_ids) ? [...state.used_video_ids] : [];\nif (rigVideoId && !nextUsedVideoIds.includes(rigVideoId)) {\n  nextUsedVideoIds.push(rigVideoId);\n}\n\nconst isShortsRigSuccess = (job.key === 'shorts-dance-rig' || job.workflow_id === 'ShortsDanceRig01') && status === 'success' && pickCtx.dry_run !== true;\nif (isShortsRigSuccess) {\n  try {\n    const sd = $getWorkflowStaticData('global');\n    if (!sd.daily_shorts_rig_counts || typeof sd.daily_shorts_rig_counts !== 'object') {\n      sd.daily_shorts_rig_counts = {};\n    }\n    sd.daily_shorts_rig_counts[state.date_tag] = (Number(sd.daily_shorts_rig_counts[state.date_tag]) || 0) + 1;\n    const keptDates = Object.keys(sd.daily_shorts_rig_counts).sort().slice(-14);\n    const prunedCounts = {};\n    for (const d of keptDates) prunedCounts[d] = sd.daily_shorts_rig_counts[d];\n    sd.daily_shorts_rig_counts = prunedCounts;\n\n    if (rigVideoId) {\n      const cutoff45d = finishedTs - 45 * 24 * 60 * 60 * 1000;\n      const existing = Array.isArray(sd.rigged_video_ids) ? sd.rigged_video_ids : [];\n      const cleaned = existing\n        .map((e) => (typeof e === 'string' ? { id: e, ts: finishedTs } : e))\n        .filter((e) => e && e.id && e.id !== rigVideoId && (!e.ts || Number(e.ts) >= cutoff45d));\n      cleaned.push({ id: rigVideoId, ts: finishedTs });\n      sd.rigged_video_ids = cleaned.slice(-300);\n    }\n  } catch {}\n}\n\nconst nextState = {\n  ...state,\n  reserved_runs: job.phase === 'reserved' ? state.reserved_runs + 1 : state.reserved_runs,\n  primary_cursor: job.phase === 'primary' ? state.primary_cursor + 1 : state.primary_cursor,\n  bonus_cursor: job.phase === 'bonus' ? state.bonus_cursor + 1 : state.bonus_cursor,\n  bonus_runs: job.phase === 'bonus' ? state.bonus_runs + 1 : state.bonus_runs,\n  daily_shorts_rig_done: isShortsRigSuccess ? (Number(state.daily_shorts_rig_done) || 0) + 1 : (Number(state.daily_shorts_rig_done) || 0),\n  used_video_ids: nextUsedVideoIds.slice(-300),\n  consecutive_failures: status === 'failed' ? state.consecutive_failures + 1 : 0,\n  logs: nextLogs\n};\n\nconst reportReservedFail = job.phase === 'reserved' && status === 'failed' && Boolean(job.kok_reserved_job_id);\n\nreturn [{\n  json: {\n    state: nextState,\n    cooldown_seconds: pickCtx.dry_run ? 0 : state.cooldown_seconds,\n    report_reserved_fail: reportReservedFail,\n    failed_reserved_job_id: job.kok_reserved_job_id || null,\n    failed_error_message: errorMessage || 'Batch reserved job execution failed',\n    callback_base_url: state.callback_base_url,\n    callback_token: state.callback_token\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-batch-fail-check",
@@ -404,7 +408,8 @@
       ],
       "parameters": {
         "jsCode": "const rec = $('Record Job Result').all(0, $runIndex)?.[0]?.json ?? $('Record Job Result').last()?.json;\nreturn [{ json: { state: rec.state, cooldown_seconds: rec.cooldown_seconds } }];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-batch-wait",
@@ -432,7 +437,8 @@
       ],
       "parameters": {
         "jsCode": "const state = $input.first()?.json?.state;\nif (!state) {\n  throw new Error('Batch state missing in Format Batch Summary');\n}\n\nconst finishedTs = state.finished_ts || Date.now();\nconst totalSec = Math.max(0, Math.round((finishedTs - state.started_ts) / 1000));\nconst mins = Math.floor(totalSec / 60);\nconst secs = totalSec % 60;\nconst durationLabel = mins > 0 ? `${mins}분 ${secs}초` : `${secs}초`;\nconst finishedKst = new Date(finishedTs + 9 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19) + ' KST';\n\nconst logs = Array.isArray(state.logs) ? state.logs : [];\nconst okCount = logs.filter((l) => l.status === 'success').length;\nconst simCount = logs.filter((l) => l.status === 'simulated').length;\nconst failCount = logs.filter((l) => l.status === 'failed').length;\nconst reservedDone = logs.filter((l) => l.phase === 'reserved').length;\nconst primaryDone = logs.filter((l) => l.phase === 'primary').length;\nconst primaryPlanned = state.primary_queue.length;\nconst bonusDone = logs.filter((l) => l.phase === 'bonus').length;\n\nconst phaseName = (p) => (p === 'reserved' ? '새벽 예약' : p === 'primary' ? '필수' : '추가(Bonus)');\n\nconst groupStats = new Map();\nfor (const l of logs) {\n  const gKey = `${l.phase}:${l.key}:${l.label}`;\n  if (!groupStats.has(gKey)) {\n    groupStats.set(gKey, { phase: l.phase, label: l.label, ok: 0, fail: 0, sim: 0, sec: 0 });\n  }\n  const g = groupStats.get(gKey);\n  if (l.status === 'success') g.ok += 1;\n  else if (l.status === 'simulated') g.sim += 1;\n  else g.fail += 1;\n  g.sec += Number(l.duration_sec || 0);\n}\n\nconst groupItems = Array.from(groupStats.values()).map((g) => {\n  const avgSec = (g.ok + g.fail + g.sim) > 0 ? (g.sec / (g.ok + g.fail + g.sim)).toFixed(1) : '0.0';\n  return `- **[${phaseName(g.phase)}] ${g.label}** — 성공 ${g.ok + g.sim} · 실패 ${g.fail} · 평균 ${avgSec}초`;\n});\n\nconst detailItems = logs.map((l) => {\n  const icon = l.status === 'success' ? '성공' : (l.status === 'simulated' ? '시뮬레이션' : '실패');\n  const note = l.error ? l.error : (l.kok_job_id ? `Kok #${String(l.kok_job_id).slice(-6)}` : '');\n  const runLabel = l.phase === 'reserved' ? `#${l.run_in_group}` : `${l.run_in_group}/${l.group_total}`;\n  return `- **#${l.seq}** (${l.started_time} · ${phaseName(l.phase)}) **${l.label} (${runLabel})** — ${icon} · ${l.duration_sec}초${note ? ` · ${note}` : ''}`;\n});\n\nconst modeTag = state.dry_run ? '테스트' : (failCount > 0 ? '일부실패' : '완료');\nconst title = state.dry_run\n  ? `[배치 테스트] ${state.date_tag} 시뮬레이션 (${simCount}건)`\n  : `[배치 리포트] ${state.date_tag} 완료 — 예약 ${reservedDone}건 · 필수 ${primaryDone}건${failCount > 0 ? ` · 실패 ${failCount}건` : ''}`;\n\nconst body = [\n  `- **실행 요약**: 새벽 예약 ${reservedDone}건 -> 필수 ${primaryDone}/${primaryPlanned}건 -> Bonus ${bonusDone}건 (성공 ${okCount} · 실패 ${failCount}${simCount > 0 ? ` · 시뮬레이션 ${simCount}` : ''})`,\n  `- **실행 시간**: ${state.started_kst} ~ ${finishedKst} (총 ${durationLabel} · 마감 ${state.cutoff_kst})`,\n  `- **종료 사유**: ${state.stop_reason || '정상 종료'}`,\n  '',\n  '## 1. 워크플로별 실행 집계',\n  ...(groupItems.length > 0 ? groupItems : ['- 실행된 작업 없음']),\n  '',\n  '## 2. 회차별 상세 로그',\n  ...(detailItems.length > 0 ? detailItems : ['- 실행 내역 없음']),\n  '',\n  '## 3. 다음 작업 안내',\n  '- Kok 앱에서 **\"새벽작업 예약\"**으로 지시한 작업들은 01:00 배치 시작 시 기본 작업보다 먼저 실행됩니다.',\n  '- 생성된 **외형·보이스 시안** 피드 카드(각 5개 일러스트 시안 + TTS)에서 마음에 드는 시안 번호(**\"시안 #1~#5로 VRM 생성\"**)를 골라 즉시 또는 새벽작업 예약으로 VRM을 진행하세요.',\n  `- **인기 쇼츠 리깅 일일 현황**: 이번 배치 ${state.daily_shorts_rig_done || 0}건 · 오늘 누적 ${(state.daily_shorts_rig_before || 0) + (state.daily_shorts_rig_done || 0)}/${state.max_daily_shorts_rig ?? 10}건 (마음에 드는 리깅 피드에서 **\"이 리깅 영상에서 VRMA 추출\"** 다음 단계를 바로 실행할 수 있습니다.)`,\n  `- 현재 Bonus 큐 설정: **${state.bonus_jobs.length}건**`\n].join('\\n');\n\nreturn [{\n  json: {\n    callback_base_url: state.callback_base_url,\n    callback_token: state.callback_token,\n    job_id: state.parent_job_id,\n    source_name: '야간 배치 러너',\n    project_name: '배치 오케스트레이터',\n    artifact: {\n      content_type: 'markdown',\n      title,\n      body,\n      media: [],\n      metadata: {\n        category: '배치',\n        batch_id: state.batch_id,\n        trigger_source: state.trigger_source,\n        dry_run: state.dry_run,\n        reserved_done: reservedDone,\n        primary_planned: primaryPlanned,\n        primary_done: primaryDone,\n        bonus_done: bonusDone,\n        ok_count: okCount,\n        fail_count: failCount,\n        stop_reason: state.stop_reason,\n        tags: ['배치', modeTag, `${state.date_tag.slice(5)}`]\n      }\n    }\n  }\n}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "node-batch-push-summary",
@@ -463,6 +469,84 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, source_name: $json.source_name, project_name: $json.project_name, n8n_workflow_id: $workflow.id, n8n_execution_id: $execution.id, resume_url: '', artifact: $json.artifact, next_steps: [{ id: 'rerun-batch', label: '배치 즉시 재실행', description: 'Kok 새벽 예약 작업 우선 실행 -> 기본 배치 큐(춤·노래 5회 -> 신규 페르소나 3회 -> 인기 쇼츠 리깅 최대 10회/일) 실행', webhook_url: '/webhook/kok-batch-runner' }] }) }}",
         "options": {}
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "kok-collect-failure-detail",
+      "name": "Collect Failure Detail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        120,
+        740
+      ],
+      "parameters": {
+        "jsCode": "let ctx = {};\nconst pools = [];\n\n// n8n Code 노드는 $()을 직접 호출 형태로만 해석한다. 노드명을 리터럴로 박은 블록을 노드마다 하나씩 만든다.\ntry {\n  const ctxFrom1 = $(\"Check Guard & Reserved Queue\").all();\n  pools.push(ctxFrom1);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom2 = $(\"Claim Next Reserved Job (Kok)\").all();\n  pools.push(ctxFrom2);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom3 = $(\"Format Batch Summary\").all();\n  pools.push(ctxFrom3);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom4 = $(\"Init Batch Plan & State\").all();\n  pools.push(ctxFrom4);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom5 = $(\"Pick Next Job & Check Cutoff\").all();\n  pools.push(ctxFrom5);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom6 = $(\"Push Batch Summary Feed\").all();\n  pools.push(ctxFrom6);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom7 = $(\"Record Job Result\").all();\n  pools.push(ctxFrom7);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom8 = $(\"Report Reserved Failure to Kok\").all();\n  pools.push(ctxFrom8);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\ntry {\n  const ctxFrom9 = $(\"Webhook Trigger\").all();\n  pools.push(ctxFrom9);\n} catch (error) {\n  // 그 노드는 이번 실행에서 동작하지 않았다.\n}\n\nfor (const items of pools) {\n  for (const item of items ?? []) {\n    const json = (item && item.json) || {};\n    const payload = json.body && typeof json.body === 'object' ? json.body : json;\n    if (payload.job_id || payload.callback_base_url) {\n      ctx = payload;\n      break;\n    }\n  }\n  if (ctx.job_id) break;\n}\n\nconst items = $input.all();\nif (!ctx.job_id) {\n  for (const item of items) {\n    const json = (item && item.json) || {};\n    const payload = json.body && typeof json.body === 'object' ? json.body : json;\n    if (payload.job_id || payload.callback_base_url) {\n      ctx = payload;\n      break;\n    }\n  }\n}\n\nconst failed = (items.find((item) => item?.json?.error || item?.json?.detail) ?? items[0])?.json ?? {};\n\n// n8n continueErrorOutput은 json.error에 메시지 '문자열'만 실어 보낸다(node 실패) / 가드 경과는 파이프라인 detail을 그대로 실어 보낸다.\nconst rawError = failed.error;\nconst errorText = typeof rawError === 'string'\n  ? rawError\n  : [rawError?.message, rawError?.description, rawError?.context?.detail]\n      .filter((value) => typeof value === 'string' && value.trim())\n      .join(' — ');\nconst pipelineDetail = typeof failed.detail === 'string' ? failed.detail : '';\nconst rawNodeName = (typeof rawError === 'object' && rawError?.node?.name)\n  || $prevNode?.name\n  || '알 수 없는 노드';\nconst nodeName = rawNodeName.replace(/^Detect Pipeline Failure \\((.*)\\)$/, '$1');\nconst detail = [pipelineDetail, errorText]\n  .filter((value) => value && value.trim())\n  .join(' / ')\n  .slice(0, 700) || 'n8n 실행 실패 (상세 정보 없음)';\n\nreturn [{\n  json: {\n    job_id: typeof ctx.job_id === 'string' && ctx.job_id ? ctx.job_id : null,\n    callback_base_url: String(ctx.callback_base_url || 'http://host.docker.internal:24200').replace(/\\/+$/, ''),\n    callback_token: String(ctx.callback_token || 'kok-dev-secret-change-me'),\n    n8n_execution_id: $execution.id,\n    error_message: `[${nodeName}] ${detail}`.slice(0, 900)\n  }\n}];"
+      }
+    },
+    {
+      "id": "kok-has-job-id",
+      "name": "Has Job ID?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        340,
+        740
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "kok-error-has-job-id",
+              "leftValue": "={{ $json.job_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "kok-report-failure-to-kok",
+      "name": "Report Failure to Kok",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        740
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url }}/api/webhooks/n8n/error",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{ $json.callback_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, n8n_execution_id: $json.n8n_execution_id, error_message: $json.error_message }) }}",
+        "options": {
+          "timeout": 20000
+        }
       }
     }
   ],
@@ -508,6 +592,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -516,6 +607,13 @@
         [
           {
             "node": "Need Claim Reserved?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
             "type": "main",
             "index": 0
           }
@@ -556,6 +654,13 @@
         [
           {
             "node": "Should Run Next?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
             "type": "main",
             "index": 0
           }
@@ -646,6 +751,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -686,6 +798,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -705,6 +824,48 @@
         [
           {
             "node": "Push Batch Summary Feed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Push Batch Summary Feed": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Collect Failure Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Job ID?": {
+      "main": [
+        [
+          {
+            "node": "Report Failure to Kok",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Collect Failure Detail": {
+      "main": [
+        [
+          {
+            "node": "Has Job ID?",
             "type": "main",
             "index": 0
           }
