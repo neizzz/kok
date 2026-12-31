@@ -99,6 +99,18 @@ export interface HoloboxCameraTimeline {
   cues: HoloboxCameraCue[];
 }
 
+export type HoloboxCameraOptionMode = 'fixed' | 'smooth' | 'cut' | 'hybrid';
+export type HoloboxBodyFraming = 'full_body' | 'knees_up' | 'waist_up' | 'bust_up';
+
+export interface HoloboxCameraOption {
+  id: string;
+  label: string;
+  description?: string;
+  mode: HoloboxCameraOptionMode;
+  isDefault: boolean;
+  timeline: HoloboxCameraTimeline;
+}
+
 export interface HoloboxStageProductionSpec {
   baseTheme?: HoloboxPersonaId;
   skyHorizon?: string;
@@ -146,6 +158,9 @@ export interface HoloboxEmbedConfig {
   audioUrl?: string;
   backdropUrl?: string;
   cameraTimeline?: HoloboxCameraTimeline;
+  cameraOptions?: HoloboxCameraOption[];
+  defaultCameraId?: string;
+  bodyFraming?: HoloboxBodyFraming;
   stageProduction?: HoloboxStageProductionSpec;
   productionId?: string;
   persona: HoloboxPersonaId;
@@ -257,6 +272,52 @@ function extractCameraTimeline(
   return obj as unknown as HoloboxCameraTimeline;
 }
 
+const VALID_BODY_FRAMINGS = new Set<HoloboxBodyFraming>([
+  'full_body',
+  'knees_up',
+  'waist_up',
+  'bust_up',
+]);
+
+function extractBodyFraming(raw: unknown): HoloboxBodyFraming | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const normalized = raw.trim().toLowerCase() as HoloboxBodyFraming;
+  return VALID_BODY_FRAMINGS.has(normalized) ? normalized : undefined;
+}
+
+function extractCameraOptions(raw: unknown): HoloboxCameraOption[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const options: HoloboxCameraOption[] = [];
+  const seen = new Set<string>();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const obj = entry as Record<string, unknown>;
+    const id = typeof obj.id === 'string' ? obj.id.trim() : '';
+    const label = typeof obj.label === 'string' ? obj.label.trim() : '';
+    const timeline = extractCameraTimeline(obj.timeline);
+    if (!id || !label || !timeline || seen.has(id)) continue;
+    seen.add(id);
+    const rawMode = typeof obj.mode === 'string' ? obj.mode.trim().toLowerCase() : '';
+    const mode: HoloboxCameraOptionMode =
+      rawMode === 'fixed' || rawMode === 'smooth' || rawMode === 'cut' || rawMode === 'hybrid'
+        ? rawMode
+        : 'smooth';
+    const description =
+      typeof obj.description === 'string' && obj.description.trim()
+        ? obj.description.trim()
+        : undefined;
+    options.push({
+      id,
+      label,
+      description,
+      mode,
+      isDefault: obj.is_default === true || obj.isDefault === true,
+      timeline,
+    });
+  }
+  return options.length > 0 ? options : undefined;
+}
+
 function extractStageProduction(
   raw: unknown,
 ): HoloboxStageProductionSpec | undefined {
@@ -299,8 +360,25 @@ export function extractHoloboxEmbed(
     (typeof explicit?.backdrop_url === 'string' && explicit.backdrop_url.trim()) ||
     (typeof meta.backdrop_url === 'string' && meta.backdrop_url.trim()) ||
     undefined;
+  const cameraOptions =
+    extractCameraOptions(explicit?.camera_options) ?? extractCameraOptions(meta.camera_options);
+  const bodyFraming =
+    extractBodyFraming(explicit?.body_framing) ?? extractBodyFraming(meta.body_framing);
+  const explicitDefaultCameraId =
+    (typeof explicit?.default_camera_id === 'string' && explicit.default_camera_id.trim()) ||
+    (typeof meta.default_camera_id === 'string' && meta.default_camera_id.trim()) ||
+    undefined;
+  const defaultCameraOption = cameraOptions
+    ? (cameraOptions.find((o) => o.id === explicitDefaultCameraId) ??
+      cameraOptions.find((o) => o.isDefault) ??
+      cameraOptions.find((o) => o.mode === 'fixed') ??
+      cameraOptions[0])
+    : undefined;
+  const defaultCameraId = defaultCameraOption?.id;
   const cameraTimeline =
-    extractCameraTimeline(explicit?.camera_timeline) ?? extractCameraTimeline(meta.camera_timeline);
+    extractCameraTimeline(explicit?.camera_timeline) ??
+    extractCameraTimeline(meta.camera_timeline) ??
+    defaultCameraOption?.timeline;
   const stageProduction =
     extractStageProduction(explicit?.stage_spec) ?? extractStageProduction(meta.stage_spec);
   const productionId =
@@ -309,7 +387,7 @@ export function extractHoloboxEmbed(
     undefined;
 
   const hasRichStageAsset = Boolean(
-    vrmUrl || vrmaUrl || backdropUrl || cameraTimeline || stageProduction || productionId,
+    vrmUrl || vrmaUrl || backdropUrl || cameraTimeline || cameraOptions || stageProduction || productionId,
   );
 
   const hasGeneratedImage = Array.isArray(artifact?.media)
@@ -432,6 +510,9 @@ export function extractHoloboxEmbed(
     audioUrl,
     backdropUrl,
     cameraTimeline,
+    cameraOptions,
+    defaultCameraId,
+    bodyFraming,
     stageProduction,
     productionId,
     persona,

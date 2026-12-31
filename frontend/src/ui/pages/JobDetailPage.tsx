@@ -103,12 +103,12 @@ export function JobDetailPage() {
         <PageHeader
           title={<span className="break-words">{job.title}</span>}
           actions={
-            <div className="flex flex-wrap items-center justify-end gap-2">
+            <div className="flex flex-nowrap items-center gap-2">
               {review.displayArtifact && (
                 <button
                   type="button"
                   onClick={() => setSaveAssetOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gold/50 bg-gold/15 hover:bg-gold/25 text-xs font-semibold text-gold transition-colors"
+                  className="inline-flex shrink-0 items-center gap-1.5 px-3 py-2 rounded-lg border border-gold/50 bg-gold/15 hover:bg-gold/25 text-xs font-semibold text-gold transition-colors"
                 >
                   <HardDriveDownload className="w-3.5 h-3.5" />
                   {linkedAssets.length > 0 ? `에셋 보관됨 (${linkedAssets.length})` : '에셋 저장'}
@@ -117,7 +117,7 @@ export function JobDetailPage() {
               {linkedAssets.length > 0 && (
                 <Link
                   to={`/studio/${linkedAssets[0].project_key}`}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-paper/20 bg-white/[0.06] hover:bg-white/[0.12] text-xs font-medium text-paper transition-colors"
+                  className="inline-flex shrink-0 items-center gap-1.5 px-3 py-2 rounded-lg border border-paper/20 bg-white/[0.06] hover:bg-white/[0.12] text-xs font-medium text-paper transition-colors"
                 >
                   <Layers className="w-3.5 h-3.5 text-gold" />
                   스튜디오에서 보기
@@ -128,7 +128,7 @@ export function JobDetailPage() {
                   type="button"
                   onClick={review.syncStatus}
                   disabled={review.isSyncingStatus}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded border border-line-soft bg-white hover:bg-cream text-xs font-medium text-body"
+                  className="hidden sm:inline-flex shrink-0 items-center gap-1.5 px-3 py-2 rounded border border-line-soft bg-white hover:bg-cream text-xs font-medium text-body"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${review.isSyncingStatus ? 'animate-spin' : ''}`}
@@ -141,7 +141,7 @@ export function JobDetailPage() {
                   href={useCases.settings.resolveExternalUrl(job.n8n_execution_url)}
                   target="_blank"
                   rel="noreferrer"
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded bg-white hover:bg-cream text-body border border-line-soft text-xs font-medium"
+                  className="hidden sm:inline-flex shrink-0 items-center gap-1.5 px-3 py-2 rounded bg-white hover:bg-cream text-body border border-line-soft text-xs font-medium"
                 >
                   n8n 실행 로그
                   <ExternalLink className="w-3.5 h-3.5" />

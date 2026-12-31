@@ -61,8 +61,9 @@ export function DecisionPanel({
     return null;
   }
 
+  // 액션 버튼은 항상 한 줄: 폭이 좁아지면 라벨만 잘라낸다 (flex-1 로 균등 배분, 넓은 화면에선 과하게 늘리지 않음)
   const pillBase =
-    'inline-flex items-center justify-center gap-1.5 h-11 min-w-[124px] px-5 rounded-full text-sm font-semibold transition-colors disabled:cursor-not-allowed';
+    'inline-flex min-w-0 max-w-[220px] flex-1 items-center justify-center gap-1.5 h-11 px-3 rounded-full text-sm font-semibold overflow-hidden transition-colors disabled:cursor-not-allowed';
   const pillNext = `${pillBase} bg-gold-deep text-white hover:bg-ink disabled:opacity-40`;
   const pillDiscard = `${pillBase} bg-clay text-white hover:bg-brick disabled:opacity-40`;
   const pillSave = `${pillBase} bg-olive text-white hover:bg-olive-deep shadow-xs disabled:opacity-40`;
@@ -70,93 +71,97 @@ export function DecisionPanel({
   const pillQueued = `${pillBase} bg-gold/25 text-gold/60`;
 
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2.5">
+    <div className="space-y-2">
       {hasArtifactEdited && (
-        <span className="px-2.5 py-1 rounded-full bg-gold/15 border border-gold/40 text-gold text-[11px] font-semibold">
-          수정본 반영됨
-        </span>
+        <div className="flex justify-end">
+          <span className="px-2.5 py-1 rounded-full bg-gold/15 border border-gold/40 text-gold text-[11px] font-semibold">
+            수정본 반영됨
+          </span>
+        </div>
       )}
 
-      {isQueued ? (
-        <>
-          <button
-            type="button"
-            disabled={isDiscarding}
-            onClick={() => {
-              if (window.confirm('이 새벽작업 예약을 취소하시겠습니까?')) {
-                onDiscardJob();
-              }
-            }}
-            className={pillDiscard}
-          >
-            <Trash2 className="w-4 h-4" />
-            예약 취소
-          </button>
-          <button type="button" disabled className={pillQueued}>
-            <Moon className="w-4 h-4" />
-            예약됨
-          </button>
-        </>
-      ) : (
-        <>
-          {canRunNextSteps && (
+      <div className="flex flex-nowrap items-stretch justify-end gap-2">
+        {isQueued ? (
+          <>
+            <button
+              type="button"
+              disabled={isDiscarding}
+              onClick={() => {
+                if (window.confirm('이 새벽작업 예약을 취소하시겠습니까?')) {
+                  onDiscardJob();
+                }
+              }}
+              className={pillDiscard}
+            >
+              <Trash2 className="w-4 h-4 shrink-0" />
+              <span className="truncate">예약 취소</span>
+            </button>
+            <button type="button" disabled className={pillQueued}>
+              <Moon className="w-4 h-4 shrink-0" />
+              <span className="truncate">예약됨</span>
+            </button>
+          </>
+        ) : (
+          <>
+            {canRunNextSteps && (
+              <button
+                type="button"
+                disabled={isSubmittingDecision || isDiscarding}
+                onClick={onOpenNextSteps}
+                className={pillNext}
+              >
+                <ChevronRight className="w-4 h-4 shrink-0" />
+                <span className="truncate">다음 단계</span>
+              </button>
+            )}
+
             <button
               type="button"
               disabled={isSubmittingDecision || isDiscarding}
-              onClick={onOpenNextSteps}
-              className={pillNext}
-            >
-              <ChevronRight className="w-4 h-4" />
-              다음 단계
-            </button>
-          )}
-
-          <button
-            type="button"
-            disabled={isSubmittingDecision || isDiscarding}
-            onClick={() => {
-              if (
-                window.confirm(
-                  isWaiting
-                    ? '이 컨텐츠를 버리시겠습니까?'
-                    : '저장된 컨텐츠를 버리시겠습니까?',
-                )
-              ) {
-                if (isWaiting) {
-                  onDecision('discard');
-                } else {
-                  onDiscardJob();
+              onClick={() => {
+                if (
+                  window.confirm(
+                    isWaiting
+                      ? '이 컨텐츠를 버리시겠습니까?'
+                      : '저장된 컨텐츠를 버리시겠습니까?',
+                  )
+                ) {
+                  if (isWaiting) {
+                    onDecision('discard');
+                  } else {
+                    onDiscardJob();
+                  }
                 }
-              }
-            }}
-            className={pillDiscard}
-          >
-            <Trash2 className="w-4 h-4" />
-            버리기
-          </button>
-
-          {isWaiting ? (
-            <button
-              type="button"
-              disabled={isSubmittingDecision || !pendingCheckpoint?.available_actions.includes('approve')}
-              onClick={() => onDecision('approve')}
-              className={pillSave}
+              }}
+              className={pillDiscard}
             >
-              {isSubmittingDecision ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Bookmark className="w-4 h-4" />
-              )}
-              {isSubmittingDecision ? '저장됨' : '저장하기'}
+              <Trash2 className="w-4 h-4 shrink-0" />
+              <span className="truncate">버리기</span>
             </button>
-          ) : (
-            <button type="button" disabled className={pillDone}>
-              <Bookmark className="w-4 h-4 fill-current" />
-              저장됨
-            </button>
-          )}
-        </>
-      )}
+
+            {isWaiting ? (
+              <button
+                type="button"
+                disabled={isSubmittingDecision || !pendingCheckpoint?.available_actions.includes('approve')}
+                onClick={() => onDecision('approve')}
+                className={pillSave}
+              >
+                {isSubmittingDecision ? (
+                  <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
+                ) : (
+                  <Bookmark className="w-4 h-4 shrink-0" />
+                )}
+                <span className="truncate">{isSubmittingDecision ? '저장됨' : '저장하기'}</span>
+              </button>
+            ) : (
+              <button type="button" disabled className={pillDone}>
+                <Bookmark className="w-4 h-4 shrink-0 fill-current" />
+                <span className="truncate">저장됨</span>
+              </button>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

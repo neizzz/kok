@@ -32,7 +32,7 @@ import {
 } from '../../domain/entities/auth.ts';
 import type { N8nTestResult } from '../../domain/entities/settings.ts';
 import { useAppServices } from '../app/AppServicesContext.tsx';
-import { Modal } from '../components/Modal.tsx';
+import { BottomSheet } from '../components/BottomSheet.tsx';
 
 type SettingsSection = 'app' | 'n8n' | 'zerotrust' | null;
 
@@ -265,113 +265,115 @@ export function SettingsPage() {
   );
 
   return (
-    <div className="max-w-3xl mx-auto">
-      <section className="rounded-lg border border-line bg-white p-4 sm:p-5 space-y-4 shadow-xs">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-ink flex items-center gap-1.5">
-              <Smartphone className="w-4 h-4 text-gold-deep" />
-              앱 설치 및 정보
-              <InfoHint text="iOS Safari: 공유 → 홈 화면에 추가. 기타 브라우저: 메뉴 → 앱 설치. 자동 설치 배너는 HTTPS 환경에서만 활성화됩니다." />
-            </h2>
-          </div>
-          <span className="shrink-0 inline-flex items-center gap-1.5">
-            <span className="inline-flex items-center px-2 py-0.5 rounded bg-soft text-charcoal text-[11px] font-mono font-semibold">
-              {versionLabel}
+    <>
+      <div className="max-w-3xl mx-auto space-y-3">
+        <section className="rounded-lg border border-line bg-white p-4 sm:p-5 space-y-4 shadow-xs">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-ink flex items-center gap-1.5">
+                <Smartphone className="w-4 h-4 text-gold-deep" />
+                앱 설치 및 정보
+                <InfoHint text="iOS Safari: 공유 → 홈 화면에 추가. 기타 브라우저: 메뉴 → 앱 설치. 자동 설치 배너는 HTTPS 환경에서만 활성화됩니다." />
+              </h2>
+            </div>
+            <span className="shrink-0 inline-flex items-center gap-1.5">
+              <span className="inline-flex items-center px-2 py-0.5 rounded bg-soft text-charcoal text-[11px] font-mono font-semibold">
+                {versionLabel}
+              </span>
             </span>
-          </span>
-        </div>
-
-        {buildTimeLabel && (
-          <div className="text-xs border-t border-soft pt-3">
-            <div className="text-muted">빌드 시각</div>
-            <div className="mt-0.5 font-mono text-body">{buildTimeLabel}</div>
           </div>
-        )}
 
-        <div className="flex flex-wrap items-center gap-2.5 border-t border-soft pt-4">
-          {pwaState.canInstall ? (
-            <button
-              type="button"
-              onClick={() => void handleInstallPwa()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white hover:bg-gold-tint text-gold-deep border border-gold-line-strong text-sm font-semibold transition-colors"
-            >
-              <Download className="w-4 h-4" />
-              앱으로 설치하기
-            </button>
-          ) : null}
-
-          {pwaState.swSupported && (
-            <button
-              type="button"
-              disabled={isCheckingUpdate}
-              onClick={() => void handleCheckUpdate()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-cream border border-line-soft text-body text-xs font-medium disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
-              업데이트 확인
-            </button>
+          {buildTimeLabel && (
+            <div className="text-xs border-t border-soft pt-3">
+              <div className="text-muted">빌드 시각</div>
+              <div className="mt-0.5 font-mono text-body">{buildTimeLabel}</div>
+            </div>
           )}
 
-          <button
-            type="button"
-            disabled={!pwaState.hasUpdate}
-            onClick={() => pwa.applyUpdate()}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
-              pwaState.hasUpdate
-                ? 'bg-gold-deep hover:bg-ink text-white'
-                : 'bg-olive-tint text-olive border border-olive-line cursor-default'
-            }`}
-          >
-            {pwaState.hasUpdate ? (
-              <Download className="w-3.5 h-3.5" />
-            ) : (
-              <Check className="w-3.5 h-3.5" />
+          <div className="flex flex-wrap items-center gap-2.5 border-t border-soft pt-4">
+            {pwaState.canInstall ? (
+              <button
+                type="button"
+                onClick={() => void handleInstallPwa()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white hover:bg-gold-tint text-gold-deep border border-gold-line-strong text-sm font-semibold transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                앱으로 설치하기
+              </button>
+            ) : null}
+
+            {pwaState.swSupported && (
+              <button
+                type="button"
+                disabled={isCheckingUpdate}
+                onClick={() => void handleCheckUpdate()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-cream border border-line-soft text-body text-xs font-medium disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
+                업데이트 확인
+              </button>
             )}
-            {pwaState.hasUpdate ? '새 버전 설치' : '설치됨'}
-          </button>
-        </div>
 
-      </section>
-
-      <div className="rounded-lg border border-line bg-white divide-y divide-line overflow-hidden shadow-xs">
-        {menuRow(
-          'n8n',
-          <Plug className="w-4 h-4 text-gold-deep" />,
-          'n8n 연동',
-          'API Key · 에디터 주소 · 연결 테스트',
-          settings?.n8n_public_url ? (
-            <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded bg-olive-tint border border-olive-line text-olive text-[11px] font-semibold">
-              연결됨
-            </span>
-          ) : (
-            <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded bg-soft border border-line text-muted text-[11px] font-semibold">
-              미연결
-            </span>
-          ),
-        )}
-        {menuRow(
-          'zerotrust',
-          <ShieldCheck className="w-4 h-4 text-gold-deep" />,
-          'Zero Trust 기기 관리',
-          '등록 코드 발급 · 허용 기기 · 세션 잠그기',
-          authStatus && (
-            <span
-              className={`shrink-0 inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold border ${
-                authStatus.mode === 'device'
-                  ? 'bg-olive-tint text-olive border-olive-line'
-                  : authStatus.mode === 'local'
-                    ? 'bg-gold-tint text-gold-deep border-gold-line'
-                    : 'bg-soft text-muted border-line'
+            <button
+              type="button"
+              disabled={!pwaState.hasUpdate}
+              onClick={() => pwa.applyUpdate()}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                pwaState.hasUpdate
+                  ? 'bg-gold-deep hover:bg-ink text-white'
+                  : 'bg-olive-tint text-olive border border-olive-line cursor-default'
               }`}
             >
-              {authStatus.mode === 'device' ? '기기 인증' : authStatus.mode === 'local' ? '로컬' : '비활성'}
-            </span>
-          ),
-        )}
+              {pwaState.hasUpdate ? (
+                <Download className="w-3.5 h-3.5" />
+              ) : (
+                <Check className="w-3.5 h-3.5" />
+              )}
+              {pwaState.hasUpdate ? '새 버전 설치' : '설치됨'}
+            </button>
+          </div>
+
+        </section>
+
+        <div className="rounded-lg border border-line bg-white divide-y divide-line overflow-hidden shadow-xs">
+          {menuRow(
+            'n8n',
+            <Plug className="w-4 h-4 text-gold-deep" />,
+            'n8n 연동',
+            'API Key · 에디터 주소 · 연결 테스트',
+            settings?.n8n_public_url ? (
+              <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded bg-olive-tint border border-olive-line text-olive text-[11px] font-semibold">
+                연결됨
+              </span>
+            ) : (
+              <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded bg-soft border border-line text-muted text-[11px] font-semibold">
+                미연결
+              </span>
+            ),
+          )}
+          {menuRow(
+            'zerotrust',
+            <ShieldCheck className="w-4 h-4 text-gold-deep" />,
+            'Zero Trust 기기 관리',
+            '등록 코드 발급 · 허용 기기 · 세션 잠그기',
+            authStatus && (
+              <span
+                className={`shrink-0 inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold border ${
+                  authStatus.mode === 'device'
+                    ? 'bg-olive-tint text-olive border-olive-line'
+                    : authStatus.mode === 'local'
+                      ? 'bg-gold-tint text-gold-deep border-gold-line'
+                      : 'bg-soft text-muted border-line'
+                }`}
+              >
+                {authStatus.mode === 'device' ? '기기 인증' : authStatus.mode === 'local' ? '로컬' : '비활성'}
+              </span>
+            ),
+          )}
+        </div>
       </div>
 
-      <Modal open={section === 'n8n'} title="n8n 연동 설정" onClose={() => setSection(null)}>
+      <BottomSheet open={section === 'n8n'} title="n8n 연동 설정" onClose={() => setSection(null)}>
         {isLoading ? (
           <div className="py-6 text-center text-sm text-muted">연동 설정을 불러오는 중...</div>
         ) : (
@@ -462,9 +464,13 @@ export function SettingsPage() {
 
           </div>
         )}
-      </Modal>
+      </BottomSheet>
 
-      <Modal open={section === 'zerotrust'} title="Zero Trust 기기 관리" onClose={() => setSection(null)}>
+      <BottomSheet
+        open={section === 'zerotrust'}
+        title="Zero Trust 기기 관리"
+        onClose={() => setSection(null)}
+      >
         <div className="space-y-5">
 
           <div className="space-y-2.5">
@@ -579,7 +585,7 @@ export function SettingsPage() {
             )}
           </div>
         </div>
-      </Modal>
-    </div>
+      </BottomSheet>
+    </>
   );
 }

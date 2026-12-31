@@ -94,9 +94,18 @@ export function HoloboxStageEmbed({
   const sentProdKeyRef = useRef<string | null>(null);
   const sentVrmaKeyRef = useRef<string | null>(null);
 
+  const cameraOptions = config.cameraOptions && config.cameraOptions.length > 0 ? config.cameraOptions : null;
+  const initialCameraOptionId = cameraOptions
+    ? (config.defaultCameraId ??
+      cameraOptions.find((o) => o.isDefault)?.id ??
+      cameraOptions.find((o) => o.mode === 'fixed')?.id ??
+      cameraOptions[0].id)
+    : null;
+  const isNonFullBody = Boolean(config.bodyFraming && config.bodyFraming !== 'full_body');
+
   const isCustomVrm = Boolean(config.vrmUrl);
   const hasProduction = Boolean(
-    config.stageProduction || config.backdropUrl || config.cameraTimeline || config.vrmaUrl,
+    config.stageProduction || config.backdropUrl || config.cameraTimeline || cameraOptions || config.vrmaUrl,
   );
 
   const [isReady, setIsReady] = useState(false);
@@ -106,6 +115,7 @@ export function HoloboxStageEmbed({
   const [overlayOn, setOverlayOn] = useState<boolean>(config.overlay);
   const [isDancing, setIsDancing] = useState(false);
   const [productionEnabled, setProductionEnabled] = useState(true);
+  const [activeCamOptionId, setActiveCamOptionId] = useState<string | null>(initialCameraOptionId);
   const [activeCam, setActiveCam] = useState<'timeline' | HoloboxCameraPresetId | 'default'>(
     config.cameraTimeline ? 'timeline' : 'default',
   );
@@ -146,13 +156,14 @@ export function HoloboxStageEmbed({
     setOverlayOn(config.overlay);
     setIsDancing(false);
     setProductionEnabled(true);
+    setActiveCamOptionId(initialCameraOptionId);
     setActiveCam(config.cameraTimeline ? 'timeline' : 'default');
     setVrmError(null);
     autoPlayedRef.current = false;
     sentVrmKeyRef.current = null;
     sentProdKeyRef.current = null;
     sentVrmaKeyRef.current = null;
-  }, [src, config.persona, config.theme, config.overlay, config.cameraTimeline]);
+  }, [src, config.persona, config.theme, config.overlay, config.cameraTimeline, initialCameraOptionId]);
 
   // Fetch custom VRM blob
   useEffect(() => {
@@ -321,10 +332,14 @@ export function HoloboxStageEmbed({
   // Send stage production spec + backdrop + camera timeline when ready
   useEffect(() => {
     if (!isReady) return;
-    if (!config.stageProduction && !config.cameraTimeline && !backdropBlob) return;
+    const defaultOptionTimeline = cameraOptions
+      ? (cameraOptions.find((o) => o.id === initialCameraOptionId)?.timeline ?? cameraOptions[0]?.timeline ?? null)
+      : null;
+    const initialTimeline = defaultOptionTimeline ?? config.cameraTimeline ?? null;
+    if (!config.stageProduction && !initialTimeline && !backdropBlob) return;
     if (config.backdropUrl && !backdropBlob) return;
 
-    const prodKey = `${src}::${Boolean(backdropBlob)}::${reloadNonce}`;
+    const prodKey = `${src}::${Boolean(backdropBlob)}::${initialCameraOptionId ?? ''}::${reloadNonce}`;
     if (sentProdKeyRef.current === prodKey) return;
     sentProdKeyRef.current = prodKey;
 
@@ -332,7 +347,7 @@ export function HoloboxStageEmbed({
       type: 'set-production',
       stageSpec: config.stageProduction ?? null,
       backdrop: backdropBlob ?? null,
-      cameraTimeline: config.cameraTimeline ?? null,
+      cameraTimeline: initialTimeline,
       resetClock: true,
     });
   }, [
@@ -342,6 +357,8 @@ export function HoloboxStageEmbed({
     config.stageProduction,
     config.cameraTimeline,
     config.backdropUrl,
+    cameraOptions,
+    initialCameraOptionId,
     backdropBlob,
     postCommand,
   ]);
@@ -405,6 +422,14 @@ export function HoloboxStageEmbed({
       type: 'set-stage',
       theme: themeId,
     });
+  };
+
+  const handleCameraOptionSelect = (optionId: string) => {
+    if (!cameraOptions) return;
+    const matched = cameraOptions.find((o) => o.id === optionId);
+    if (!matched) return;
+    setActiveCamOptionId(matched.id);
+    postCommand({ type: 'set-camera-timeline', timeline: matched.timeline });
   };
 
   const handleCameraSelect = (cam: 'timeline' | HoloboxCameraPresetId | 'default') => {
@@ -712,26 +737,54 @@ export function HoloboxStageEmbed({
           </div>
         </div>
 
-        {(variant === 'detail' || Boolean(config.cameraTimeline)) && (
+        {(variant === 'detail' || Boolean(config.cameraTimeline) || Boolean(cameraOptions)) && (
           <div className="flex items-center gap-1 flex-wrap pt-1 border-t border-white/10">
             <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-line-soft mr-1">
               <Camera className="w-3 h-3 text-gold" />
               카메라
             </span>
-            {QUICK_CAMERAS.map((cam) => (
-              <button
-                key={cam.id}
-                type="button"
-                onClick={() => handleCameraSelect(cam.id)}
-                className={`px-2 py-0.5 rounded text-[10px] font-medium transition-colors ${
-                  activeCam === cam.id
-                    ? 'bg-gold text-ink font-semibold'
-                    : 'bg-ink/60 text-line-soft hover:bg-body'
-                }`}
+            {isNonFullBody && (
+              <span
+                className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-400/30 text-[10px] font-semibold mr-1"
+                title="원본 쇼츠에 전신이 모두 노출되지 않아 하체 리깅 품질 보호를 위해 상반신/클로즈업 각도를 유지합니다"
               >
-                {cam.label}
-              </button>
-            ))}
+                {config.bodyFraming === 'bust_up' ? '클로즈업 유지' : '상반신 유지'}
+              </span>
+            )}
+            {cameraOptions ? (
+              cameraOptions.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  title={opt.description}
+                  onClick={() => handleCameraOptionSelect(opt.id)}
+                  className={`px-2 py-0.5 rounded text-[10px] font-medium transition-colors ${
+                    activeCamOptionId === opt.id
+                      ? 'bg-gold text-ink font-semibold'
+                      : 'bg-ink/60 text-line-soft hover:bg-body'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))
+            ) : (
+              QUICK_CAMERAS.filter(
+                (cam) => !isNonFullBody || (cam.id !== 'front-full' && cam.id !== 'low-angle'),
+              ).map((cam) => (
+                <button
+                  key={cam.id}
+                  type="button"
+                  onClick={() => handleCameraSelect(cam.id)}
+                  className={`px-2 py-0.5 rounded text-[10px] font-medium transition-colors ${
+                    activeCam === cam.id
+                      ? 'bg-gold text-ink font-semibold'
+                      : 'bg-ink/60 text-line-soft hover:bg-body'
+                  }`}
+                >
+                  {cam.label}
+                </button>
+              ))
+            )}
           </div>
         )}
       </div>

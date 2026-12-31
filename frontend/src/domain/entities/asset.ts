@@ -474,7 +474,7 @@ export function extractAssetDraftFromJob(params: {
 
   // Determine suggested kind
   let suggestedKind: AssetKind = 'other';
-  if (rigViewer || (vrmaUrl && !cameraTimeline && !stageSpec)) {
+  if (rigViewer || (vrmaUrl && !stageSpec && !backdropUrl)) {
     suggestedKind = 'shorts_rig';
   } else if (cameraTimeline || stageSpec || backdropUrl || category.includes('무대') || category.includes('연출') || category.includes('카메라')) {
     suggestedKind = 'camera_direction';

@@ -403,6 +403,61 @@ describe('Domain Entities & Business Rules', () => {
     assert.ok(pubEmbed);
     const builtPub = buildHoloboxEmbedIframeSrc(pubEmbed, 'http://127.0.0.1:4100/embed');
     assert.match(builtPub.src, /production=neon-showcase-1234/);
+
+    const vrmaWithCamsJob = makeJob({
+      source_name: '쇼츠 리깅 VRMA 추출기',
+      final_artifact: {
+        content_type: 'markdown',
+        title: '[VRMA 추출] 상반신 챌린지',
+        body: '- VRMA 추출 완료',
+        media: [{ type: 'file', url: '/vrm-files/vrma-2/motion.vrma', caption: 'VRMA' }],
+        metadata: {
+          category: 'VRMA·모션',
+          body_framing: 'waist_up',
+          default_camera_id: 'fixed-default',
+          camera_options: [
+            {
+              id: 'fixed-default',
+              label: '고정 (상반신)',
+              mode: 'fixed',
+              is_default: true,
+              timeline: {
+                loop: true,
+                totalDuration: 15,
+                cues: [{ at: 0, duration: 15, preset: 'front-medium', transition: 'cut', distanceScale: 0.72, heightOffset: 0.2 }],
+              },
+            },
+            {
+              id: 'beat-cut',
+              label: '비트 컷 전환',
+              mode: 'cut',
+              is_default: false,
+              timeline: {
+                loop: true,
+                totalDuration: 15,
+                cues: [
+                  { at: 0, duration: 5, preset: 'front-medium', transition: 'cut' },
+                  { at: 5, duration: 5, preset: 'side-left', transition: 'cut' },
+                  { at: 10, duration: 5, preset: 'front-close', transition: 'cut' },
+                ],
+              },
+            },
+          ],
+          holobox_embed: {
+            persona: 'vivi',
+            theme: 'vivi',
+            vrma_url: '/vrm-files/vrma-2/motion.vrma',
+            body_framing: 'waist_up',
+          },
+        },
+      },
+    });
+    const vrmaCamEmbed = extractHoloboxEmbed(vrmaWithCamsJob, vrmaWithCamsJob.final_artifact);
+    assert.ok(vrmaCamEmbed);
+    assert.equal(vrmaCamEmbed.bodyFraming, 'waist_up');
+    assert.equal(vrmaCamEmbed.defaultCameraId, 'fixed-default');
+    assert.equal(vrmaCamEmbed.cameraOptions?.length, 2);
+    assert.equal(vrmaCamEmbed.cameraTimeline?.cues[0]?.preset, 'front-medium');
   });
 
   it('builds instruction inputs and auto-route webhook payload cleanly', () => {

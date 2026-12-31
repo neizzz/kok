@@ -282,7 +282,7 @@ export function SavedPage() {
       </div>
 
       {isLoading ? (
-        <div aria-label="목록 불러오는 중">
+        <div aria-label="목록 불러오는 중" className="space-y-3">
           {[0, 1, 2].map((i) => (
             <div key={i} className="rounded-[10px] border border-line bg-white p-4 space-y-2.5 animate-pulse">
               <div className="flex gap-2">
@@ -310,7 +310,7 @@ export function SavedPage() {
           </p>
         </div>
       ) : (
-        <div>
+        <div className="space-y-3">
           {filteredJobs.map((item) => renderCard(item))}
         </div>
       )}

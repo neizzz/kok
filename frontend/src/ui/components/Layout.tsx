@@ -1,7 +1,13 @@
 import { useEffect } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Bookmark, Home, Layers, Settings } from 'lucide-react';
+import {
+  NAV_TABS,
+  readLastNavTab,
+  rememberLastNavTab,
+  resolveActiveNavTab,
+  type NavTab,
+} from './bottomNav.ts';
 import { useAppServices } from '../app/AppServicesContext.tsx';
 
 const APP_BG_COLOR = '#14120c';
@@ -12,6 +18,13 @@ export function Layout() {
 
   const isFeedHome = pathname === '/';
   const isJobDetail = pathname.startsWith('/jobs/');
+
+  // 하단 메뉴 선택은 항상 유지된다: 깊이가 깊어져도 마지막 섹션을 기억한다
+  const activeTabKey = resolveActiveNavTab(pathname, readLastNavTab());
+
+  useEffect(() => {
+    rememberLastNavTab(pathname);
+  }, [pathname]);
 
   useEffect(() => {
     let themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
@@ -38,13 +51,6 @@ export function Layout() {
   });
 
   const waitingCount = stats?.waiting_review ?? 0;
-
-  const bottomNavClass = ({ isActive }: { isActive: boolean }) =>
-    `relative flex flex-col items-center justify-center gap-0.5 py-2 px-1 text-[11px] font-medium tracking-wide transition-colors ${
-      isActive
-        ? 'text-gold'
-        : 'text-paper/50 hover:text-paper/80'
-    }`;
 
   const containerSurfaceClass = isFeedHome
     ? 'h-dvh overflow-hidden bg-[#14120c]'
@@ -75,88 +81,57 @@ export function Layout() {
         } z-30 bg-[#221c12] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
       >
         <div className="max-w-lg mx-auto grid grid-cols-4">
-          <NavLink
-            to="/"
-            end
-            className={bottomNavClass}
-            aria-label={waitingCount > 0 ? `피드 · 검토 대기 ${waitingCount}건` : '피드'}
-            title={waitingCount > 0 ? `검토 대기 ${waitingCount}건` : undefined}
-          >
-            {({ isActive }) => (
-              <>
-                <span
-                  className={`relative inline-flex items-center justify-center w-14 h-8 rounded-full transition-colors ${
-                    isActive ? 'bg-white text-ink' : ''
-                  }`}
-                >
-                  <span className="relative">
-                    <Home className="w-5 h-5" />
-                    {waitingCount > 0 && (
-                      <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-gold text-ink">
-                        {waitingCount > 99 ? '99+' : waitingCount}
-                      </span>
-                    )}
-                  </span>
-                </span>
-                <span>피드</span>
-              </>
-            )}
-          </NavLink>
-
-          <NavLink
-            to="/saved"
-            className={bottomNavClass}
-            aria-label="저장함"
-          >
-            {({ isActive }) => (
-              <>
-                <span
-                  className={`relative inline-flex items-center justify-center w-14 h-8 rounded-full transition-colors ${
-                    isActive ? 'bg-white text-ink' : ''
-                  }`}
-                >
-                  <Bookmark className="w-5 h-5" />
-                </span>
-                <span>저장함</span>
-              </>
-            )}
-          </NavLink>
-
-          <NavLink
-            to="/studio"
-            className={bottomNavClass}
-            aria-label="스튜디오"
-          >
-            {({ isActive }) => (
-              <>
-                <span
-                  className={`relative inline-flex items-center justify-center w-14 h-8 rounded-full transition-colors ${
-                    isActive ? 'bg-white text-ink' : ''
-                  }`}
-                >
-                  <Layers className="w-5 h-5" />
-                </span>
-                <span>스튜디오</span>
-              </>
-            )}
-          </NavLink>
-
-          <NavLink to="/settings" className={bottomNavClass}>
-            {({ isActive }) => (
-              <>
-                <span
-                  className={`inline-flex items-center justify-center w-14 h-8 rounded-full transition-colors ${
-                    isActive ? 'bg-white text-ink' : ''
-                  }`}
-                >
-                  <Settings className="w-5 h-5" />
-                </span>
-                <span>설정</span>
-              </>
-            )}
-          </NavLink>
+          {NAV_TABS.map((tab) => (
+            <BottomNavButton
+              key={tab.key}
+              tab={tab}
+              active={tab.key === activeTabKey}
+              pendingCount={tab.key === 'feed' ? waitingCount : 0}
+            />
+          ))}
         </div>
       </nav>
     </div>
+  );
+}
+
+function bottomNavClass(active: boolean): string {
+  return `relative flex flex-col items-center justify-center gap-0.5 py-2 px-1 text-[11px] font-medium tracking-wide transition-colors ${
+    active ? 'text-gold' : 'text-paper/50 hover:text-paper/80'
+  }`;
+}
+
+interface BottomNavButtonProps {
+  tab: NavTab;
+  active: boolean;
+  pendingCount: number;
+}
+
+function BottomNavButton({ tab, active, pendingCount }: BottomNavButtonProps) {
+  const Icon = tab.icon;
+  return (
+    <Link
+      to={tab.to}
+      aria-current={active ? 'page' : undefined}
+      aria-label={pendingCount > 0 ? `${tab.label} · 검토 대기 ${pendingCount}건` : tab.label}
+      title={pendingCount > 0 ? `검토 대기 ${pendingCount}건` : undefined}
+      className={bottomNavClass(active)}
+    >
+      <span
+        className={`relative inline-flex items-center justify-center w-14 h-8 rounded-full transition-colors ${
+          active ? 'bg-white text-ink' : ''
+        }`}
+      >
+        <span className="relative">
+          <Icon className="w-5 h-5" />
+          {pendingCount > 0 && (
+            <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-gold text-ink">
+              {pendingCount > 99 ? '99+' : pendingCount}
+            </span>
+          )}
+        </span>
+      </span>
+      <span>{tab.label}</span>
+    </Link>
   );
 }

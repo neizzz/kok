@@ -24,7 +24,11 @@ export function PageHeader({ eyebrow, title, meta, actions }: PageHeaderProps) {
             {meta && <span className="text-xs font-medium text-paper/60 whitespace-nowrap">{meta}</span>}
           </div>
         </div>
-        {actions && <div className="flex items-center gap-1 shrink-0">{actions}</div>}
+        {actions && (
+          <div className="flex items-center gap-1 shrink-0 max-w-[62%] overflow-x-auto scrollbar-none">
+            {actions}
+          </div>
+        )}
       </div>
     </header>
   );

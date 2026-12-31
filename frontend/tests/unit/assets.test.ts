@@ -83,11 +83,18 @@ describe('Permanent Content Assets Domain & Studio Composition', () => {
           duration_sec: 18.4,
           fps: 24,
           estimated_bpm: 128,
+          body_framing: 'waist_up',
+          camera_timeline: {
+            loop: true,
+            totalDuration: 18.4,
+            cues: [{ at: 0, duration: 18.4, preset: 'front-medium', transition: 'cut', distanceScale: 0.72, heightOffset: 0.2 }],
+          },
           holobox_embed: {
             persona: 'vivi',
             theme: 'vivi',
             vrma_url: '/vrm-files/vrma-1/motion.vrma',
             audio_url: '/vrm-files/vrma-1/audio.mp3',
+            body_framing: 'waist_up',
           },
         },
       },
