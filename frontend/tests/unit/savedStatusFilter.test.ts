@@ -9,7 +9,6 @@ import {
   savedFilterNavLabel,
   savedFilterQueryStatus,
   savedFilterSearchParams,
-  savedFilterTapAction,
 } from '../../src/ui/components/savedStatusFilter.ts';
 
 describe('저장함 상태 필터 (URL 단일 진실)', () => {
@@ -71,23 +70,19 @@ describe('저장함 상태 필터 (URL 단일 진실)', () => {
     assert.equal(savedFilterQueryStatus('waiting_review'), 'waiting_review');
   });
 
-  it('하단 메뉴명은 필터가 꺼져 있으면 섹션명, 켜져 있으면 선택된 상태명', () => {
-    assert.equal(savedFilterNavLabel('completed', '저장함'), '저장함');
-    assert.equal(savedFilterNavLabel('discarded', '저장함'), '폐기됨');
-    assert.equal(savedFilterNavLabel('all', '저장함'), '전체');
+  it('하단 메뉴명은 항상 선택된 상태명 (기본은 저장됨)', () => {
+    assert.equal(savedFilterNavLabel('completed'), '저장됨');
+    assert.equal(savedFilterNavLabel('discarded'), '폐기됨');
+    assert.equal(savedFilterNavLabel('all'), '전체');
     assert.equal(savedFilterLabel('waiting_review'), '검토 대기');
   });
 
-  it('탭 동작: 꺼진 상태에서는 메뉴 열기, 켜진 상태에서는 끄기', () => {
+  it('기본 여부 판정: 저장됨만 꺼진 상태, 그 외에는 필터가 걸린 상태', () => {
     assert.equal(isSavedFilterActive(DEFAULT_SAVED_FILTER_KEY), false);
     assert.equal(isSavedFilterActive('all'), true);
     assert.equal(isSavedFilterActive('discarded'), true);
 
-    assert.equal(savedFilterTapAction(DEFAULT_SAVED_FILTER_KEY), 'open-menu');
-    assert.equal(savedFilterTapAction('all'), 'clear');
-    assert.equal(savedFilterTapAction('discarded'), 'clear');
-
-    // 끄기는 항상 기본(저장됨)으로 돌아가는 파라미터 정리와 같은 뜻이다
+    // 필터 메뉴에서 기본(저장됨)을 고르면 파라미터를 지우고 돌아간다
     assert.deepEqual(
       [...savedFilterSearchParams(new URLSearchParams('view=all&status=failed'), DEFAULT_SAVED_FILTER_KEY)],
       [],

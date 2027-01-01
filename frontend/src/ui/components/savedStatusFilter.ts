@@ -68,21 +68,10 @@ export function isSavedFilterActive(key: SavedFilterKey): boolean {
   return key !== DEFAULT_SAVED_FILTER_KEY;
 }
 
-/** '저장함' 탭을 눌렀을 때 취할 동작. */
-export type SavedFilterTapAction = 'clear' | 'open-menu';
-
 /**
- * '저장함' 탭을 눌렀을 때의 동작.
- * 필터가 켜져 있으면 메뉴를 또 열지 않고 **끈다**(기본 '저장됨' 목록). 꺼져 있을 때만 필터 메뉴를 연다.
+ * 하단 메뉴에 표시할 라벨. 항상 선택된 상태명을 그대로 쓴다(기본 저장됨 → '저장됨').
+ * 선택은 사용자가 필터 메뉴에서 직접 바꿀 때까지 유지되며, 탭 동작으로는 바뀌지 않는다.
  */
-export function savedFilterTapAction(key: SavedFilterKey): SavedFilterTapAction {
-  return isSavedFilterActive(key) ? 'clear' : 'open-menu';
-}
-
-/**
- * 하단 메뉴에 표시할 라벨. 필터가 꺼져 있으면 섹션명(저장함)을,
- * 켜져 있으면 선택된 상태명을 그대로 써서 지금 보는 목록을 드러낸다.
- */
-export function savedFilterNavLabel(key: SavedFilterKey, sectionLabel: string): string {
-  return isSavedFilterActive(key) ? savedFilterLabel(key) : sectionLabel;
+export function savedFilterNavLabel(key: SavedFilterKey): string {
+  return savedFilterLabel(key);
 }

@@ -71,17 +71,18 @@ export function DecisionPanel({
   // 액션 버튼은 항상 한 줄: 폭이 좁아지면 라벨만 잘라낸다 (flex-1 로 균등 배분, 넓은 화면에선 과하게 늘리지 않음)
   const pillBase =
     'inline-flex min-w-0 max-w-[220px] flex-1 items-center justify-center gap-1.5 h-11 px-3 rounded-full text-sm font-semibold overflow-hidden transition-colors disabled:cursor-not-allowed';
-  const pillNext = `${pillBase} bg-gold text-ink hover:bg-gold-line-strong disabled:opacity-40`;
-  const pillDiscard = `${pillBase} bg-clay text-ink hover:bg-[#ff2d55] disabled:opacity-40`;
-  const pillSave = `${pillBase} bg-olive text-white hover:bg-olive-deep shadow-xs disabled:opacity-40`;
-  const pillDone = `${pillBase} bg-olive/25 text-white/50`;
-  const pillQueued = `${pillBase} bg-gold/25 text-gold/60`;
-  const pillNextDim = `${pillBase} bg-gold-deep/25 text-gold/60`;
+  // 배경은 딥 톤으로 눌러 쓰고 텍스트 대비를 확보한다 (네온 솔리드 + 흰 텍스트는 가독성이 낮다)
+  const pillNext = `${pillBase} bg-gold-line-strong text-ink hover:bg-gold disabled:opacity-40`;
+  const pillDiscard = `${pillBase} bg-clay-line text-white hover:bg-clay disabled:opacity-40`;
+  const pillSave = `${pillBase} bg-olive-deep text-ink hover:bg-olive shadow-xs disabled:opacity-40`;
+  const pillDone = `${pillBase} bg-olive/25 text-white/70`;
+  const pillQueued = `${pillBase} bg-gold/25 text-gold/80`;
+  const pillNextDim = `${pillBase} bg-gold-deep/25 text-gold/80`;
   const pillDead = `${pillBase} bg-white/[0.06] text-paper/40`;
 
   return (
     // 하단 플로팅 액션 바: 하단 메뉴(--bottom-nav-h) 바로 위에 붙고, 상태와 무관하게 항상 렌더링된다.
-    <div className="fixed inset-x-0 bottom-[calc(var(--bottom-nav-h)+env(safe-area-inset-bottom))] z-40 flex h-[var(--action-bar-h)] items-center border-t border-white/10 bg-[#1c1710]/95 backdrop-blur">
+    <div className="fixed inset-x-0 bottom-[calc(var(--bottom-nav-h)+env(safe-area-inset-bottom))] z-40 flex h-[var(--action-bar-h)] items-center border-t border-white/10 bg-ink/95 backdrop-blur">
       <div className="max-w-5xl mx-auto w-full px-4">
         {hasArtifactEdited && (
           // 배지는 바 밖에 띄운다: 바 높이가 늘면 위쪽에 붙은 토스트와 겹친다.

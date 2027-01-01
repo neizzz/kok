@@ -74,7 +74,7 @@ export function BottomNavFilterMenu({
             ref={panelRef}
             role="menu"
             aria-label={label}
-            className="overflow-hidden rounded-[14px] border border-white/12 bg-[#2b2314] shadow-[0_18px_38px_-14px_rgba(0,0,0,0.9)]"
+            className="overflow-hidden rounded-[14px] border border-white/12 bg-cream shadow-[0_18px_38px_-14px_rgba(0,0,0,0.9)]"
           >
             {heading && (
               <div className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-paper/45">
@@ -118,7 +118,7 @@ export function BottomNavFilterMenu({
           {/* 메뉴가 어느 아이템을 누렀는지 가리키는 꼬리 */}
           <span
             aria-hidden="true"
-            className="absolute left-1/2 top-full -mt-[7px] h-3.5 w-3.5 -translate-x-1/2 rotate-45 rounded-[2px] border-b border-r border-white/12 bg-[#2b2314]"
+            className="absolute left-1/2 top-full -mt-[7px] h-3.5 w-3.5 -translate-x-1/2 rotate-45 rounded-[2px] border-b border-r border-white/12 bg-cream"
           />
         </div>
       </div>
