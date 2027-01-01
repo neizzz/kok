@@ -9,7 +9,9 @@ export interface ContextualContentSegment {
 
 export interface ArtifactMediaLayout {
   segments: ContextualContentSegment[];
-  unmatchedImages: MediaItem[];
+  /** 본문의 어느 항목에도 붙이지 못한 이미지·임베드 플레이어. */
+  unmatchedMedia: MediaItem[];
+  /** 컨텍스트 매칭 대상이 아닌 미디어(영상·오디오·파일). */
   nonImageMedia: MediaItem[];
 }
 
@@ -387,15 +389,19 @@ export function buildContextualMediaLayout(
   media: MediaItem[] | undefined,
 ): ArtifactMediaLayout {
   const allMedia = Array.isArray(media) ? media : [];
-  const nonImageMedia = allMedia.filter((m) => m.type !== 'image');
-  const candidateImages = allMedia.filter(
-    (m) => m.type === 'image' && Boolean(m.url) && !isAlreadyEmbeddedInMarkdown(body, m.url),
+  // 이미지와 임베드(예: Instagram 릴스 플레이어)는 본문 항목과 컨텍스트 매칭 대상으로 함께 둔다.
+  const contextualMedia = allMedia.filter(
+    (m) =>
+      (m.type === 'image' || m.type === 'embed') &&
+      Boolean(m.url) &&
+      (m.type === 'embed' || !isAlreadyEmbeddedInMarkdown(body, m.url)),
   );
+  const nonImageMedia = allMedia.filter((m) => m.type !== 'image' && m.type !== 'embed');
 
-  if (!body.trim() || candidateImages.length === 0) {
+  if (!body.trim() || contextualMedia.length === 0) {
     return {
       segments: body.trim() ? [{ kind: 'markdown', markdown: body, images: [] }] : [],
-      unmatchedImages: candidateImages,
+      unmatchedMedia: contextualMedia,
       nonImageMedia,
     };
   }
@@ -403,9 +409,9 @@ export function buildContextualMediaLayout(
   const sections = parseMarkdownSections(body);
   const sectionImages = new Map<number, MediaItem[]>();
   const chunkImages = new Map<string, MediaItem[]>();
-  const unmatchedImages: MediaItem[] = [];
+  const unmatchedMedia: MediaItem[] = [];
 
-  for (const image of candidateImages) {
+  for (const image of contextualMedia) {
     const signals = extractImageSignals(image);
 
     let bestTarget:
@@ -449,7 +455,7 @@ export function buildContextualMediaLayout(
     }
 
     if (!bestTarget) {
-      unmatchedImages.push(image);
+      unmatchedMedia.push(image);
     } else if (bestTarget.kind === 'section') {
       const list = sectionImages.get(bestTarget.sectionIdx) ?? [];
       list.push(image);
@@ -518,7 +524,7 @@ export function buildContextualMediaLayout(
 
   return {
     segments,
-    unmatchedImages,
+    unmatchedMedia,
     nonImageMedia,
   };
 }

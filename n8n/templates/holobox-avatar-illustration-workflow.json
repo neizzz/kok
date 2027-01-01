@@ -469,7 +469,8 @@
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveExecutionProgress": true
   },
   "id": "k29wEIsonDbaRf64"
 }

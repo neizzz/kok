@@ -7,6 +7,7 @@ import type {
   SwipeDecisionAction,
   TriggerNextStepsResult,
 } from '../../domain/entities/job.ts';
+import type { JobWorkflowProgress } from '../../domain/entities/workflowProgress.ts';
 import type {
   BulkAssignProjectResult,
   JobGateway,
@@ -135,5 +136,9 @@ export class JobUseCases {
 
   syncJobStatus(jobId: string): Promise<JobDetail> {
     return this.jobGateway.syncJobStatus(jobId);
+  }
+
+  getJobWorkflowProgress(jobId: string): Promise<JobWorkflowProgress> {
+    return this.jobGateway.getJobWorkflowProgress(jobId);
   }
 }

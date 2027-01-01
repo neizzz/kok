@@ -24,6 +24,7 @@ import type {
   JobStatus,
   TriggerNextStepsResult,
 } from '../../domain/entities/job.ts';
+import type { JobWorkflowProgress } from '../../domain/entities/workflowProgress.ts';
 import type { Project } from '../../domain/entities/project.ts';
 import type { N8nTestResult, RuntimeSettings } from '../../domain/entities/settings.ts';
 
@@ -66,6 +67,7 @@ export interface JobGateway {
   assignJobProject(jobId: string, projectId: string | null): Promise<JobDetail>;
   bulkAssignProject(jobIds: string[], projectId: string | null): Promise<BulkAssignProjectResult>;
   syncJobStatus(jobId: string): Promise<JobDetail>;
+  getJobWorkflowProgress(jobId: string): Promise<JobWorkflowProgress>;
 }
 
 export interface ProjectGateway {

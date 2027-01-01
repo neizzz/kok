@@ -73,6 +73,30 @@ function ImageFigure({
   );
 }
 
+function EmbedPlayer({ item }: { item: MediaItem }) {
+  return (
+    <figure className="rounded-lg border border-white/15 overflow-hidden bg-black/30">
+      <iframe
+        src={item.url}
+        title={item.caption || '임베드 플레이어'}
+        loading="lazy"
+        allow="autoplay; encrypted-media; fullscreen; clipboard-write"
+        className="w-full h-[560px] bg-white/95 border-0"
+      />
+      {item.caption && (
+        <figcaption className="px-3 py-1.5 text-xs text-paper/65 border-t border-white/10 leading-snug">
+          {item.caption}
+        </figcaption>
+      )}
+    </figure>
+  );
+}
+
+function MediaFigure({ item, compact = false }: { item: MediaItem; compact?: boolean }) {
+  if (item.type === 'embed') return <EmbedPlayer item={item} />;
+  return <ImageFigure item={item} compact={compact} />;
+}
+
 function InlineImageGallery({ images }: { images: MediaItem[] }) {
   if (images.length === 0) return null;
   return (
@@ -84,7 +108,7 @@ function InlineImageGallery({ images }: { images: MediaItem[] }) {
       }
     >
       {images.map((img, idx) => (
-        <ImageFigure key={`${img.url}-${idx}`} item={img} />
+        <MediaFigure key={`${img.url}-${idx}`} item={img} />
       ))}
     </div>
   );
@@ -105,6 +129,14 @@ function NonImageMediaGrid({ items }: { items: MediaItem[] }) {
             <div className="p-3 bg-charcoal">
               <audio src={m.url} controls className="w-full" />
             </div>
+          ) : m.type === 'embed' ? (
+            <iframe
+              src={m.url}
+              title={m.caption || '임베드 플레이어'}
+              loading="lazy"
+              allow="autoplay; encrypted-media; fullscreen; clipboard-write"
+              className="w-full h-[560px] bg-white/95 border-0"
+            />
           ) : (
             <a
               href={m.url}
@@ -138,15 +170,24 @@ function ContextualSegmentBlock({ segment }: { segment: ContextualContentSegment
 
   if (segment.kind === 'list-item') {
     const isSingleImage = segment.images.length === 1;
+    const hasEmbed = segment.images.some((img) => img.type === 'embed');
     return (
       <div
         className={`my-3 rounded-xl border border-white/12 bg-white/[0.03] p-3.5 sm:p-4 gap-4 ${
           isSingleImage ? 'flex flex-col sm:flex-row items-start' : 'space-y-3'
         }`}
       >
-        <div className={isSingleImage ? 'w-full sm:w-56 md:w-64 shrink-0' : ''}>
+        <div
+          className={
+            isSingleImage
+              ? hasEmbed
+                ? 'w-full sm:w-[340px] md:w-[380px] shrink-0'
+                : 'w-full sm:w-56 md:w-64 shrink-0'
+              : ''
+          }
+        >
           {isSingleImage ? (
-            <ImageFigure item={segment.images[0]} compact />
+            <MediaFigure item={segment.images[0]} compact />
           ) : (
             <InlineImageGallery images={segment.images} />
           )}
@@ -270,10 +311,10 @@ export function ArtifactViewer({
                 </div>
               )}
 
-              {mediaLayout.unmatchedImages.length > 0 && (
+              {mediaLayout.unmatchedMedia.length > 0 && (
                 <section className="pt-2 space-y-2.5">
-                  <div className="text-xs font-medium text-paper/60">첨부 이미지</div>
-                  <InlineImageGallery images={mediaLayout.unmatchedImages} />
+                  <div className="text-xs font-medium text-paper/60">첨부 미디어</div>
+                  <InlineImageGallery images={mediaLayout.unmatchedMedia} />
                 </section>
               )}
             </>

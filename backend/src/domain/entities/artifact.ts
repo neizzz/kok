@@ -1,5 +1,5 @@
 export type ArtifactContentType = 'markdown' | 'text' | 'html' | 'json' | 'media';
-export type MediaItemType = 'image' | 'video' | 'audio' | 'file';
+export type MediaItemType = 'image' | 'video' | 'audio' | 'embed' | 'file';
 
 export interface MediaItem {
   type: MediaItemType;

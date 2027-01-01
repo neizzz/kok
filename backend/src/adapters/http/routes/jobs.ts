@@ -5,7 +5,12 @@ import type {
   JobQueryUseCases,
 } from '../../../application/useCases/jobs.js';
 import type { SettingsUseCases } from '../../../application/useCases/settings.js';
-import { presentJob, presentJobDetail, presentJobStats } from '../presenters.js';
+import {
+  presentJob,
+  presentJobDetail,
+  presentJobStats,
+  presentJobWorkflowProgress,
+} from '../presenters.js';
 import {
   assignJobProjectSchema,
   bulkAssignProjectSchema,
@@ -57,6 +62,18 @@ export function registerJobRoutes(app: FastifyInstance, deps: JobRoutesDeps): vo
     ]);
     return presentJobDetail(detail, settings);
   });
+
+  app.get<{ Params: { jobId: string } }>(
+    '/api/jobs/:jobId/workflow-progress',
+    async (request) => {
+      const settings = await deps.settings.getRuntimeSettings();
+      const progress = await deps.jobExecution.getJobWorkflowProgress(
+        request.params.jobId,
+        settings,
+      );
+      return presentJobWorkflowProgress(progress);
+    },
+  );
 
   app.patch<{ Params: { jobId: string } }>('/api/jobs/:jobId/project', async (request) => {
     const body = assignJobProjectSchema.parse(request.body);

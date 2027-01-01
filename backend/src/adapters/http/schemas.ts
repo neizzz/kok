@@ -15,7 +15,7 @@ export const nextStepActionSchema = z.object({
 });
 
 export const mediaItemSchema = z.object({
-  type: z.enum(['image', 'video', 'audio', 'file']).default('image'),
+  type: z.enum(['image', 'video', 'audio', 'embed', 'file']).default('image'),
   url: z.string(),
   caption: z.string().default(''),
 });

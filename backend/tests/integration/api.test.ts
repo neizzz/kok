@@ -17,6 +17,73 @@ interface RecordedCall {
 class MockN8nServer {
   readonly requests: RecordedCall[] = [];
   failResumeStatus: number | null = null;
+  webhookReturnsExecutionId = true;
+  failWorkflowApi = false;
+  workflows: Array<Record<string, unknown>> = [
+    {
+      id: 'wf-1',
+      name: 'Daily News Feed',
+      active: true,
+      settings: { executionOrder: 'v1', saveExecutionProgress: true },
+      nodes: [
+        {
+          id: 'n-trigger',
+          name: 'Webhook Trigger',
+          type: 'n8n-nodes-base.webhook',
+          position: [100, 200],
+          parameters: { path: 'publish-blog' },
+        },
+        {
+          id: 'n-step1',
+          name: 'Draft Post (LLM)',
+          type: 'n8n-nodes-base.httpRequest',
+          position: [360, 200],
+        },
+        {
+          id: 'n-step2',
+          name: 'Push Feed to Kok',
+          type: 'n8n-nodes-base.httpRequest',
+          position: [620, 200],
+        },
+      ],
+      connections: {
+        'Webhook Trigger': { main: [[{ node: 'Draft Post (LLM)', type: 'main', index: 0 }]] },
+        'Draft Post (LLM)': { main: [[{ node: 'Push Feed to Kok', type: 'main', index: 0 }]] },
+      },
+    },
+    {
+      id: 'wf-2',
+      name: 'Blog Publisher',
+      active: true,
+      settings: { executionOrder: 'v1', saveExecutionProgress: true },
+      nodes: [
+        {
+          id: 'n2-trigger',
+          name: 'Webhook Trigger',
+          type: 'n8n-nodes-base.webhook',
+          position: [100, 200],
+          parameters: { path: 'holobox-avatar-vrm' },
+        },
+        {
+          id: 'n2-llm',
+          name: 'Review VRM Spec (LLM)',
+          type: 'n8n-nodes-base.httpRequest',
+          position: [360, 200],
+        },
+        {
+          id: 'n2-vrm',
+          name: 'Run VRM Pipeline',
+          type: 'n8n-nodes-base.httpRequest',
+          position: [620, 200],
+        },
+      ],
+      connections: {
+        'Webhook Trigger': { main: [[{ node: 'Review VRM Spec (LLM)', type: 'main', index: 0 }]] },
+        'Review VRM Spec (LLM)': { main: [[{ node: 'Run VRM Pipeline', type: 'main', index: 0 }]] },
+      },
+    },
+  ];
+  executions: Array<Record<string, unknown>> = [];
 
   readonly fetchFn: FetchFn = async (input, init) => {
     const url = typeof input === 'string' ? input : input.toString();
@@ -32,7 +99,8 @@ class MockN8nServer {
 
     this.requests.push({ method, url, body });
 
-    const pathname = new URL(url).pathname;
+    const parsedUrl = new URL(url);
+    const pathname = parsedUrl.pathname;
 
     if (pathname.includes('/webhook-waiting/')) {
       if (this.failResumeStatus) {
@@ -42,22 +110,54 @@ class MockN8nServer {
     }
 
     if (pathname.includes('/webhook/')) {
+      if (!this.webhookReturnsExecutionId) {
+        return Response.json({ message: 'Workflow was started' }, { status: 200 });
+      }
       return Response.json({ executionId: `exec-${this.requests.length}` }, { status: 200 });
     }
 
     if (pathname === '/api/v1/workflows' && method === 'GET') {
-      return Response.json(
-        {
-          data: [
-            { id: 'wf-1', name: 'Daily News Feed', active: true },
-            { id: 'wf-2', name: 'Blog Publisher', active: true },
-          ],
-        },
-        { status: 200 },
-      );
+      if (this.failWorkflowApi) {
+        return new Response('n8n unavailable', { status: 503 });
+      }
+      return Response.json({ data: this.workflows }, { status: 200 });
+    }
+
+    if (pathname.startsWith('/api/v1/workflows/') && method === 'GET') {
+      if (this.failWorkflowApi) {
+        return new Response('n8n unavailable', { status: 503 });
+      }
+      const wfId = decodeURIComponent(pathname.slice('/api/v1/workflows/'.length));
+      const found = this.workflows.find((w) => String(w.id) === wfId);
+      if (!found) {
+        return new Response('Workflow not found', { status: 404 });
+      }
+      return Response.json(found, { status: 200 });
+    }
+
+    if (pathname === '/api/v1/executions' && method === 'GET') {
+      if (this.failWorkflowApi) {
+        return new Response('n8n unavailable', { status: 503 });
+      }
+      const statusFilter = parsedUrl.searchParams.get('status');
+      const wfFilter = parsedUrl.searchParams.get('workflowId');
+      const matched = this.executions.filter((e) => {
+        if (statusFilter && String(e.status) !== statusFilter) return false;
+        if (wfFilter && String(e.workflowId) !== wfFilter) return false;
+        return true;
+      });
+      return Response.json({ data: matched }, { status: 200 });
     }
 
     if (pathname.startsWith('/api/v1/executions/')) {
+      if (this.failWorkflowApi) {
+        return new Response('n8n unavailable', { status: 503 });
+      }
+      const execId = decodeURIComponent(pathname.slice('/api/v1/executions/'.length));
+      const found = this.executions.find((e) => String(e.id) === execId);
+      if (found) {
+        return Response.json(found, { status: 200 });
+      }
       return Response.json({ id: 'exec-101', status: 'error' }, { status: 200 });
     }
 
@@ -536,5 +636,143 @@ describe('Kok Studio API Integration (Feed Decisions & n8n Integration)', () => 
       headers: { 'X-Webhook-Secret': 'test-secret' },
     });
     expect((claim3.json() as { has_job: boolean }).has_job).toBe(false);
+  });
+
+  it('returns workflow progress with auto-matched workflowId/executionId backfill for running jobs', async () => {
+    mockN8n.webhookReturnsExecutionId = false;
+
+    const feedResp = await app.server.inject({
+      method: 'POST',
+      url: '/api/webhooks/n8n/feed',
+      headers: { 'X-Webhook-Secret': 'test-secret' },
+      payload: {
+        source_name: '외형 시안',
+        artifact: { content_type: 'markdown', title: '시안 1안', body: '본문' },
+        next_steps: [
+          {
+            id: 'generate-vrm-1',
+            label: '시안 #1 VRM 생성',
+            webhook_url: '/webhook/holobox-avatar-vrm',
+          },
+        ],
+      },
+    });
+    const parentId = (feedResp.json() as { job_id: string }).job_id;
+
+    const triggerResp = await app.server.inject({
+      method: 'POST',
+      url: `/api/jobs/${parentId}/next-steps`,
+      payload: { action_ids: ['generate-vrm-1'], save_before_run: true },
+    });
+    expect(triggerResp.statusCode).toBe(201);
+    const childId = (triggerResp.json() as { child_jobs: Array<{ id: string }> }).child_jobs[0]!.id;
+
+    // n8n running execution with matching job_id in Webhook Trigger payload
+    mockN8n.executions.push({
+      id: 'exec-live-900',
+      workflowId: 'wf-2',
+      status: 'running',
+      finished: false,
+      startedAt: '2026-12-15T00:00:02.000Z',
+      data: {
+        resultData: {
+          lastNodeExecuted: 'Review VRM Spec (LLM)',
+          runData: {
+            'Webhook Trigger': [
+              {
+                startTime: 1765756802000,
+                executionTime: 15,
+                executionStatus: 'success',
+                data: { main: [[{ json: { body: { job_id: childId } } }]] },
+              },
+            ],
+            'Review VRM Spec (LLM)': [
+              {
+                startTime: 1765756802020,
+                executionTime: 2400,
+                executionStatus: 'success',
+                data: { main: [[{ json: { ok: true } }]] },
+              },
+            ],
+          },
+        },
+        executionData: {
+          nodeExecutionStack: [{ node: { name: 'Run VRM Pipeline' } }],
+        },
+      },
+    });
+
+    const progResp = await app.server.inject({
+      method: 'GET',
+      url: `/api/jobs/${childId}/workflow-progress`,
+    });
+    expect(progResp.statusCode).toBe(200);
+    const prog = progResp.json() as {
+      available: boolean;
+      availability: string;
+      workflow_id: string;
+      workflow_name: string;
+      execution_id: string;
+      current_nodes: string[];
+      summary: { total_steps: number; completed_steps: number; progress_percent: number };
+      nodes: Array<{ name: string; status: string }>;
+    };
+
+    expect(prog.available).toBe(true);
+    expect(prog.availability).toBe('live');
+    expect(prog.workflow_id).toBe('wf-2');
+    expect(prog.workflow_name).toBe('Blog Publisher');
+    expect(prog.execution_id).toBe('exec-live-900');
+    expect(prog.current_nodes).toEqual(['Run VRM Pipeline']);
+    expect(prog.summary.total_steps).toBe(3);
+    expect(prog.summary.completed_steps).toBe(2);
+    expect(prog.summary.progress_percent).toBe(67);
+    expect(prog.nodes.map((n) => `${n.name}:${n.status}`)).toEqual([
+      'Webhook Trigger:completed',
+      'Review VRM Spec (LLM):completed',
+      'Run VRM Pipeline:running',
+    ]);
+
+    // Backfilled workflow_id & execution_id should now appear on job detail
+    const detailResp = await app.server.inject({
+      method: 'GET',
+      url: `/api/jobs/${childId}`,
+    });
+    const detail = detailResp.json() as {
+      n8n_workflow_id: string | null;
+      n8n_execution_id: string | null;
+      n8n_execution_url: string | null;
+    };
+    expect(detail.n8n_workflow_id).toBe('wf-2');
+    expect(detail.n8n_execution_id).toBe('exec-live-900');
+    expect(detail.n8n_execution_url).toBe(
+      'http://localhost:5678/workflow/wf-2/executions/exec-live-900',
+    );
+  });
+
+  it('degrades gracefully when n8n API fails during workflow-progress lookup', async () => {
+    const feedResp = await app.server.inject({
+      method: 'POST',
+      url: '/api/webhooks/n8n/feed',
+      headers: { 'X-Webhook-Secret': 'test-secret' },
+      payload: {
+        source_name: '테스트',
+        n8n_workflow_id: 'wf-1',
+        n8n_execution_id: 'exec-missing',
+        artifact: { content_type: 'markdown', title: '테스트', body: '본문' },
+      },
+    });
+    const jobId = (feedResp.json() as { job_id: string }).job_id;
+    mockN8n.failWorkflowApi = true;
+
+    const progResp = await app.server.inject({
+      method: 'GET',
+      url: `/api/jobs/${jobId}/workflow-progress`,
+    });
+    expect(progResp.statusCode).toBe(200);
+    const prog = progResp.json() as { available: boolean; availability: string; reason: string };
+    expect(prog.available).toBe(false);
+    expect(prog.availability).toBe('unavailable');
+    expect(prog.reason).toContain('n8n API');
   });
 });

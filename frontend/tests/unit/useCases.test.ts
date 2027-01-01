@@ -81,6 +81,37 @@ describe('Application Use Cases (Framework- & Network-Free)', () => {
         return { updated_count: jobIds.length, project_id: projectId };
       },
       syncJobStatus: async () => fakeJobDetail,
+      getJobWorkflowProgress: async (jobId) => {
+        calls.push(`workflowProgress:${jobId}`);
+        return {
+          available: true,
+          availability: 'live',
+          reason: null,
+          workflow_id: 'wf-1',
+          workflow_name: '테스트 워크플로',
+          execution_id: 'exec-1',
+          execution_status: 'running',
+          execution_url: null,
+          workflow_url: null,
+          started_at: '2026-12-18T09:00:00.000Z',
+          stopped_at: null,
+          last_node_executed: 'Webhook Trigger',
+          current_nodes: ['LLM Step'],
+          save_execution_progress_enabled: true,
+          summary: {
+            total_steps: 2,
+            completed_steps: 1,
+            running_steps: 1,
+            waiting_steps: 0,
+            error_steps: 0,
+            skipped_steps: 0,
+            pending_steps: 0,
+            progress_percent: 50,
+          },
+          nodes: [],
+          error_handler_nodes: [],
+        };
+      },
     };
 
     const fakeProject: Project = {
@@ -225,5 +256,10 @@ describe('Application Use Cases (Framework- & Network-Free)', () => {
     assert.ok(received.includes("success:'AI 리포트' 프로젝트를 생성했습니다."));
     assert.ok(received.includes("success:'AI 주간 리포트' 프로젝트로 이동했습니다."));
     assert.ok(received.includes('info:2건의 프로젝트 지정을 해제했습니다.'));
+
+    const progress = await container.useCases.jobs.getJobWorkflowProgress('job-1');
+    assert.equal(progress.workflow_name, '테스트 워크플로');
+    assert.deepEqual(progress.current_nodes, ['LLM Step']);
+    assert.ok(calls.includes('workflowProgress:job-1'));
   });
 });

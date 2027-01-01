@@ -11,6 +11,7 @@ import type {
   JobStatus,
   TriggerNextStepsResult,
 } from '../../domain/entities/job.ts';
+import type { JobWorkflowProgress } from '../../domain/entities/workflowProgress.ts';
 import type { HttpTransport } from './httpTransport.ts';
 
 export class HttpJobGateway implements JobGateway {
@@ -82,5 +83,9 @@ export class HttpJobGateway implements JobGateway {
     return this.http.request<JobDetail>(`/api/jobs/${jobId}/sync-status`, {
       method: 'POST',
     });
+  }
+
+  getJobWorkflowProgress(jobId: string): Promise<JobWorkflowProgress> {
+    return this.http.request<JobWorkflowProgress>(`/api/jobs/${jobId}/workflow-progress`);
   }
 }

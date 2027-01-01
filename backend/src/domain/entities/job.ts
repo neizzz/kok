@@ -225,6 +225,41 @@ export class Job {
     });
   }
 
+  attachWorkflowContext(
+    params: { n8nWorkflowId?: string | null; n8nExecutionId?: string | null },
+    now: Date,
+  ): Job {
+    const nextWorkflowId = params.n8nWorkflowId ?? this.props.n8nWorkflowId;
+    const nextExecutionId = params.n8nExecutionId ?? this.props.n8nExecutionId;
+    if (
+      nextWorkflowId === this.props.n8nWorkflowId &&
+      nextExecutionId === this.props.n8nExecutionId
+    ) {
+      return this;
+    }
+    return new Job({
+      ...this.toProps(),
+      n8nWorkflowId: nextWorkflowId,
+      n8nExecutionId: nextExecutionId,
+      updatedAt: now,
+    });
+  }
+
+  getTriggerWebhookUrl(): string | null {
+    const direct = this.props.inputs._trigger_webhook_url;
+    if (typeof direct === 'string' && direct.trim()) {
+      return direct.trim();
+    }
+    const scheduled = this.props.inputs._scheduled_dispatch;
+    if (scheduled && typeof scheduled === 'object') {
+      const url = (scheduled as Record<string, unknown>).webhook_url;
+      if (typeof url === 'string' && url.trim()) {
+        return url.trim();
+      }
+    }
+    return null;
+  }
+
   assignProject(projectId: string | null, now: Date): Job {
     return new Job({
       ...this.toProps(),

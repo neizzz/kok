@@ -17,6 +17,10 @@ import type {
 import type { Job, JobStats, NextStepAction } from '../../domain/entities/job.js';
 import type { Project } from '../../domain/entities/project.js';
 import type { RuntimeSettings } from '../../domain/entities/settings.js';
+import type {
+  JobWorkflowProgress,
+  WorkflowNodeProgress,
+} from '../../domain/entities/workflowProgress.js';
 
 export function presentArtifact(artifact: Artifact) {
   return {
@@ -60,6 +64,7 @@ export function presentProject(project: Project) {
 
 export function presentJob(job: Job) {
   const sanitizedInputs: Record<string, unknown> = { ...job.inputs };
+  delete sanitizedInputs._trigger_webhook_url;
   if (sanitizedInputs._scheduled_dispatch && typeof sanitizedInputs._scheduled_dispatch === 'object') {
     const raw = sanitizedInputs._scheduled_dispatch as Record<string, unknown>;
     sanitizedInputs._scheduled_dispatch = {
@@ -118,6 +123,57 @@ export function presentJobDetail(detail: JobDetailResult, settings: RuntimeSetti
     checkpoints: detail.checkpoints.map(presentCheckpoint),
     child_jobs: detail.childJobs.map(presentJob),
     n8n_execution_url: execUrl,
+  };
+}
+
+function presentWorkflowNodeProgress(node: WorkflowNodeProgress) {
+  return {
+    id: node.id,
+    name: node.name,
+    type: node.type,
+    kind_label: node.kindLabel,
+    role: node.role,
+    status: node.status,
+    inferred: node.inferred,
+    disabled: node.disabled,
+    order: node.order,
+    depth: node.depth,
+    branch_label: node.branchLabel,
+    start_time: node.startTime,
+    execution_time_ms: node.executionTimeMs,
+    runs_count: node.runsCount,
+    error_message: node.errorMessage,
+  };
+}
+
+export function presentJobWorkflowProgress(progress: JobWorkflowProgress) {
+  return {
+    available: progress.available,
+    availability: progress.availability,
+    reason: progress.reason,
+    workflow_id: progress.workflowId,
+    workflow_name: progress.workflowName,
+    execution_id: progress.executionId,
+    execution_status: progress.executionStatus,
+    execution_url: progress.executionUrl,
+    workflow_url: progress.workflowUrl,
+    started_at: progress.startedAt,
+    stopped_at: progress.stoppedAt,
+    last_node_executed: progress.lastNodeExecuted,
+    current_nodes: progress.currentNodes,
+    save_execution_progress_enabled: progress.saveExecutionProgressEnabled,
+    summary: {
+      total_steps: progress.summary.totalSteps,
+      completed_steps: progress.summary.completedSteps,
+      running_steps: progress.summary.runningSteps,
+      waiting_steps: progress.summary.waitingSteps,
+      error_steps: progress.summary.errorSteps,
+      skipped_steps: progress.summary.skippedSteps,
+      pending_steps: progress.summary.pendingSteps,
+      progress_percent: progress.summary.progressPercent,
+    },
+    nodes: progress.nodes.map(presentWorkflowNodeProgress),
+    error_handler_nodes: progress.errorHandlerNodes.map(presentWorkflowNodeProgress),
   };
 }
 

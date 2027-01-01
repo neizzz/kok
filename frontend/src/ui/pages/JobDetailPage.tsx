@@ -3,7 +3,6 @@ import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
-  Clock,
   ExternalLink,
   GitBranch,
   HardDriveDownload,
@@ -19,7 +18,9 @@ import { DecisionPanel, NextStepsPanel } from '../components/DecisionPanel.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
 import { SaveAssetSheet } from '../components/SaveAssetSheet.tsx';
 import { JobStatusBadge } from '../components/StatusBadge.tsx';
+import { WorkflowProgressPanel } from '../components/WorkflowProgressPanel.tsx';
 import { hasActiveNextStepRun } from '../../domain/entities/job.ts';
+import { shouldDefaultExpandWorkflowProgress } from '../../domain/entities/workflowProgress.ts';
 import { useJobReview } from '../hooks/useJobReview.ts';
 
 export function JobDetailPage() {
@@ -61,7 +62,11 @@ export function JobDetailPage() {
   const { job } = review;
   const metadataEntries = Object.entries(review.displayArtifact?.metadata ?? {});
   const isNextStepRunning = hasActiveNextStepRun(job);
-  const hasSidebar = job.child_jobs.length > 0 || (job.checkpoints.length === 0 && job.status === 'running');
+  const showWorkflowAtTop = shouldDefaultExpandWorkflowProgress(job.status);
+  const hasWorkflowHint = Boolean(
+    job.n8n_workflow_id || job.n8n_execution_id || showWorkflowAtTop,
+  );
+  const hasSidebar = job.child_jobs.length > 0;
   const linkedAssets = allAssets.filter((a) => a.source_job_ids.includes(job.id));
   const assignedProjectName = job.project_id
     ? (projects.find((p) => p.id === job.project_id)?.name ?? null)
@@ -151,6 +156,14 @@ export function JobDetailPage() {
         </div>
       )}
 
+      {showWorkflowAtTop && (
+        <WorkflowProgressPanel
+          jobId={job.id}
+          jobStatus={job.status}
+          hasWorkflowHint={hasWorkflowHint}
+        />
+      )}
+
       <div className={hasSidebar ? 'grid grid-cols-1 lg:grid-cols-12 gap-6 items-start' : ''}>
         {hasSidebar && (
           <div className="order-2 lg:order-1 lg:col-span-4 space-y-4">
@@ -180,13 +193,6 @@ export function JobDetailPage() {
                 </div>
               </div>
             )}
-
-            {job.checkpoints.length === 0 && job.status === 'running' && (
-              <div className="bg-charcoal rounded-lg border border-line shadow-xs p-5 text-xs text-muted flex items-center gap-2">
-                <Clock className="w-4 h-4 text-faint" />
-                n8n에서 컨텐츠를 처리 중입니다...
-              </div>
-            )}
           </div>
         )}
 
@@ -205,13 +211,11 @@ export function JobDetailPage() {
               editable={review.isViewingPending}
               onChange={review.updateDraftArtifact}
             />
-          ) : (
+          ) : !showWorkflowAtTop ? (
             <div className="py-12 text-center text-sm text-paper/50">
-              {job.status === 'running'
-                ? 'n8n에서 컨텐츠를 생성하고 있습니다. 완료되면 자동으로 표시됩니다.'
-                : '표시할 컨텐츠가 아직 없습니다.'}
+              표시할 컨텐츠가 아직 없습니다.
             </div>
-          )}
+          ) : null}
 
           <DecisionPanel
             jobStatus={job.status}
@@ -227,6 +231,14 @@ export function JobDetailPage() {
 
         </div>
       </div>
+
+      {!showWorkflowAtTop && hasWorkflowHint && (
+        <WorkflowProgressPanel
+          jobId={job.id}
+          jobStatus={job.status}
+          hasWorkflowHint={hasWorkflowHint}
+        />
+      )}
 
       <section className="space-y-3 pt-1">
         {metadataEntries.length > 0 && (

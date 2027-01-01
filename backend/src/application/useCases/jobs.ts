@@ -14,6 +14,13 @@ import {
 } from '../../domain/entities/job.js';
 import type { RuntimeSettings } from '../../domain/entities/settings.js';
 import {
+  buildWorkflowProgress,
+  createUnavailableWorkflowProgress,
+  normalizeWebhookPath,
+  type ExternalExecutionDetail,
+  type JobWorkflowProgress,
+} from '../../domain/entities/workflowProgress.js';
+import {
   ConflictError,
   ExternalEngineError,
   NotFoundError,
@@ -232,6 +239,7 @@ export class JobExecutionUseCases {
         inputs: {
           ...input.inputs,
           execution_mode: 'immediate',
+          _trigger_webhook_url: target.webhookUrl,
         },
         now,
       });
@@ -426,6 +434,229 @@ export class JobExecutionUseCases {
     }
 
     return this.jobQueries.getJobDetail(jobId);
+  }
+
+  async getJobWorkflowProgress(
+    jobId: string,
+    settings: RuntimeSettings,
+  ): Promise<JobWorkflowProgress> {
+    const job = await this.jobRepo.findById(jobId);
+    if (!job) {
+      throw new NotFoundError(`Job '${jobId}' not found`);
+    }
+
+    if (!settings.n8nBaseUrl.trim()) {
+      return createUnavailableWorkflowProgress('n8n 연동 설정이 구성되어 있지 않습니다.', {
+        workflowId: job.n8nWorkflowId,
+        executionId: job.n8nExecutionId,
+        n8nPublicUrl: settings.n8nPublicUrl,
+      });
+    }
+
+    try {
+      let resolvedWorkflowId = job.n8nWorkflowId;
+      let execution: ExternalExecutionDetail | null = null;
+
+      const triggerWebhookUrl = job.getTriggerWebhookUrl();
+      if (!resolvedWorkflowId && triggerWebhookUrl) {
+        resolvedWorkflowId = await this.resolveWorkflowIdByWebhookUrl(settings, triggerWebhookUrl);
+      }
+
+      if (job.n8nExecutionId) {
+        try {
+          execution = await this.workflowEngine.getExecutionDetail(settings, job.n8nExecutionId);
+          if (execution.workflowId) {
+            resolvedWorkflowId = execution.workflowId;
+          }
+        } catch (err) {
+          if (!(err instanceof ExternalEngineError)) {
+            throw err;
+          }
+          execution = null;
+        }
+      }
+
+      // 지침 자동 라우터가 타깃 워크플로를 webhook으로 호출한 뒤 자체 성공 종료한 경우,
+      // 동일 job_id로 실행 중인 후속 타깃 워크플로 실행으로 자동 추적한다.
+      const shouldSearchDownstream =
+        job.status === 'running' &&
+        (!execution || execution.status.toLowerCase() === 'success');
+
+      if (shouldSearchDownstream) {
+        const discovered = await this.discoverExecutionForJob({
+          job,
+          settings,
+          workflowIdHint: resolvedWorkflowId,
+          excludeExecutionId: execution?.status.toLowerCase() === 'success' ? execution.id : null,
+        });
+        if (discovered) {
+          execution = discovered;
+          if (discovered.workflowId) {
+            resolvedWorkflowId = discovered.workflowId;
+          }
+        }
+      }
+
+      // 발견된 workflowId / executionId가 기존 Job과 다르면 영속 반영(backfill)
+      const attached = job.attachWorkflowContext(
+        {
+          n8nWorkflowId: resolvedWorkflowId,
+          n8nExecutionId: execution?.id ?? job.n8nExecutionId,
+        },
+        this.clock.now(),
+      );
+      if (attached !== job) {
+        await this.jobRepo.update(attached);
+      }
+
+      if (!resolvedWorkflowId) {
+        const reason =
+          job.status === 'queued'
+            ? '예약된 작업에 연결된 n8n 워크플로를 찾지 못했습니다.'
+            : '연결된 n8n 워크플로 정보를 아직 찾지 못했습니다.';
+        return createUnavailableWorkflowProgress(reason, {
+          workflowId: null,
+          executionId: execution?.id ?? job.n8nExecutionId,
+          executionStatus: execution?.status ?? null,
+          n8nPublicUrl: settings.n8nPublicUrl,
+        });
+      }
+
+      const workflow = await this.workflowEngine.getWorkflow(settings, resolvedWorkflowId);
+      return buildWorkflowProgress({
+        workflow,
+        execution,
+        n8nPublicUrl: settings.n8nPublicUrl,
+      });
+    } catch (err) {
+      if (err instanceof ExternalEngineError) {
+        return createUnavailableWorkflowProgress(
+          `n8n API에서 워크플로 진행 정보를 불러오지 못했습니다: ${err.message}`,
+          {
+            workflowId: job.n8nWorkflowId,
+            executionId: job.n8nExecutionId,
+            n8nPublicUrl: settings.n8nPublicUrl,
+          },
+        );
+      }
+      throw err;
+    }
+  }
+
+  private async resolveWorkflowIdByWebhookUrl(
+    settings: RuntimeSettings,
+    webhookUrl: string,
+  ): Promise<string | null> {
+    const normalizedPath = normalizeWebhookPath(webhookUrl);
+    if (!normalizedPath) return null;
+
+    try {
+      const workflows = await this.workflowEngine.listWorkflows(settings);
+      const exactActive = workflows.find(
+        (wf) => wf.active && wf.webhookPaths.includes(normalizedPath),
+      );
+      if (exactActive) return exactActive.id;
+
+      const exactAny = workflows.find((wf) => wf.webhookPaths.includes(normalizedPath));
+      return exactAny?.id ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async discoverExecutionForJob(params: {
+    job: Job;
+    settings: RuntimeSettings;
+    workflowIdHint: string | null;
+    excludeExecutionId: string | null;
+  }): Promise<ExternalExecutionDetail | null> {
+    const { job, settings, workflowIdHint, excludeExecutionId } = params;
+    const candidates: ExternalExecutionDetail[] = [];
+    const seen = new Set<string>();
+
+    const collect = (items: ExternalExecutionDetail[]) => {
+      for (const item of items) {
+        if (!item.id || seen.has(item.id)) continue;
+        if (excludeExecutionId && item.id === excludeExecutionId) continue;
+        seen.add(item.id);
+        candidates.push(item);
+      }
+    };
+
+    try {
+      const running = await this.workflowEngine.listExecutions(settings, {
+        status: 'running',
+        includeData: true,
+        limit: 15,
+      });
+      collect(running);
+    } catch {
+      // 실행 중 목록 조회 실패 시 아래 워크플로별 조회로 폴백
+    }
+
+    if (workflowIdHint) {
+      const hasJobMatch = candidates.some((c) => c.triggerJobId === job.id);
+      if (!hasJobMatch) {
+        try {
+          const recentForWf = await this.workflowEngine.listExecutions(settings, {
+            workflowId: workflowIdHint,
+            includeData: true,
+            limit: 10,
+          });
+          collect(recentForWf);
+        } catch {
+          // 무시
+        }
+      }
+    }
+
+    if (candidates.length === 0) {
+      return null;
+    }
+
+    const sortNewestFirst = (a: ExternalExecutionDetail, b: ExternalExecutionDetail): number => {
+      const aRunning = a.status.toLowerCase() === 'running' ? 0 : 1;
+      const bRunning = b.status.toLowerCase() === 'running' ? 0 : 1;
+      if (aRunning !== bRunning) return aRunning - bRunning;
+      const ta = a.startedAt ? Date.parse(a.startedAt) : 0;
+      const tb = b.startedAt ? Date.parse(b.startedAt) : 0;
+      return tb - ta;
+    };
+
+    // 1순위: 트리거 payload의 job_id 정확 매칭
+    const byJobId = candidates
+      .filter((c) => c.triggerJobId === job.id)
+      .sort(sortNewestFirst);
+    if (byJobId[0]) {
+      return byJobId[0];
+    }
+
+    // 2순위: saveExecutionProgress 미활성 등으로 triggerJobId가 없는 경우,
+    // 동일 workflowId의 running 실행 중 job 생성 시각과 근접한 실행 매칭
+    if (workflowIdHint) {
+      const jobCreatedMs = job.createdAt.getTime();
+      const byWorkflowAndTime = candidates
+        .filter((c) => {
+          if (c.workflowId !== workflowIdHint) return false;
+          if (c.status.toLowerCase() !== 'running') return false;
+          if (!c.startedAt) return true;
+          const startedMs = Date.parse(c.startedAt);
+          if (!Number.isFinite(startedMs)) return true;
+          const diffMs = startedMs - jobCreatedMs;
+          return diffMs >= -10_000 && diffMs <= 120_000;
+        })
+        .sort((a, b) => {
+          const da = a.startedAt ? Math.abs(Date.parse(a.startedAt) - jobCreatedMs) : Infinity;
+          const db = b.startedAt ? Math.abs(Date.parse(b.startedAt) - jobCreatedMs) : Infinity;
+          return da - db;
+        });
+
+      if (byWorkflowAndTime[0]) {
+        return byWorkflowAndTime[0];
+      }
+    }
+
+    return null;
   }
 }
 

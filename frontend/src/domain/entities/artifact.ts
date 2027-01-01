@@ -1,5 +1,5 @@
 export interface MediaItem {
-  type: 'image' | 'video' | 'audio' | 'file';
+  type: 'image' | 'video' | 'audio' | 'embed' | 'file';
   url: string;
   caption: string;
 }
