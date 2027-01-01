@@ -103,7 +103,7 @@ export function ZeroTrustGate({ children }: { children: ReactNode }) {
 
   if (isLoading || isAutoVerifying) {
     return (
-      <div className="min-h-dvh flex flex-col items-center justify-center bg-[#14120c] px-4">
+      <div className="min-h-dvh flex flex-col items-center justify-center bg-[#05060d] px-4">
         <div className="flex flex-col items-center gap-3 text-sm text-paper/70">
           <Loader2 className="w-6 h-6 animate-spin text-gold" />
           <span>{isAutoVerifying ? '등록된 기기 키로 인증하는 중...' : '보안 상태를 확인하는 중...'}</span>
@@ -114,17 +114,17 @@ export function ZeroTrustGate({ children }: { children: ReactNode }) {
 
   if (isError || !authStatus) {
     return (
-      <div className="min-h-dvh flex items-center justify-center bg-[#14120c] px-4">
-        <div className="w-full max-w-sm rounded-[10px] border border-line bg-white p-6 text-center space-y-4 shadow-xl shadow-black/30">
+      <div className="min-h-dvh flex items-center justify-center bg-[#05060d] px-4">
+        <div className="w-full max-w-sm rounded-[10px] border border-line bg-charcoal p-6 text-center space-y-4 shadow-xl shadow-black/30">
           <AlertTriangle className="w-8 h-8 text-gold-deep mx-auto" />
           <div className="space-y-1">
-            <h1 className="text-base font-bold text-ink">인증 서버에 연결할 수 없습니다</h1>
+            <h1 className="text-base font-bold text-paper">인증 서버에 연결할 수 없습니다</h1>
             <p className="text-xs text-muted">네트워크 연결을 확인한 뒤 다시 시도해주세요.</p>
           </div>
           <button
             type="button"
             onClick={() => void refetch()}
-            className="w-full py-2.5 px-4 rounded-lg bg-charcoal hover:bg-ink text-white text-xs font-semibold transition-colors"
+            className="w-full py-2.5 px-4 rounded-lg bg-cream hover:bg-soft border border-line-soft text-paper text-xs font-semibold transition-colors"
           >
             다시 시도
           </button>
@@ -152,19 +152,19 @@ export function ZeroTrustGate({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-dvh flex items-center justify-center bg-[#14120c] px-4 py-8 pt-[calc(2rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))]">
-      <div className="w-full max-w-sm rounded-[10px] border border-line bg-white p-6 shadow-xl shadow-black/30 space-y-5">
+    <div className="min-h-dvh flex items-center justify-center bg-[#05060d] px-4 py-8 pt-[calc(2rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))]">
+      <div className="w-full max-w-sm rounded-[10px] border border-line bg-charcoal p-6 shadow-xl shadow-black/30 space-y-5">
         <div className="text-center space-y-2.5">
           <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.22em] text-gold-deep">
             <span className="w-5 h-px bg-gold" />
             KOK · Secure Access
             <span className="w-5 h-px bg-gold" />
           </div>
-          <div className="w-12 h-12 rounded-[10px] bg-ink text-gold flex items-center justify-center mx-auto shadow-sm">
+          <div className="w-12 h-12 rounded-[10px] bg-gold/10 border border-gold/40 text-gold flex items-center justify-center mx-auto shadow-[0_0_16px_rgba(0,229,255,0.25)]">
             <ShieldCheck className="w-6 h-6" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-lg font-bold tracking-tight text-ink">Zero Trust 인증</h1>
+            <h1 className="text-lg font-bold tracking-tight text-paper">Zero Trust 인증</h1>
             <p className="text-xs text-muted leading-relaxed">
               허용된 특정 기기에서만 접속할 수 있습니다.
             </p>
@@ -182,7 +182,7 @@ export function ZeroTrustGate({ children }: { children: ReactNode }) {
 
         {hasLocalKey && (
           <div className="rounded-lg border border-gold-line bg-gold-tint/70 p-3.5 space-y-2.5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+            <div className="flex items-center gap-2 text-xs font-semibold text-paper">
               <KeyRound className="w-4 h-4 text-gold-deep shrink-0" />
               이 기기에 저장된 인증 키가 있습니다
             </div>
@@ -190,7 +190,7 @@ export function ZeroTrustGate({ children }: { children: ReactNode }) {
               type="button"
               disabled={verifyMut.isPending}
               onClick={() => verifyMut.mutate()}
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-ink hover:bg-brick disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+              className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-gold hover:bg-gold-line-strong disabled:opacity-50 text-paper text-xs font-semibold transition-colors"
             >
               {verifyMut.isPending ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -218,7 +218,7 @@ export function ZeroTrustGate({ children }: { children: ReactNode }) {
               placeholder="XXXX-XXXX"
               autoComplete="one-time-code"
               disabled={!isKeySupported || registerMut.isPending}
-              className="w-full rounded-lg border border-line-soft bg-cream px-3.5 py-2.5 text-sm font-mono tracking-wider text-ink uppercase placeholder:text-faint focus:bg-white focus:border-gold focus:outline-none disabled:opacity-50"
+              className="w-full rounded-lg border border-line-soft bg-cream px-3.5 py-2.5 text-sm font-mono tracking-wider text-paper uppercase placeholder:text-faint focus:bg-charcoal focus:border-gold focus:outline-none disabled:opacity-50"
             />
           </div>
 
@@ -239,7 +239,7 @@ export function ZeroTrustGate({ children }: { children: ReactNode }) {
                 maxLength={80}
                 placeholder="예: 내 갤럭시 S24"
                 disabled={!isKeySupported || registerMut.isPending}
-                className="w-full rounded-lg border border-line-soft bg-cream pl-9 pr-3.5 py-2.5 text-sm text-ink placeholder:text-faint focus:bg-white focus:border-gold focus:outline-none disabled:opacity-50"
+                className="w-full rounded-lg border border-line-soft bg-cream pl-9 pr-3.5 py-2.5 text-sm text-paper placeholder:text-faint focus:bg-charcoal focus:border-gold focus:outline-none disabled:opacity-50"
               />
             </div>
           </div>
@@ -253,7 +253,7 @@ export function ZeroTrustGate({ children }: { children: ReactNode }) {
           <button
             type="submit"
             disabled={!isKeySupported || registerMut.isPending}
-            className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-charcoal hover:bg-ink disabled:opacity-40 text-white text-sm font-semibold transition-colors"
+            className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-gold hover:bg-gold-line-strong disabled:opacity-40 text-paper text-sm font-semibold shadow-[0_0_18px_rgba(0,229,255,0.3)] transition-colors"
           >
             {registerMut.isPending ? (
               <Loader2 className="w-4 h-4 animate-spin" />

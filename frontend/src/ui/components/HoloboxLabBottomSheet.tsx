@@ -739,7 +739,7 @@ export function HoloboxLabBottomSheet({
                   onClick={handleToggleVoice}
                   className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-semibold border transition-colors ${
                     isPlayingVoice
-                      ? 'bg-teal/35 border-teal-line/60 text-teal-tint'
+                      ? 'bg-teal/35 border-teal-line/60 text-teal'
                       : 'bg-teal/20 border-teal/40 text-paper hover:bg-teal/30'
                   }`}
                 >
@@ -992,7 +992,7 @@ export function HoloboxLabBottomSheet({
                             <span
                               className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
                                 pd?.voice
-                                  ? 'bg-teal/30 text-teal-tint'
+                                  ? 'bg-teal/30 text-teal'
                                   : 'bg-white/5 text-paper/30'
                               }`}
                             >
@@ -1001,7 +1001,7 @@ export function HoloboxLabBottomSheet({
                             <span
                               className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
                                 pd?.illustration
-                                  ? 'bg-olive/30 text-olive-tint'
+                                  ? 'bg-olive/30 text-olive'
                                   : 'bg-white/5 text-paper/30'
                               }`}
                             >
@@ -1076,7 +1076,7 @@ export function HoloboxLabBottomSheet({
                             </span>
                           )}
                           {rd?.audio && (
-                            <span className="px-1.5 py-0.5 rounded bg-teal/25 text-teal-tint font-semibold">
+                            <span className="px-1.5 py-0.5 rounded bg-teal/25 text-teal font-semibold">
                               오디오
                             </span>
                           )}
@@ -1154,7 +1154,7 @@ export function HoloboxLabBottomSheet({
                             </span>
                           )}
                           {cd?.backdrop && (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-olive/25 text-olive-tint font-semibold">
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-olive/25 text-olive font-semibold">
                               <ImageIcon className="w-2.5 h-2.5" />
                               배경
                             </span>

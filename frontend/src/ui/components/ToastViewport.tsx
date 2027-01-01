@@ -50,11 +50,12 @@ export function ToastViewport() {
 
   if (entries.length === 0) return null;
 
+  // 아래에서 위로 하단 메뉴 → 플로팅 액션 바 → 토스트 순서로 쌓이게 둔다 (서로 겹치지 않는다).
   return (
     <div
       aria-live="polite"
       aria-atomic="false"
-      className="fixed z-50 inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] flex flex-col items-center gap-2 px-4 pointer-events-none"
+      className="fixed z-50 inset-x-0 bottom-[calc(var(--bottom-nav-h)+var(--action-bar-h)+0.75rem+env(safe-area-inset-bottom))] flex flex-col items-center gap-2 px-4 pointer-events-none"
     >
       {entries.map(({ item, leaving }) => {
         const Icon = VARIANT_ICON[item.variant];

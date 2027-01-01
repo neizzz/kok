@@ -79,7 +79,7 @@ function CardFace({
         </span>
       </div>
 
-      <h2 className="text-lg sm:text-xl font-bold text-ink leading-snug break-words">
+      <h2 className="text-lg sm:text-xl font-bold text-paper leading-snug break-words">
         {preview.title}
       </h2>
 
@@ -103,7 +103,7 @@ function CardFace({
                 원본 ↔ 리깅 비교 플레이어
               </span>
               {preview.rigViewer.estimatedBpm && (
-                <span className="px-2 py-0.5 rounded-full bg-black/70 text-amber-300 text-[10px] font-semibold">
+                <span className="px-2 py-0.5 rounded-full bg-black/70 text-[#ffd60a] text-[10px] font-semibold">
                   ~{preview.rigViewer.estimatedBpm} BPM
                 </span>
               )}
@@ -198,7 +198,7 @@ function CardFace({
             <button
               type="button"
               onClick={item.retryDetail}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-line-soft bg-white hover:bg-cream text-charcoal text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-line-soft bg-charcoal hover:bg-cream text-paper text-xs font-semibold transition-colors"
             >
               <Loader2 className="w-3 h-3" />
               다시 시도
@@ -583,7 +583,7 @@ export function SwipeCardDeck({
                 ? 'border-olive shadow-lg shadow-olive/15'
                 : activeVisualIntent === 'discard'
                   ? 'border-clay shadow-lg shadow-clay/15'
-                  : 'border-gold-tint/90 shadow-md shadow-ink/5';
+                  : 'border-gold-tint/90 shadow-[0_0_18px_rgba(0,229,255,0.18)]';
 
           return (
             <div
@@ -610,14 +610,14 @@ export function SwipeCardDeck({
                 zIndex: isFront ? 30 : isPromoted ? 25 : 20 - idx * 10,
               }}
               className={`flex flex-col select-none touch-none rounded-[10px] overflow-hidden ${
-                isFront || isPromoted ? 'bg-[#efeadd]' : idx === 1 ? 'bg-[#d2cec3]' : 'bg-[#a7a297]'
+                isFront || isPromoted ? 'bg-[#0e1526]' : idx === 1 ? 'bg-[#0a101d]' : 'bg-[#070b14]'
               } ${
                 isFront ? (isDragging ? 'cursor-grabbing' : 'cursor-pointer') : 'pointer-events-none'
               } ${
                 isFront
                   ? `border-2 ${frontBorder}`
                   : 'border border-gold-line/80 shadow-xs'
-              } ${isPromoted ? 'border-gold-tint/90 shadow-md shadow-ink/5' : ''}`}
+              } ${isPromoted ? 'border-gold-tint/90 shadow-[0_0_18px_rgba(0,229,255,0.18)]' : ''}`}
             >
               {isFront && activeVisualIntent && (
                 <div

@@ -120,7 +120,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, source_name: 'Holobox 페르소나 기획기 (LLM)', project_name: $json.project_name, n8n_workflow_id: $workflow.id, n8n_execution_id: $execution.id, resume_url: '', artifact: $json.artifact, next_steps: [{ id: 'generate-avatar-illustration', label: '외형 일러스트 + TTS 보이스 생성 (ComfyUI)', description: 'ComfyUI로 정면 전신 A-pose 일러스트를 생성하고 Supertonic 3 데뷔 음성을 합성', webhook_url: '/webhook/holobox-avatar-illustration' }, { id: 'debut-broadcast', label: '데뷔 방송 기획안 생성', description: '신규 페르소나 기반 첫 방송 큐시트·오프닝 대본 생성', webhook_url: '/webhook/holobox-broadcast-plan' }, { id: 'debut-performance', label: '데뷔 춤·노래 챌린지 패키지 생성', description: '신규 페르소나 음색·컨셉에 맞춘 데뷔 퍼포먼스 제작안 생성', webhook_url: '/webhook/holobox-trend-performance' }] }) }}",
+        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, source_name: 'Holobox 페르소나 기획기 (LLM)', project_name: $json.project_name, n8n_workflow_id: $workflow.id, n8n_execution_id: $execution.id, resume_url: '', artifact: $json.artifact, next_steps: [{ id: 'generate-avatar-illustration', label: '외형 일러스트 + TTS 보이스 생성 (ComfyUI)', description: 'ComfyUI로 정면 전신 A-pose 일러스트를 생성하고 Supertonic 3 데뷔 음성을 합성', webhook_url: '/webhook/holobox-avatar-illustration' }] }) }}",
         "options": {}
       },
       "onError": "continueErrorOutput"

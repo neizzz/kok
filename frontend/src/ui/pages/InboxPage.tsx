@@ -148,7 +148,7 @@ export function InboxPage() {
               <div className="relative w-36 h-[100px]" aria-hidden>
                 <div className="absolute inset-x-5 top-5 h-[72px] rotate-[-8deg] rounded-xl border border-paper/10 bg-paper/[0.04]" />
                 <div className="absolute inset-x-3 top-3 h-[72px] rotate-[5deg] rounded-xl border border-paper/15 bg-paper/[0.08]" />
-                <div className="absolute inset-x-0 top-0 h-[72px] rounded-xl border border-gold-line bg-white shadow-lg shadow-black/40 flex flex-col items-center justify-center gap-2.5">
+                <div className="absolute inset-x-0 top-0 h-[72px] rounded-xl border border-gold-line bg-charcoal shadow-lg shadow-black/40 flex flex-col items-center justify-center gap-2.5">
                   <span className="w-9 h-9 rounded-full bg-gold-tint border border-gold-line flex items-center justify-center">
                     <CheckCircle2 className="w-5 h-5 text-gold-deep" />
                   </span>

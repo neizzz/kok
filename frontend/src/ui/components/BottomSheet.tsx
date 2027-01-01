@@ -145,14 +145,14 @@ export function BottomSheet({
   const surfaceClass =
     tone === 'dark'
       ? 'border-white/15 bg-[#16140f] text-paper'
-      : 'border-line bg-white text-ink';
+      : 'border-line bg-charcoal text-paper';
 
   const headerBorderClass = tone === 'dark' ? 'border-white/10' : 'border-line';
-  const titleClass = tone === 'dark' ? 'text-paper' : 'text-ink';
+  const titleClass = tone === 'dark' ? 'text-paper' : 'text-paper';
   const closeBtnClass =
     tone === 'dark'
       ? 'text-paper/65 hover:bg-white/10 hover:text-paper'
-      : 'text-muted hover:bg-soft hover:text-charcoal';
+      : 'text-muted hover:bg-soft hover:text-paper';
 
   return (
     <div

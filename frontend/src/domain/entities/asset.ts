@@ -8,7 +8,15 @@ import {
   type HoloboxStageProductionSpec,
 } from './artifact.ts';
 
-export type AssetKind = 'persona_profile' | 'shorts_rig' | 'camera_direction' | 'other';
+export type AssetKind =
+  | 'persona_profile'
+  | 'vrm'
+  | 'voice'
+  | 'prompt'
+  | 'shorts_rig'
+  | 'backdrop'
+  | 'camera_direction'
+  | 'other';
 
 export interface StoredMediaFile {
   url: string;
@@ -70,6 +78,37 @@ export interface CameraDirectionAssetData {
   cue_count?: number;
 }
 
+export interface VrmAssetData {
+  file?: StoredMediaFile | null;
+  preview_image?: StoredMediaFile | null;
+  persona_id?: string | null;
+  persona_name?: string | null;
+  base_theme?: HoloboxPersonaId | null;
+  expressions_count?: number | null;
+  spring_bones_count?: number | null;
+}
+
+export interface VoiceAssetData {
+  file?: StoredMediaFile | null;
+  voice_meta?: PersonaVoiceMeta | null;
+  persona_id?: string | null;
+  persona_name?: string | null;
+}
+
+export interface PromptAssetData {
+  content: string;
+  persona_id?: string | null;
+  persona_name?: string | null;
+  base_theme?: HoloboxPersonaId | null;
+  traits?: Record<string, unknown> | null;
+}
+
+export interface BackdropAssetData {
+  file?: StoredMediaFile | null;
+  base_theme?: HoloboxPersonaId | null;
+  stage_spec?: HoloboxStageProductionSpec | null;
+}
+
 export interface GenericAssetData {
   files?: StoredMediaFile[];
   body?: string;
@@ -87,7 +126,11 @@ export interface ContentAsset {
   source_job_ids: string[];
   data: {
     persona?: PersonaProfileAssetData | null;
+    vrm?: VrmAssetData | null;
+    voice?: VoiceAssetData | null;
+    prompt?: PromptAssetData | null;
     rig?: ShortsRigAssetData | null;
+    backdrop?: BackdropAssetData | null;
     camera?: CameraDirectionAssetData | null;
     generic?: GenericAssetData | null;
   };
@@ -122,6 +165,28 @@ export interface CreateAssetInput {
     spring_bones_count?: number | null;
     notes?: string;
   } | null;
+  vrm?: {
+    file?: MediaSourceInput | null;
+    preview_image?: MediaSourceInput | null;
+    persona_id?: string | null;
+    persona_name?: string | null;
+    base_theme?: HoloboxPersonaId | null;
+    expressions_count?: number | null;
+    spring_bones_count?: number | null;
+  } | null;
+  voice?: {
+    file?: MediaSourceInput | null;
+    voice_meta?: PersonaVoiceMeta | null;
+    persona_id?: string | null;
+    persona_name?: string | null;
+  } | null;
+  prompt?: {
+    content: string;
+    persona_id?: string | null;
+    persona_name?: string | null;
+    base_theme?: HoloboxPersonaId | null;
+    traits?: Record<string, unknown> | null;
+  } | null;
   rig?: {
     vrma?: MediaSourceInput | null;
     bvh?: MediaSourceInput | null;
@@ -137,6 +202,11 @@ export interface CreateAssetInput {
     body_detection_rate?: number | null;
     face_detection_rate?: number | null;
     source_url?: string | null;
+  } | null;
+  backdrop?: {
+    file?: MediaSourceInput | null;
+    base_theme?: HoloboxPersonaId | null;
+    stage_spec?: HoloboxStageProductionSpec | null;
   } | null;
   camera?: {
     camera_timeline?: HoloboxCameraTimeline | null;
@@ -175,6 +245,7 @@ export interface UpdateAssetInput {
   tags?: string[];
   project_key?: string;
   clear_persona_slots?: Array<'vrm' | 'voice' | 'illustration'>;
+  prompt_content?: string;
 }
 
 export const ASSET_KIND_LABELS: Record<AssetKind, { label: string; shortLabel: string; description: string }> = {
@@ -183,14 +254,34 @@ export const ASSET_KIND_LABELS: Record<AssetKind, { label: string; shortLabel: s
     shortLabel: '페르소나',
     description: '음성 · VRM 아바타 · 일러스트를 하나의 캐릭터 프로필로 영구 보관',
   },
+  vrm: {
+    label: 'VRM 아바타',
+    shortLabel: 'VRM',
+    description: '페르소나 생성에 바로 조합할 수 있는 3D VRM 아바타 파일',
+  },
+  voice: {
+    label: '목소리 (보이스)',
+    shortLabel: '목소리',
+    description: '페르소나 생성에 바로 조합할 수 있는 TTS/음성 샘플 및 보이스 레시피',
+  },
+  prompt: {
+    label: '프롬프트',
+    shortLabel: '프롬프트',
+    description: '페르소나 성격·말투·세계관·시스템 프롬프트 텍스트 에셋',
+  },
   shorts_rig: {
-    label: '쇼츠 리깅',
-    shortLabel: '리깅',
+    label: '쇼츠 리깅 (VRMA)',
+    shortLabel: 'VRMA 리깅',
     description: '추출된 VRMA 모션 · 오디오 · 뼈대/표정 리깅 데이터 영구 보관',
+  },
+  backdrop: {
+    label: '무대 배경',
+    shortLabel: '배경',
+    description: '리액션 생성에 조합할 수 있는 16:9 무대 백드롭 이미지',
   },
   camera_direction: {
     label: '카메라·무대 연출',
-    shortLabel: '카메라',
+    shortLabel: '카메라 연출',
     description: '다중 카메라 타임라인 · 3D 무대 조명·파티클 · 백드롭 영구 보관',
   },
   other: {
@@ -245,7 +336,11 @@ export function buildStudioProjectDirectory(
 
   const emptyCounts = (): Record<AssetKind, number> => ({
     persona_profile: 0,
+    vrm: 0,
+    voice: 0,
+    prompt: 0,
     shorts_rig: 0,
+    backdrop: 0,
     camera_direction: 0,
     other: 0,
   });
@@ -306,6 +401,7 @@ export interface IllustrationCandidate {
 export interface ExtractedAssetDraft {
   suggestedProjectKey: string;
   suggestedKind: AssetKind;
+  availableKinds: AssetKind[];
   name: string;
   description: string;
   tags: string[];
@@ -320,6 +416,27 @@ export interface ExtractedAssetDraft {
     expressionsCount: number | null;
     springBonesCount: number | null;
     notes: string;
+  };
+  vrm: {
+    file: MediaSourceInput | null;
+    previewImage: MediaSourceInput | null;
+    personaId: string | null;
+    personaName: string | null;
+    baseTheme: HoloboxPersonaId;
+    expressionsCount: number | null;
+    springBonesCount: number | null;
+  };
+  voice: {
+    file: MediaSourceInput | null;
+    voiceMeta: PersonaVoiceMeta | null;
+    personaId: string | null;
+    personaName: string | null;
+  };
+  prompt: {
+    content: string;
+    personaId: string | null;
+    personaName: string | null;
+    baseTheme: HoloboxPersonaId;
   };
   rig: {
     vrma: MediaSourceInput | null;
@@ -336,6 +453,11 @@ export interface ExtractedAssetDraft {
     bodyDetectionRate: number | null;
     faceDetectionRate: number | null;
     sourceUrl: string | null;
+  };
+  backdrop: {
+    file: MediaSourceInput | null;
+    baseTheme: HoloboxPersonaId;
+    stageSpec: HoloboxStageProductionSpec | null;
   };
   camera: {
     cameraTimeline: HoloboxCameraTimeline | null;
@@ -476,8 +598,32 @@ export function extractAssetDraftFromJob(params: {
   let suggestedKind: AssetKind = 'other';
   if (rigViewer || (vrmaUrl && !stageSpec && !backdropUrl)) {
     suggestedKind = 'shorts_rig';
-  } else if (cameraTimeline || stageSpec || backdropUrl || category.includes('무대') || category.includes('연출') || category.includes('카메라')) {
+  } else if (
+    cameraTimeline ||
+    stageSpec ||
+    category.includes('무대') ||
+    category.includes('연출') ||
+    category.includes('카메라')
+  ) {
     suggestedKind = 'camera_direction';
+  } else if (backdropUrl && !vrmUrl && !audioUrl) {
+    suggestedKind = 'backdrop';
+  } else if (vrmUrl && !audioUrl && !hasVoiceMeta && !Array.isArray(meta.variants)) {
+    suggestedKind = 'vrm';
+  } else if ((audioUrl || hasVoiceMeta) && !vrmUrl && !Array.isArray(meta.variants) && illustrations.length === 0) {
+    suggestedKind = 'voice';
+  } else if (
+    !vrmUrl &&
+    !audioUrl &&
+    !hasVoiceMeta &&
+    illustrations.length === 0 &&
+    Boolean(artifact?.body?.trim()) &&
+    (category.includes('페르소나') ||
+      category.includes('방송인') ||
+      titleText.includes('페르소나') ||
+      titleText.includes('신규 방송인'))
+  ) {
+    suggestedKind = 'prompt';
   } else if (
     vrmUrl ||
     Array.isArray(meta.variants) ||
@@ -493,6 +639,20 @@ export function extractAssetDraftFromJob(params: {
     suggestedKind = 'persona_profile';
   }
 
+  const availableKinds: AssetKind[] = [];
+  const pushKind = (k: AssetKind) => {
+    if (!availableKinds.includes(k)) availableKinds.push(k);
+  };
+  pushKind(suggestedKind);
+  if (vrmUrl) pushKind('vrm');
+  if (audioUrl || hasVoiceMeta) pushKind('voice');
+  if (artifact?.body?.trim()) pushKind('prompt');
+  if (vrmUrl || audioUrl || hasVoiceMeta || illustrations.length > 0) pushKind('persona_profile');
+  if (vrmaUrl || rigViewer) pushKind('shorts_rig');
+  if (backdropUrl || illustrations.length > 0) pushKind('backdrop');
+  if (cameraTimeline || stageSpec || backdropUrl) pushKind('camera_direction');
+  pushKind('other');
+
   const personaId = asNonEmptyString(meta.persona_id);
   const personaName = asNonEmptyString(meta.persona_name);
   const baseTheme = toBaseTheme(
@@ -507,7 +667,11 @@ export function extractAssetDraftFromJob(params: {
     artifact?.title?.trim() ||
     params.title;
   const defaultName =
-    suggestedKind === 'persona_profile' && personaName
+    (suggestedKind === 'persona_profile' ||
+      suggestedKind === 'vrm' ||
+      suggestedKind === 'voice' ||
+      suggestedKind === 'prompt') &&
+    personaName
       ? personaName
       : cleanAutoAssetName(rawBaseTitle);
 
@@ -515,9 +679,24 @@ export function extractAssetDraftFromJob(params: {
     .filter((m) => Boolean(m.url))
     .map((m) => ({ url: m.url, label: m.caption || null }));
 
+  const vrmSource: MediaSourceInput | null = vrmUrl
+    ? { url: vrmUrl, label: personaName || personaId || 'VRM 아바타', mime_type: 'model/gltf-binary' }
+    : null;
+  const voiceSource: MediaSourceInput | null =
+    audioUrl && (suggestedKind === 'persona_profile' || suggestedKind === 'voice' || hasVoiceMeta || Boolean(audioMedia))
+      ? { url: audioUrl, label: audioMedia?.caption || '보이스 샘플' }
+      : null;
+  const backdropSource: MediaSourceInput | null = backdropUrl
+    ? { url: backdropUrl, label: '무대 백드롭', mime_type: 'image/png' }
+    : illustrations[0]
+      ? { url: illustrations[0].url, label: illustrations[0].label, mime_type: 'image/png' }
+      : null;
+  const promptBody = (artifact?.body ?? '').trim().slice(0, 20_000);
+
   return {
     suggestedProjectKey,
     suggestedKind,
+    availableKinds,
     name: defaultName,
     description: '',
     tags: cleanTags,
@@ -525,16 +704,36 @@ export function extractAssetDraftFromJob(params: {
       personaId,
       personaName,
       baseTheme,
-      vrm: vrmUrl ? { url: vrmUrl, label: personaName || personaId || 'VRM 아바타', mime_type: 'model/gltf-binary' } : null,
-      voice:
-        audioUrl && (suggestedKind === 'persona_profile' || hasVoiceMeta || Boolean(audioMedia))
-          ? { url: audioUrl, label: audioMedia?.caption || '보이스 샘플' }
-          : null,
+      vrm: vrmSource,
+      voice: voiceSource,
       voiceMeta,
       illustrations,
       expressionsCount: asFiniteNumber(meta.expressions_count),
       springBonesCount: asFiniteNumber(meta.spring_bones_count),
-      notes: (artifact?.body ?? '').slice(0, 4000),
+      notes: promptBody.slice(0, 4000),
+    },
+    vrm: {
+      file: vrmSource,
+      previewImage: illustrations[0]
+        ? { url: illustrations[0].url, label: illustrations[0].label, mime_type: 'image/png' }
+        : null,
+      personaId,
+      personaName,
+      baseTheme,
+      expressionsCount: asFiniteNumber(meta.expressions_count),
+      springBonesCount: asFiniteNumber(meta.spring_bones_count),
+    },
+    voice: {
+      file: voiceSource,
+      voiceMeta,
+      personaId,
+      personaName,
+    },
+    prompt: {
+      content: promptBody,
+      personaId,
+      personaName,
+      baseTheme,
     },
     rig: {
       vrma: vrmaUrl ? { url: vrmaUrl, label: 'VRMA 모션', mime_type: 'model/gltf-binary' } : null,
@@ -551,6 +750,11 @@ export function extractAssetDraftFromJob(params: {
       bodyDetectionRate: rigViewer?.bodyDetectionRate ?? asFiniteNumber(meta.body_detection_rate),
       faceDetectionRate: rigViewer?.faceDetectionRate ?? asFiniteNumber(meta.face_detection_rate),
       sourceUrl: rigViewer?.sourceUrl ?? asNonEmptyString(meta.source_url),
+    },
+    backdrop: {
+      file: backdropSource,
+      baseTheme,
+      stageSpec,
     },
     camera: {
       cameraTimeline,
@@ -578,12 +782,16 @@ export function summarizeAssetMirrorStatus(asset: ContentAsset): {
   for (const extra of asset.data.persona?.illustrations ?? []) {
     if (!files.some((f) => f.url === extra.url)) files.push(extra);
   }
+  push(asset.data.vrm?.file);
+  push(asset.data.vrm?.preview_image);
+  push(asset.data.voice?.file);
   push(asset.data.rig?.vrma);
   push(asset.data.rig?.bvh);
   push(asset.data.rig?.audio);
   push(asset.data.rig?.video);
   push(asset.data.rig?.rig_data);
   push(asset.data.rig?.thumbnail);
+  push(asset.data.backdrop?.file);
   push(asset.data.camera?.backdrop);
   for (const g of asset.data.generic?.files ?? []) push(g);
 
@@ -593,6 +801,143 @@ export function summarizeAssetMirrorStatus(asset: ContentAsset): {
     mirroredFiles,
     fallbackFiles: files.length - mirroredFiles,
   };
+}
+
+export interface SelectableVrmAsset {
+  asset: ContentAsset;
+  vrmUrl: string;
+  previewUrl: string | null;
+  personaId: string | null;
+  personaName: string | null;
+  baseTheme: HoloboxPersonaId;
+  expressionsCount: number | null;
+  springBonesCount: number | null;
+}
+
+export interface SelectableVoiceAsset {
+  asset: ContentAsset;
+  voiceUrl: string | null;
+  voiceMeta: PersonaVoiceMeta | null;
+  personaId: string | null;
+  personaName: string | null;
+}
+
+export interface SelectablePromptAsset {
+  asset: ContentAsset;
+  content: string;
+  personaId: string | null;
+  personaName: string | null;
+  baseTheme: HoloboxPersonaId;
+}
+
+export interface SelectableBackdropAsset {
+  asset: ContentAsset;
+  backdropUrl: string;
+  baseTheme: HoloboxPersonaId;
+  stageSpec: HoloboxStageProductionSpec | null;
+}
+
+export function listSelectableVrmAssets(assets: ContentAsset[]): SelectableVrmAsset[] {
+  const out: SelectableVrmAsset[] = [];
+  for (const asset of assets) {
+    if (asset.kind === 'vrm' && asset.data.vrm?.file?.url) {
+      out.push({
+        asset,
+        vrmUrl: asset.data.vrm.file.url,
+        previewUrl: asset.data.vrm.preview_image?.url ?? asset.thumbnail_url,
+        personaId: asset.data.vrm.persona_id ?? null,
+        personaName: asset.data.vrm.persona_name ?? null,
+        baseTheme: asset.data.vrm.base_theme ?? 'vivi',
+        expressionsCount: asset.data.vrm.expressions_count ?? null,
+        springBonesCount: asset.data.vrm.spring_bones_count ?? null,
+      });
+    } else if (asset.kind === 'persona_profile' && asset.data.persona?.vrm?.url) {
+      out.push({
+        asset,
+        vrmUrl: asset.data.persona.vrm.url,
+        previewUrl: asset.data.persona.illustration?.url ?? asset.thumbnail_url,
+        personaId: asset.data.persona.persona_id ?? null,
+        personaName: asset.data.persona.persona_name ?? null,
+        baseTheme: asset.data.persona.base_theme ?? 'vivi',
+        expressionsCount: asset.data.persona.expressions_count ?? null,
+        springBonesCount: asset.data.persona.spring_bones_count ?? null,
+      });
+    }
+  }
+  return out;
+}
+
+export function listSelectableVoiceAssets(assets: ContentAsset[]): SelectableVoiceAsset[] {
+  const out: SelectableVoiceAsset[] = [];
+  for (const asset of assets) {
+    if (asset.kind === 'voice' && (asset.data.voice?.file?.url || asset.data.voice?.voice_meta)) {
+      out.push({
+        asset,
+        voiceUrl: asset.data.voice.file?.url ?? null,
+        voiceMeta: asset.data.voice.voice_meta ?? null,
+        personaId: asset.data.voice.persona_id ?? null,
+        personaName: asset.data.voice.persona_name ?? null,
+      });
+    } else if (
+      asset.kind === 'persona_profile' &&
+      (asset.data.persona?.voice?.url || asset.data.persona?.voice_meta)
+    ) {
+      out.push({
+        asset,
+        voiceUrl: asset.data.persona.voice?.url ?? null,
+        voiceMeta: asset.data.persona.voice_meta ?? null,
+        personaId: asset.data.persona.persona_id ?? null,
+        personaName: asset.data.persona.persona_name ?? null,
+      });
+    }
+  }
+  return out;
+}
+
+export function listSelectablePromptAssets(assets: ContentAsset[]): SelectablePromptAsset[] {
+  const out: SelectablePromptAsset[] = [];
+  for (const asset of assets) {
+    if (asset.kind === 'prompt' && asset.data.prompt?.content?.trim()) {
+      out.push({
+        asset,
+        content: asset.data.prompt.content,
+        personaId: asset.data.prompt.persona_id ?? null,
+        personaName: asset.data.prompt.persona_name ?? null,
+        baseTheme: asset.data.prompt.base_theme ?? 'vivi',
+      });
+    } else if (asset.kind === 'persona_profile' && asset.data.persona?.notes?.trim()) {
+      out.push({
+        asset,
+        content: asset.data.persona.notes,
+        personaId: asset.data.persona.persona_id ?? null,
+        personaName: asset.data.persona.persona_name ?? null,
+        baseTheme: asset.data.persona.base_theme ?? 'vivi',
+      });
+    }
+  }
+  return out;
+}
+
+export function listSelectableBackdropAssets(assets: ContentAsset[]): SelectableBackdropAsset[] {
+  const out: SelectableBackdropAsset[] = [];
+  for (const asset of assets) {
+    if (asset.kind === 'backdrop' && asset.data.backdrop?.file?.url) {
+      out.push({
+        asset,
+        backdropUrl: asset.data.backdrop.file.url,
+        baseTheme: asset.data.backdrop.base_theme ?? 'vivi',
+        stageSpec: asset.data.backdrop.stage_spec ?? null,
+      });
+    } else if (asset.kind === 'camera_direction' && asset.data.camera?.backdrop?.url) {
+      out.push({
+        asset,
+        backdropUrl: asset.data.camera.backdrop.url,
+        baseTheme: asset.data.camera.base_theme ?? 'vivi',
+        stageSpec: asset.data.camera.stage_spec ?? null,
+      });
+    }
+  }
+  return out;
 }
 
 export interface HoloboxLiveComposition {

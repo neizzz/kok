@@ -4,6 +4,7 @@ import type { PwaPort } from '../../application/ports/pwa.ts';
 import type { Clock } from '../../application/ports/system.ts';
 import type { AssetUseCases } from '../../application/useCases/assets.ts';
 import type { AuthUseCases } from '../../application/useCases/auth.ts';
+import type { HoloboxUseCases } from '../../application/useCases/holobox.ts';
 import type { JobUseCases } from '../../application/useCases/jobs.ts';
 import type { ProjectUseCases } from '../../application/useCases/projects.ts';
 import type { SettingsUseCases } from '../../application/useCases/settings.ts';
@@ -15,6 +16,7 @@ export interface AppServices {
   useCases: {
     assets: AssetUseCases;
     auth: AuthUseCases;
+    holobox: HoloboxUseCases;
     jobs: JobUseCases;
     projects: ProjectUseCases;
     settings: SettingsUseCases;

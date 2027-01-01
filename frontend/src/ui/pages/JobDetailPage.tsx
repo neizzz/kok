@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -11,28 +11,25 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useAppServices } from '../app/AppServicesContext.tsx';
-import {
-  ArtifactViewer,
-  ArtifactTabSwitcher,
-  type ArtifactViewTab,
-} from '../components/ArtifactViewer.tsx';
+import { ArtifactViewer } from '../components/ArtifactViewer.tsx';
 import { BackButton } from '../components/BackButton.tsx';
 import { BottomSheet } from '../components/BottomSheet.tsx';
+import { CopyChip } from '../components/CopyChip.tsx';
 import { DecisionPanel, NextStepsPanel } from '../components/DecisionPanel.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
 import { SaveAssetSheet } from '../components/SaveAssetSheet.tsx';
 import { JobStatusBadge } from '../components/StatusBadge.tsx';
+import { hasActiveNextStepRun } from '../../domain/entities/job.ts';
 import { useJobReview } from '../hooks/useJobReview.ts';
 
 export function JobDetailPage() {
   const { jobId } = useParams<{ jobId: string }>();
-  const navigate = useNavigate();
   const { useCases } = useAppServices();
-  const [artifactTab, setArtifactTab] = useState<ArtifactViewTab>('preview');
   const [nextSheetOpen, setNextSheetOpen] = useState(false);
   const [saveAssetOpen, setSaveAssetOpen] = useState(false);
 
-  const review = useJobReview(jobId, (childJobId) => navigate(`/jobs/${childJobId}`));
+  // 다음 단계 실행 후에도 상세에 머무르며 시트만 닫는다 (실행 버튼 상태만 알맞게 바뀐다).
+  const review = useJobReview(jobId, () => setNextSheetOpen(false));
 
   const { data: allAssets = [] } = useQuery({
     queryKey: ['assets'],
@@ -63,6 +60,7 @@ export function JobDetailPage() {
 
   const { job } = review;
   const metadataEntries = Object.entries(review.displayArtifact?.metadata ?? {});
+  const isNextStepRunning = hasActiveNextStepRun(job);
   const hasSidebar = job.child_jobs.length > 0 || (job.checkpoints.length === 0 && job.status === 'running');
   const linkedAssets = allAssets.filter((a) => a.source_job_ids.includes(job.id));
   const assignedProjectName = job.project_id
@@ -70,7 +68,7 @@ export function JobDetailPage() {
     : null;
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-6 max-w-6xl mx-auto pb-[calc(var(--action-bar-h)+2rem)]">
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 text-xs text-paper/55">
@@ -88,15 +86,9 @@ export function JobDetailPage() {
               </Link>
             )}
           </div>
-          <span className="inline-flex shrink-0 items-center gap-2.5">
+          <span className="inline-flex shrink-0 items-center gap-2">
+            <CopyChip value={job.id} name="작업 ID" label={shortenJobId(job.id)} />
             <JobStatusBadge status={job.status} />
-            {review.displayArtifact && (
-              <ArtifactTabSwitcher
-                tab={artifactTab}
-                editable={review.isViewingPending}
-                onChange={setArtifactTab}
-              />
-            )}
           </span>
         </div>
 
@@ -128,7 +120,7 @@ export function JobDetailPage() {
                   type="button"
                   onClick={review.syncStatus}
                   disabled={review.isSyncingStatus}
-                  className="hidden sm:inline-flex shrink-0 items-center gap-1.5 px-3 py-2 rounded border border-line-soft bg-white hover:bg-cream text-xs font-medium text-body"
+                  className="hidden sm:inline-flex shrink-0 items-center gap-1.5 px-3 py-2 rounded border border-line-soft bg-charcoal hover:bg-cream text-xs font-medium text-body"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${review.isSyncingStatus ? 'animate-spin' : ''}`}
@@ -141,7 +133,7 @@ export function JobDetailPage() {
                   href={useCases.settings.resolveExternalUrl(job.n8n_execution_url)}
                   target="_blank"
                   rel="noreferrer"
-                  className="hidden sm:inline-flex shrink-0 items-center gap-1.5 px-3 py-2 rounded bg-white hover:bg-cream text-body border border-line-soft text-xs font-medium"
+                  className="hidden sm:inline-flex shrink-0 items-center gap-1.5 px-3 py-2 rounded bg-charcoal hover:bg-cream text-body border border-line-soft text-xs font-medium"
                 >
                   n8n 실행 로그
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -151,19 +143,6 @@ export function JobDetailPage() {
           }
         />
       </div>
-
-      {review.notice && (
-        <div className="px-4 py-2.5 rounded-lg bg-gold-tint border border-gold-line text-xs text-ink flex items-center justify-between">
-          <span>{review.notice}</span>
-          <button
-            type="button"
-            onClick={review.dismissNotice}
-            className="font-semibold hover:underline"
-          >
-            닫기
-          </button>
-        </div>
-      )}
 
       {job.error_message && (
         <div className="px-4 py-3 rounded-lg bg-clay-tint border border-clay-line flex items-start gap-2.5 text-sm text-clay">
@@ -176,7 +155,7 @@ export function JobDetailPage() {
         {hasSidebar && (
           <div className="order-2 lg:order-1 lg:col-span-4 space-y-4">
             {job.child_jobs.length > 0 && (
-              <div className="bg-white rounded-lg border border-line shadow-xs p-5 space-y-2.5">
+              <div className="bg-charcoal rounded-lg border border-line shadow-xs p-5 space-y-2.5">
                 <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gold-deep">
                   실행된 다음 단계 ({job.child_jobs.length})
                 </div>
@@ -188,7 +167,7 @@ export function JobDetailPage() {
                       className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-line hover:border-gold-line-strong hover:bg-cream transition-colors"
                     >
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-ink truncate">
+                        <div className="text-xs font-semibold text-paper truncate">
                           {child.title}
                         </div>
                         <div className="text-[11px] text-muted">
@@ -203,7 +182,7 @@ export function JobDetailPage() {
             )}
 
             {job.checkpoints.length === 0 && job.status === 'running' && (
-              <div className="bg-white rounded-lg border border-line shadow-xs p-5 text-xs text-muted flex items-center gap-2">
+              <div className="bg-charcoal rounded-lg border border-line shadow-xs p-5 text-xs text-muted flex items-center gap-2">
                 <Clock className="w-4 h-4 text-faint" />
                 n8n에서 컨텐츠를 처리 중입니다...
               </div>
@@ -224,8 +203,6 @@ export function JobDetailPage() {
               sourceName={job.source_name}
               jobTitle={job.title}
               editable={review.isViewingPending}
-              tab={artifactTab}
-              onTabChange={setArtifactTab}
               onChange={review.updateDraftArtifact}
             />
           ) : (
@@ -242,6 +219,7 @@ export function JobDetailPage() {
             hasArtifactEdited={review.hasArtifactEdited}
             isSubmittingDecision={review.isSubmittingDecision}
             isDiscarding={review.isDiscarding}
+            isNextStepRunning={isNextStepRunning}
             onDecision={review.submitDecision}
             onDiscardJob={review.discardJob}
             onOpenNextSteps={() => setNextSheetOpen(true)}
@@ -278,6 +256,7 @@ export function JobDetailPage() {
           nextSteps={job.next_steps}
           isWaiting={job.status === 'waiting_review' && Boolean(review.pendingCp)}
           isTriggeringNextSteps={review.isTriggeringNextSteps}
+          isNextStepRunning={isNextStepRunning}
           onTriggerNextSteps={review.triggerNextSteps}
         />
       </BottomSheet>
@@ -291,4 +270,9 @@ export function JobDetailPage() {
       />
     </div>
   );
+}
+
+/** UUID 길이 작업 ID를 헤더에서 자리 차지를 안 하도록 앞부분만 보여준다. 복사되는 값은 전체 ID다. */
+function shortenJobId(jobId: string): string {
+  return jobId.length > 12 ? `${jobId.slice(0, 8)}…` : jobId;
 }

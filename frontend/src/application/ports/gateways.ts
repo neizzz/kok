@@ -7,6 +7,15 @@ import type {
   UpdateAssetInput,
 } from '../../domain/entities/asset.ts';
 import type {
+  ApplyHoloboxPersonaPayload,
+  ApplyHoloboxPersonaResponse,
+  ApplyHoloboxReactionPayload,
+  ApplyHoloboxReactionResponse,
+  HoloboxPersonaListResponse,
+  HoloboxReactionListResponse,
+  HoloboxStudioStatus,
+} from '../../domain/entities/holobox.ts';
+import type {
   DecisionPayload,
   ExecutionMode,
   Job,
@@ -79,4 +88,12 @@ export interface AssetGateway {
   mergePersona(assetId: string, input: MergePersonaInput): Promise<ContentAsset>;
   updateAsset(assetId: string, input: UpdateAssetInput): Promise<ContentAsset>;
   deleteAsset(assetId: string): Promise<void>;
+}
+
+export interface HoloboxGateway {
+  getStatus(): Promise<HoloboxStudioStatus>;
+  listPersonas(): Promise<HoloboxPersonaListResponse>;
+  listPersonaReactions(personaId: string): Promise<HoloboxReactionListResponse>;
+  applyPersona(payload: ApplyHoloboxPersonaPayload): Promise<ApplyHoloboxPersonaResponse>;
+  applyReaction(payload: ApplyHoloboxReactionPayload): Promise<ApplyHoloboxReactionResponse>;
 }

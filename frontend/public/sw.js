@@ -1,20 +1,12 @@
-const CACHE_PREFIX = 'kok-studio-';
-const CACHE_NAME = `${CACHE_PREFIX}__SW_CACHE_VERSION__`;
-const CORE_ASSETS = [
-  '/',
-  '/icons/icon.svg',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/apple-touch-icon.png',
-];
-
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) => cache.addAll(CORE_ASSETS))
-      .catch(() => undefined),
-  );
+// 의도적으로 최소한 패스스루 서비스워커.
+//
+// 과거 버전은 HTML/JS를 SW 캐시에 직접 저장하고 waiting/SKIP_WAITING 상태를 관리했지만,
+// 그게 실제 배포 상태와 경쟁해서 "배포가 안 됐다", "설치를 몇 번 눌러야 끝난다"는 문제를 만들었다.
+// 이제 콘텐츠 신선도는 앱의 버전 프로브(index.html 엔트리 해시 비교)가 단독으로 담당하고,
+// 이 SW는 다음 두 가지만 한다:
+//   1. PWA 설치 가능성 유지
+//   2. 과거 버전이 남긴 캐시 1회 정리 후 영구 패스스루
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
@@ -24,84 +16,9 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys
-            .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
-            .map((key) => caches.delete(key)),
+          keys.filter((key) => key.startsWith('kok-studio-')).map((key) => caches.delete(key)),
         ),
       )
       .then(() => self.clients.claim()),
   );
-});
-
-self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
-    self.skipWaiting();
-  }
-});
-
-self.addEventListener('fetch', (event) => {
-  const { request } = event;
-  if (request.method !== 'GET') return;
-
-  const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-
-  // Never intercept API, health, or Vite dev module endpoints
-  if (
-    url.pathname.startsWith('/api/') ||
-    url.pathname === '/health' ||
-    url.pathname === '/dev' ||
-    url.pathname.startsWith('/dev/') ||
-    url.pathname.startsWith('/@') ||
-    url.pathname.startsWith('/src/') ||
-    url.pathname.startsWith('/node_modules/')
-  ) {
-    return;
-  }
-
-  // Network-first for HTML navigations so users always see latest deployments
-  if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok && response.type === 'basic') {
-            const copy = response.clone();
-            void caches.open(CACHE_NAME).then((cache) => cache.put('/', copy));
-          }
-          return response;
-        })
-        .catch(async () => {
-          const cached = await caches.match('/');
-          return cached ?? Response.error();
-        }),
-    );
-    return;
-  }
-
-  // Stale-while-revalidate for static assets & icons (never cache manifest.webmanifest stale)
-  if (
-    url.pathname.startsWith('/assets/') ||
-    url.pathname.startsWith('/icons/')
-  ) {
-    event.respondWith(
-      caches.open(CACHE_NAME).then(async (cache) => {
-        const cached = await cache.match(request);
-        const networkPromise = fetch(request)
-          .then((response) => {
-            if (response.ok && response.type === 'basic') {
-              void cache.put(request, response.clone());
-            }
-            return response;
-          })
-          .catch(() => undefined);
-
-        if (cached) {
-          void networkPromise;
-          return cached;
-        }
-        const networkResponse = await networkPromise;
-        return networkResponse ?? Response.error();
-      }),
-    );
-  }
 });

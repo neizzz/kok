@@ -8,9 +8,14 @@ import {
   suggestDeviceName,
 } from '../../src/domain/entities/auth.ts';
 import {
+  buildVersionProbeUrl,
+  canProbeVersion,
+  extractEntryAssetHash,
+  extractRunningAssetHash,
   formatBuildTime,
   formatVersionLabel,
   getDisplayModeLabel,
+  isStaleBuild,
   isStandaloneDisplayMode,
 } from '../../src/domain/entities/appInfo.ts';
 import {
@@ -35,9 +40,12 @@ import {
   enrichJobsForList,
   filterAndSortJobs,
   groupJobsByProject,
+  hasActiveNextStepRun,
+  shouldPollJobDetail,
   statusStatsCount,
   INSTRUCTION_ROUTER_WEBHOOK_URL,
   type Job,
+  type JobDetail,
 } from '../../src/domain/entities/job.ts';
 import {
   ALL_PROJECTS_KEY,
@@ -514,8 +522,8 @@ describe('Domain Entities & Business Rules', () => {
     assert.equal(manifest.name, 'KOK');
     assert.equal(manifest.display, 'standalone');
     assert.equal(manifest.display_override, undefined);
-    assert.equal(manifest.background_color, '#14120c');
-    assert.equal(manifest.theme_color, '#14120c');
+    assert.equal(manifest.background_color, '#05060d');
+    assert.equal(manifest.theme_color, '#05060d');
     assert.ok(manifest.icons.length >= 4);
 
     for (const icon of manifest.icons) {
@@ -694,5 +702,93 @@ describe('Count labels and filter tab labels', () => {
       }),
       null,
     );
+  });
+});
+
+describe('Stale build detection (cache-bypassing version probe)', () => {
+  const indexHtml = [
+    '<!doctype html><html><head></head><body>',
+    '<div id="root"></div>',
+    '<script type="module" crossorigin src="/assets/index-B_GBfQ6O.js"></script>',
+    '<link rel="stylesheet" href="/assets/index-DJyWYvrK.css">',
+    '</body></html>',
+  ].join('');
+
+  it('extracts entry JS hashes from server html and running scripts', () => {
+    assert.equal(extractEntryAssetHash(indexHtml), 'index-B_GBfQ6O.js');
+    assert.equal(extractEntryAssetHash('<html></html>'), null);
+    assert.equal(
+      extractRunningAssetHash([
+        'https://kok.cchsv.me/icons/icon.svg',
+        'https://kok.cchsv.me/assets/index-B_GBfQ6O.js',
+      ]),
+      'index-B_GBfQ6O.js',
+    );
+    assert.equal(extractRunningAssetHash([]), null);
+  });
+
+  it('flags stale only when both hashes resolve and differ', () => {
+    assert.equal(isStaleBuild({ remoteHash: 'index-NEW.js', currentHash: 'index-OLD.js' }), true);
+    assert.equal(isStaleBuild({ remoteHash: 'index-OLD.js', currentHash: 'index-OLD.js' }), false);
+    assert.equal(isStaleBuild({ remoteHash: null, currentHash: 'index-OLD.js' }), false);
+    assert.equal(isStaleBuild({ remoteHash: 'index-NEW.js', currentHash: null }), false);
+  });
+
+  it('probes the html of its own base, not always the site root', () => {
+    assert.equal(buildVersionProbeUrl('/'), '/index.html');
+    assert.equal(buildVersionProbeUrl('/app/'), '/app/index.html');
+    assert.equal(buildVersionProbeUrl('app'), '/app/index.html');
+    assert.equal(buildVersionProbeUrl(''), '/index.html');
+  });
+
+  it('only treats update detection as available for a running hashed bundle', () => {
+    assert.equal(canProbeVersion({ isDev: false, currentHash: 'index-A.js' }), true);
+    assert.equal(canProbeVersion({ isDev: false, currentHash: null }), false);
+    assert.equal(canProbeVersion({ isDev: true, currentHash: 'index-A.js' }), false);
+  });
+});
+
+describe('Next-step run state on job detail', () => {
+  function makeJobDetail(childJobs: Job[] = [], overrides: Partial<Job> = {}): JobDetail {
+    return { ...makeJob(overrides), checkpoints: [], child_jobs: childJobs };
+  }
+
+  it('treats queued or running child jobs as an active next-step run', () => {
+    assert.equal(
+      hasActiveNextStepRun(makeJobDetail([makeJob({ id: 'c1', status: 'running' })])),
+      true,
+    );
+    assert.equal(
+      hasActiveNextStepRun(makeJobDetail([makeJob({ id: 'c1', status: 'queued' })])),
+      true,
+    );
+    assert.equal(
+      hasActiveNextStepRun(
+        makeJobDetail([
+          makeJob({ id: 'c1', status: 'completed' }),
+          makeJob({ id: 'c2', status: 'discarded' }),
+        ]),
+      ),
+      false,
+    );
+    assert.equal(hasActiveNextStepRun(makeJobDetail([])), false);
+    assert.equal(hasActiveNextStepRun(undefined), false);
+  });
+
+  it('keeps detail polling alive while derived jobs run even after the parent completed', () => {
+    const parentCompletedChildRunning = makeJobDetail(
+      [makeJob({ id: 'c1', status: 'running' })],
+      { status: 'completed' },
+    );
+    assert.equal(shouldPollJobDetail(parentCompletedChildRunning), true);
+
+    const parentSettledChildSettled = makeJobDetail(
+      [makeJob({ id: 'c1', status: 'completed' })],
+      { status: 'completed' },
+    );
+    assert.equal(shouldPollJobDetail(parentSettledChildSettled), false);
+
+    const parentWaiting = makeJobDetail([], { status: 'waiting_review' });
+    assert.equal(shouldPollJobDetail(parentWaiting), true);
   });
 });

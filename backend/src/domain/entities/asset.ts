@@ -2,7 +2,11 @@ import { ValidationError } from '../errors.js';
 
 export const ASSET_KINDS = [
   'persona_profile',
+  'vrm',
+  'voice',
+  'prompt',
   'shorts_rig',
+  'backdrop',
   'camera_direction',
   'other',
 ] as const;
@@ -71,6 +75,37 @@ export interface CameraDirectionAssetData {
   cueCount?: number;
 }
 
+export interface VrmAssetData {
+  file?: StoredMediaFile | null;
+  previewImage?: StoredMediaFile | null;
+  personaId?: string | null;
+  personaName?: string | null;
+  baseTheme?: HoloboxBaseTheme | null;
+  expressionsCount?: number | null;
+  springBonesCount?: number | null;
+}
+
+export interface VoiceAssetData {
+  file?: StoredMediaFile | null;
+  voiceMeta?: PersonaVoiceMeta | null;
+  personaId?: string | null;
+  personaName?: string | null;
+}
+
+export interface PromptAssetData {
+  content: string;
+  personaId?: string | null;
+  personaName?: string | null;
+  baseTheme?: HoloboxBaseTheme | null;
+  traits?: Record<string, unknown> | null;
+}
+
+export interface BackdropAssetData {
+  file?: StoredMediaFile | null;
+  baseTheme?: HoloboxBaseTheme | null;
+  stageSpec?: Record<string, unknown> | null;
+}
+
 export interface GenericAssetData {
   files?: StoredMediaFile[];
   body?: string;
@@ -79,7 +114,11 @@ export interface GenericAssetData {
 
 export interface ContentAssetData {
   persona?: PersonaProfileAssetData | null;
+  vrm?: VrmAssetData | null;
+  voice?: VoiceAssetData | null;
+  prompt?: PromptAssetData | null;
   rig?: ShortsRigAssetData | null;
+  backdrop?: BackdropAssetData | null;
   camera?: CameraDirectionAssetData | null;
   generic?: GenericAssetData | null;
 }
@@ -175,8 +214,14 @@ export function deriveThumbnailUrl(
       null
     );
   }
+  if (kind === 'vrm') {
+    return data.vrm?.previewImage?.url ?? null;
+  }
   if (kind === 'shorts_rig') {
     return data.rig?.thumbnail?.url ?? null;
+  }
+  if (kind === 'backdrop') {
+    return data.backdrop?.file?.url ?? null;
   }
   if (kind === 'camera_direction') {
     return data.camera?.backdrop?.url ?? null;
@@ -196,6 +241,10 @@ export function collectStorageKeysFromData(data: ContentAssetData): string[] {
   push(data.persona?.illustration);
   for (const f of data.persona?.illustrations ?? []) push(f);
 
+  push(data.vrm?.file);
+  push(data.vrm?.previewImage);
+  push(data.voice?.file);
+
   push(data.rig?.vrma);
   push(data.rig?.bvh);
   push(data.rig?.audio);
@@ -203,6 +252,7 @@ export function collectStorageKeysFromData(data: ContentAssetData): string[] {
   push(data.rig?.rigData);
   push(data.rig?.thumbnail);
 
+  push(data.backdrop?.file);
   push(data.camera?.backdrop);
 
   for (const f of data.generic?.files ?? []) push(f);

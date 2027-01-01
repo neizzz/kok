@@ -14,6 +14,8 @@ import { AppError } from '../../domain/errors.ts';
 import { Layout } from '../components/Layout.tsx';
 import { ToastViewport } from '../components/ToastViewport.tsx';
 import { ZeroTrustGate } from '../components/ZeroTrustGate.tsx';
+import { HoloboxPersonaCreatePage } from '../pages/HoloboxPersonaCreatePage.tsx';
+import { HoloboxReactionCreatePage } from '../pages/HoloboxReactionCreatePage.tsx';
 import { InboxPage } from '../pages/InboxPage.tsx';
 import { JobDetailPage } from '../pages/JobDetailPage.tsx';
 import { SavedPage } from '../pages/SavedPage.tsx';
@@ -65,6 +67,8 @@ export function App({ services }: { services: AppServices }) {
                 <Route path="/" element={<InboxPage />} />
                 <Route path="/saved" element={<SavedPage />} />
                 <Route path="/studio" element={<StudioHubPage />} />
+                <Route path="/studio/holobox/persona" element={<HoloboxPersonaCreatePage />} />
+                <Route path="/studio/holobox/reaction" element={<HoloboxReactionCreatePage />} />
                 <Route path="/studio/:projectKey" element={<StudioProjectPage />} />
                 <Route path="/jobs/:jobId" element={<JobDetailPage />} />
                 <Route path="/settings" element={<SettingsPage />} />

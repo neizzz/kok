@@ -15,6 +15,11 @@ const isSection =
   (pathname: string): boolean =>
     pathname === base || pathname.startsWith(`${base}/`);
 
+/** 저장함 섹션 여부. '저장함' 메뉴의 필터 메뉴가 유효한 범위만 true. */
+export function isSavedSection(pathname: string): boolean {
+  return isSection('/saved')(pathname);
+}
+
 export const NAV_TABS: NavTab[] = [
   { key: 'feed', to: '/', label: '피드', icon: Home, matches: isSection('/') },
   { key: 'saved', to: '/saved', label: '저장함', icon: Bookmark, matches: isSection('/saved') },

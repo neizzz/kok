@@ -1,6 +1,7 @@
+import { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Code2, Eye, Pencil } from 'lucide-react';
+import { Check, Pencil } from 'lucide-react';
 import {
   extractHoloboxEmbed,
   extractRigViewer,
@@ -14,49 +15,13 @@ import {
 import { HoloboxStageEmbed } from './HoloboxStageEmbed.tsx';
 import { RigComparePlayer } from './RigComparePlayer.tsx';
 
-export type ArtifactViewTab = 'preview' | 'edit' | 'json';
-
 interface ArtifactViewerProps {
   artifact: ArtifactPayload;
   sourceName?: string;
   jobTitle?: string;
+  /** 검토 대기 중인 본문만 수정할 수 있다. */
   editable?: boolean;
-  tab: ArtifactViewTab;
-  onTabChange: (tab: ArtifactViewTab) => void;
   onChange?: (updated: ArtifactPayload) => void;
-}
-
-export function ArtifactTabSwitcher({
-  tab,
-  editable,
-  onChange,
-}: {
-  tab: ArtifactViewTab;
-  editable: boolean;
-  onChange: (tab: ArtifactViewTab) => void;
-}) {
-  const tabBtn = (key: ArtifactViewTab, label: string, icon: React.ReactNode) => (
-    <button
-      type="button"
-      onClick={() => onChange(key)}
-      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-        tab === key
-          ? 'bg-ink text-paper shadow-xs'
-          : 'text-muted hover:bg-soft'
-      }`}
-    >
-      {icon}
-      {label}
-    </button>
-  );
-
-  return (
-    <div className="inline-flex items-center gap-1 bg-white p-1 rounded-lg border border-line">
-      {tabBtn('preview', '미리보기', <Eye className="w-3.5 h-3.5" />)}
-      {editable && tabBtn('edit', '인라인 수정', <Pencil className="w-3.5 h-3.5" />)}
-      {tabBtn('json', 'Raw JSON', <Code2 className="w-3.5 h-3.5" />)}
-    </div>
-  );
 }
 
 function MarkdownBlock({ content }: { content: string }) {
@@ -137,7 +102,7 @@ function NonImageMediaGrid({ items }: { items: MediaItem[] }) {
           {m.type === 'video' ? (
             <video src={m.url} controls className="w-full max-h-64 bg-black" />
           ) : m.type === 'audio' ? (
-            <div className="p-3 bg-white">
+            <div className="p-3 bg-charcoal">
               <audio src={m.url} controls className="w-full" />
             </div>
           ) : (
@@ -215,15 +180,21 @@ export function ArtifactViewer({
   sourceName,
   jobTitle,
   editable = false,
-  tab,
-  onTabChange,
   onChange,
 }: ArtifactViewerProps) {
+  // 보기 형식을 고르는 탭은 없다: 본문 위 토글로 수정 모드만 켜고 끈다.
+  const [editing, setEditing] = useState(false);
+  const showEditor = editable && editing && Boolean(onChange);
+
+  // 더 이상 수정할 대상이 아니게 되면(승인·폐기 등) 편집 모드에 머무르지 않는다.
+  useEffect(() => {
+    if (!editable) setEditing(false);
+  }, [editable]);
+
   const rigViewer = extractRigViewer(artifact);
   const holoboxEmbed = rigViewer
     ? null
     : extractHoloboxEmbed({ source_name: sourceName, title: jobTitle }, artifact);
-  const activeTab: ArtifactViewTab = tab === 'edit' && !editable ? 'preview' : tab;
   const isMarkdown = artifact.content_type === 'markdown';
   const mediaLayout = isMarkdown
     ? buildContextualMediaLayout(artifact.body || '', artifact.media)
@@ -237,85 +208,86 @@ export function ArtifactViewer({
 
   return (
     <div>
-        {activeTab === 'preview' && (
-          <div className="space-y-5">
-            {rigViewer && <RigComparePlayer config={rigViewer} />}
+      {editable && (
+        <div className="flex justify-end pb-2.5">
+          <button
+            type="button"
+            onClick={() => setEditing((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors ${
+              showEditor
+                ? 'border-gold-line-strong bg-gold text-ink hover:bg-gold-line-strong'
+                : 'border-gold/40 bg-gold/10 text-gold hover:bg-gold/20'
+            }`}
+          >
+            {showEditor ? <Check className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}
+            {showEditor ? '수정 완료' : '인라인 수정'}
+          </button>
+        </div>
+      )}
 
-            {holoboxEmbed && (
-              <HoloboxStageEmbed config={holoboxEmbed} variant="detail" />
-            )}
-
-            {isMarkdown && mediaLayout ? (
-              <>
-                <NonImageMediaGrid items={mediaLayout.nonImageMedia} />
-
-                {mediaLayout.segments.length > 0 ? (
-                  <div className="space-y-1">
-                    {mediaLayout.segments.map((segment, idx) => (
-                      <ContextualSegmentBlock
-                        key={`${segment.kind}-${idx}`}
-                        segment={segment}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="markdown-body">
-                    <MarkdownBlock content="_본문 내용이 비어 있습니다._" />
-                  </div>
-                )}
-
-                {mediaLayout.unmatchedImages.length > 0 && (
-                  <section className="pt-2 space-y-2.5">
-                    <div className="text-xs font-medium text-paper/60">첨부 이미지</div>
-                    <InlineImageGallery images={mediaLayout.unmatchedImages} />
-                  </section>
-                )}
-              </>
-            ) : (
-              <>
-                {fallbackImages.length > 0 && (
-                  <InlineImageGallery images={fallbackImages} />
-                )}
-                <NonImageMediaGrid items={fallbackNonImages} />
-                <pre className="whitespace-pre-wrap text-sm text-charcoal bg-cream p-4 rounded-lg border border-line font-mono">
-                  {artifact.body}
-                </pre>
-              </>
-            )}
-
+      {showEditor ? (
+        <div className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-paper/70 mb-1">제목</label>
+            <input
+              type="text"
+              value={artifact.title}
+              onChange={(e) => onChange?.({ ...artifact, title: e.target.value })}
+              className="w-full rounded-lg bg-charcoal text-paper border border-line-soft px-3 py-2 text-sm focus:border-gold focus:outline-none"
+            />
           </div>
-        )}
-
-        {activeTab === 'edit' && editable && onChange && (
-          <div className="space-y-4">
-            <div>
-              <label className="block text-xs font-medium text-paper/70 mb-1">제목</label>
-              <input
-                type="text"
-                value={artifact.title}
-                onChange={(e) => onChange({ ...artifact, title: e.target.value })}
-                className="w-full rounded-lg bg-white text-ink border border-line-soft px-3 py-2 text-sm focus:border-gold focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-paper/70 mb-1">
-                본문 (Markdown / Text) — 승인 시 수정된 내용이 n8n으로 전달됩니다
-              </label>
-              <textarea
-                rows={14}
-                value={artifact.body}
-                onChange={(e) => onChange({ ...artifact, body: e.target.value })}
-                className="w-full rounded-lg bg-white text-ink border border-line-soft px-3 py-2 text-sm font-mono focus:border-gold focus:outline-none"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-medium text-paper/70 mb-1">
+              본문 (Markdown / Text) — 승인 시 수정된 내용이 n8n으로 전달됩니다
+            </label>
+            <textarea
+              rows={14}
+              value={artifact.body}
+              onChange={(e) => onChange?.({ ...artifact, body: e.target.value })}
+              className="w-full rounded-lg bg-charcoal text-paper border border-line-soft px-3 py-2 text-sm font-mono focus:border-gold focus:outline-none"
+            />
           </div>
-        )}
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {rigViewer && <RigComparePlayer config={rigViewer} />}
 
-        {activeTab === 'json' && (
-          <pre className="bg-charcoal text-soft p-4 rounded-lg text-xs overflow-x-auto leading-relaxed">
-            {JSON.stringify(artifact, null, 2)}
-          </pre>
-        )}
+          {holoboxEmbed && <HoloboxStageEmbed config={holoboxEmbed} variant="detail" />}
+
+          {isMarkdown && mediaLayout ? (
+            <>
+              <NonImageMediaGrid items={mediaLayout.nonImageMedia} />
+
+              {mediaLayout.segments.length > 0 ? (
+                <div className="space-y-1">
+                  {mediaLayout.segments.map((segment, idx) => (
+                    <ContextualSegmentBlock key={`${segment.kind}-${idx}`} segment={segment} />
+                  ))}
+                </div>
+              ) : (
+                <div className="markdown-body">
+                  <MarkdownBlock content="_본문 내용이 비어 있습니다._" />
+                </div>
+              )}
+
+              {mediaLayout.unmatchedImages.length > 0 && (
+                <section className="pt-2 space-y-2.5">
+                  <div className="text-xs font-medium text-paper/60">첨부 이미지</div>
+                  <InlineImageGallery images={mediaLayout.unmatchedImages} />
+                </section>
+              )}
+            </>
+          ) : (
+            <>
+              {fallbackImages.length > 0 && <InlineImageGallery images={fallbackImages} />}
+              <NonImageMediaGrid items={fallbackNonImages} />
+              <pre className="whitespace-pre-wrap text-sm text-paper bg-cream p-4 rounded-lg border border-line font-mono">
+                {artifact.body}
+              </pre>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

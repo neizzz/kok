@@ -151,7 +151,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json.vrma_body) }}",
         "options": {
-          "timeout": 3300000,
+          "timeout": 86400000,
           "response": {
             "response": {
               "neverError": true

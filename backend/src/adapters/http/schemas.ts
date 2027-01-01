@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { CreateAssetInput, MediaSourceInput, MergePersonaInput } from '../../application/useCases/assets.js';
 import type { Artifact } from '../../domain/entities/artifact.js';
 import { ASSET_KINDS } from '../../domain/entities/asset.js';
+import { HOLOBOX_REACTION_TRIGGER_TYPES } from '../../domain/entities/holobox.js';
 import type { Decision } from '../../domain/entities/checkpoint.js';
 import type { NextStepAction } from '../../domain/entities/job.js';
 
@@ -217,6 +218,37 @@ const cameraDirectionAssetInputSchema = z.object({
   cue_count: z.number().int().min(0).optional(),
 });
 
+const vrmAssetInputSchema = z.object({
+  file: mediaSourceInputSchema.nullable().optional(),
+  preview_image: mediaSourceInputSchema.nullable().optional(),
+  persona_id: z.string().max(80).nullable().optional(),
+  persona_name: z.string().max(120).nullable().optional(),
+  base_theme: holoboxBaseThemeSchema.nullable().optional(),
+  expressions_count: z.number().int().nullable().optional(),
+  spring_bones_count: z.number().int().nullable().optional(),
+});
+
+const voiceAssetInputSchema = z.object({
+  file: mediaSourceInputSchema.nullable().optional(),
+  voice_meta: personaVoiceMetaSchema.nullable().optional(),
+  persona_id: z.string().max(80).nullable().optional(),
+  persona_name: z.string().max(120).nullable().optional(),
+});
+
+const promptAssetInputSchema = z.object({
+  content: z.string().max(30_000).default(''),
+  persona_id: z.string().max(80).nullable().optional(),
+  persona_name: z.string().max(120).nullable().optional(),
+  base_theme: holoboxBaseThemeSchema.nullable().optional(),
+  traits: z.record(z.unknown()).nullable().optional(),
+});
+
+const backdropAssetInputSchema = z.object({
+  file: mediaSourceInputSchema.nullable().optional(),
+  base_theme: holoboxBaseThemeSchema.nullable().optional(),
+  stage_spec: z.record(z.unknown()).nullable().optional(),
+});
+
 const genericAssetInputSchema = z.object({
   files: z.array(mediaSourceInputSchema).max(24).optional(),
   body: z.string().max(50_000).optional(),
@@ -238,7 +270,11 @@ export const createAssetSchema = z.object({
   thumbnail_url: z.string().nullable().optional(),
   source_job_id: z.string().nullable().optional(),
   persona: personaAssetInputSchema.nullable().optional(),
+  vrm: vrmAssetInputSchema.nullable().optional(),
+  voice: voiceAssetInputSchema.nullable().optional(),
+  prompt: promptAssetInputSchema.nullable().optional(),
   rig: shortsRigAssetInputSchema.nullable().optional(),
+  backdrop: backdropAssetInputSchema.nullable().optional(),
   camera: cameraDirectionAssetInputSchema.nullable().optional(),
   generic: genericAssetInputSchema.nullable().optional(),
 });
@@ -255,6 +291,33 @@ export const updateAssetSchema = z.object({
   tags: z.array(z.string().max(40)).max(20).optional(),
   project_key: z.string().min(1).max(64).optional(),
   clear_persona_slots: z.array(z.enum(['vrm', 'voice', 'illustration'])).optional(),
+  prompt_content: z.string().max(30_000).optional(),
+});
+
+export const applyHoloboxPersonaSchema = z.object({
+  persona_id: z.string().min(1).max(64),
+  persona_name: z.string().min(1).max(120),
+  base_theme: holoboxBaseThemeSchema.optional().default('vivi'),
+  vrm_asset_id: z.string().min(1).nullable().optional(),
+  voice_asset_id: z.string().min(1).nullable().optional(),
+  prompt_asset_id: z.string().min(1).nullable().optional(),
+  prompt_text: z.string().max(30_000).nullable().optional(),
+  save_profile_asset: z.boolean().optional().default(true),
+});
+
+export const applyHoloboxReactionSchema = z.object({
+  persona_id: z.string().min(1).max(64),
+  reaction_id: z.string().max(64).nullable().optional(),
+  reaction_name: z.string().min(1).max(120),
+  trigger_type: z.enum(HOLOBOX_REACTION_TRIGGER_TYPES).optional().default('manual'),
+  trigger_keywords: z.array(z.string().max(40)).max(20).optional().default([]),
+  min_superchat_krw: z.number().int().positive().nullable().optional(),
+  vrma_asset_id: z.string().min(1).nullable().optional(),
+  backdrop_asset_id: z.string().min(1).nullable().optional(),
+  camera_asset_id: z.string().min(1).nullable().optional(),
+  base_theme: holoboxBaseThemeSchema.nullable().optional(),
+  include_rig_audio: z.boolean().optional().default(true),
+  activate_now: z.boolean().optional().default(false),
 });
 
 function toMediaSource(
@@ -309,6 +372,34 @@ export function toCreateAssetInput(raw: z.infer<typeof createAssetSchema>): Crea
           notes: raw.persona.notes,
         }
       : null,
+    vrm: raw.vrm
+      ? {
+          file: toMediaSource(raw.vrm.file),
+          previewImage: toMediaSource(raw.vrm.preview_image),
+          personaId: raw.vrm.persona_id ?? null,
+          personaName: raw.vrm.persona_name ?? null,
+          baseTheme: raw.vrm.base_theme ?? null,
+          expressionsCount: raw.vrm.expressions_count ?? null,
+          springBonesCount: raw.vrm.spring_bones_count ?? null,
+        }
+      : null,
+    voice: raw.voice
+      ? {
+          file: toMediaSource(raw.voice.file),
+          voiceMeta: toVoiceMeta(raw.voice.voice_meta),
+          personaId: raw.voice.persona_id ?? null,
+          personaName: raw.voice.persona_name ?? null,
+        }
+      : null,
+    prompt: raw.prompt
+      ? {
+          content: raw.prompt.content,
+          personaId: raw.prompt.persona_id ?? null,
+          personaName: raw.prompt.persona_name ?? null,
+          baseTheme: raw.prompt.base_theme ?? null,
+          traits: raw.prompt.traits ?? null,
+        }
+      : null,
     rig: raw.rig
       ? {
           vrma: toMediaSource(raw.rig.vrma),
@@ -325,6 +416,13 @@ export function toCreateAssetInput(raw: z.infer<typeof createAssetSchema>): Crea
           bodyDetectionRate: raw.rig.body_detection_rate ?? null,
           faceDetectionRate: raw.rig.face_detection_rate ?? null,
           sourceUrl: raw.rig.source_url ?? null,
+        }
+      : null,
+    backdrop: raw.backdrop
+      ? {
+          file: toMediaSource(raw.backdrop.file),
+          baseTheme: raw.backdrop.base_theme ?? null,
+          stageSpec: raw.backdrop.stage_spec ?? null,
         }
       : null,
     camera: raw.camera

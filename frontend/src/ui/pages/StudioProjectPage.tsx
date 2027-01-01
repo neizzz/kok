@@ -2,11 +2,14 @@ import { useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Box,
   Camera,
   Check,
   ExternalLink,
   FileArchive,
+  FileText,
   HardDrive,
+  Image as ImageIcon,
   Link2,
   Loader2,
   Mic,
@@ -14,6 +17,7 @@ import {
   Pause,
   Pencil,
   Play,
+  Plus,
   RotateCcw,
   Search,
   Sparkles,
@@ -35,14 +39,19 @@ import { useAppServices } from '../app/AppServicesContext.tsx';
 import { BackButton } from '../components/BackButton.tsx';
 import { BottomSheet } from '../components/BottomSheet.tsx';
 import { HoloboxLabBottomSheet } from '../components/HoloboxLabBottomSheet.tsx';
+import { HoloboxStudioNav } from '../components/HoloboxStudioNav.tsx';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../components/buttonStyles.ts';
 
 type KindFilter = 'ALL' | AssetKind;
 
 const KIND_TABS: Array<{ key: KindFilter; label: string }> = [
   { key: 'ALL', label: '전체' },
-  { key: 'persona_profile', label: '페르소나 프로필' },
-  { key: 'shorts_rig', label: '쇼츠 리깅' },
+  { key: 'vrm', label: 'VRM' },
+  { key: 'voice', label: '목소리' },
+  { key: 'prompt', label: '프롬프트' },
+  { key: 'persona_profile', label: '페르소나' },
+  { key: 'shorts_rig', label: 'VRMA 리깅' },
+  { key: 'backdrop', label: '배경' },
   { key: 'camera_direction', label: '카메라 연출' },
   { key: 'other', label: '기타' },
 ];
@@ -74,6 +83,13 @@ export function StudioProjectPage() {
   const [editName, setEditName] = useState('');
   const [editDesc, setEditDesc] = useState('');
   const [editTags, setEditTags] = useState('');
+  const [editPromptContent, setEditPromptContent] = useState('');
+
+  // Quick prompt create sheet
+  const [newPromptOpen, setNewPromptOpen] = useState(false);
+  const [newPromptName, setNewPromptName] = useState('');
+  const [newPromptPersonaId, setNewPromptPersonaId] = useState('');
+  const [newPromptContent, setNewPromptContent] = useState('');
 
   const { data: assets = [], isLoading } = useQuery({
     queryKey: ['assets', projectKey],
@@ -126,11 +142,31 @@ export function StudioProjectPage() {
 
   const countForTab = (key: KindFilter): number => {
     if (key === 'ALL') return assets.length;
-    if (key === 'persona_profile') return personas.length;
-    if (key === 'shorts_rig') return rigs.length;
-    if (key === 'camera_direction') return cameras.length;
-    return others.length;
+    return assets.filter((a) => a.kind === key).length;
   };
+
+  const createPromptMut = useMutation({
+    mutationFn: () =>
+      useCases.assets.createAsset({
+        project_key: projectKey,
+        kind: 'prompt',
+        name: newPromptName.trim(),
+        tags: ['프롬프트', ...(newPromptPersonaId.trim() ? [newPromptPersonaId.trim()] : [])],
+        prompt: {
+          content: newPromptContent.trim(),
+          persona_id: newPromptPersonaId.trim() || null,
+          persona_name: newPromptName.trim(),
+          base_theme: 'vivi',
+        },
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['assets'] });
+      setNewPromptOpen(false);
+      setNewPromptName('');
+      setNewPromptPersonaId('');
+      setNewPromptContent('');
+    },
+  });
 
   const deleteMut = useMutation({
     mutationFn: (asset: ContentAsset) => useCases.assets.deleteAsset(asset.id, asset.name),
@@ -143,11 +179,18 @@ export function StudioProjectPage() {
   });
 
   const updateMut = useMutation({
-    mutationFn: (params: { id: string; name: string; description: string; tags: string[] }) =>
+    mutationFn: (params: {
+      id: string;
+      name: string;
+      description: string;
+      tags: string[];
+      promptContent?: string;
+    }) =>
       useCases.assets.updateAsset(params.id, {
         name: params.name,
         description: params.description,
         tags: params.tags,
+        ...(params.promptContent !== undefined ? { prompt_content: params.promptContent } : {}),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['assets'] });
@@ -160,6 +203,7 @@ export function StudioProjectPage() {
     setEditName(asset.name);
     setEditDesc(asset.description);
     setEditTags(asset.tags.join(', '));
+    setEditPromptContent(asset.data.prompt?.content ?? '');
   };
 
   const toggleAudioPreview = (assetId: string, audioUrl: string) => {
@@ -220,25 +264,29 @@ export function StudioProjectPage() {
         className="hidden"
       />
 
-      {/* Top Depth Bar */}
-      <div className="flex items-center justify-between gap-2 pt-1">
-        <BackButton to="/studio" label="스튜디오" />
-        <div className="flex items-center gap-2 text-xs text-paper/70">
-          {projectIconSrc && (
-            <img
-              src={projectIconSrc}
-              alt={projectDisplayName}
-              className="w-5 h-5 rounded-md object-cover ring-1 ring-white/15"
-            />
-          )}
-          <span className="font-bold text-paper">{projectDisplayName}</span>
-          <span className="text-paper/45">{assets.length}건</span>
+      {/* Top Depth Bar / Holobox Group Submenu */}
+      {isHolobox ? (
+        <HoloboxStudioNav assetCount={assets.length} />
+      ) : (
+        <div className="flex items-center justify-between gap-2">
+          <BackButton to="/studio" label="스튜디오" />
+          <div className="flex items-center gap-2 text-xs text-paper/70">
+            {projectIconSrc && (
+              <img
+                src={projectIconSrc}
+                alt={projectDisplayName}
+                className="w-5 h-5 rounded-md object-cover ring-1 ring-white/15"
+              />
+            )}
+            <span className="font-bold text-paper">{projectDisplayName}</span>
+            <span className="text-paper/45">{assets.length}건</span>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Holobox Live Combination Composer Bar */}
       {isHolobox && (
-        <section className="rounded-2xl border border-gold/35 bg-gradient-to-br from-[#241e12] via-[#1b1710] to-[#15120d] p-4 space-y-3.5 shadow-lg shadow-black/30">
+        <section className="rounded-2xl border border-gold/35 bg-gradient-to-br from-[#0d1c2e] via-[#0a1424] to-[#060b13] p-4 space-y-3.5 shadow-lg shadow-black/30">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="text-xs font-bold text-gold flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" />
@@ -429,7 +477,7 @@ export function StudioProjectPage() {
             <button
               type="button"
               onClick={() => setLabOpen(true)}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-line-strong text-ink text-sm font-bold shadow-md transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-line-strong text-paper text-sm font-bold shadow-[0_0_18px_rgba(0,229,255,0.35)] transition-colors"
             >
               <Play className="w-4 h-4 fill-current" />
               Holobox 무대 열기 (실시간 조합 실험)
@@ -461,15 +509,27 @@ export function StudioProjectPage() {
           })}
         </div>
 
-        <div className="relative sm:w-56">
-          <Search className="w-3.5 h-3.5 text-paper/40 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="이름·태그 검색..."
-            className="w-full rounded-lg border border-white/15 bg-white/[0.05] pl-8 pr-3 py-1.5 text-xs text-paper placeholder:text-paper/40 focus:border-gold focus:outline-none"
-          />
+        <div className="flex items-center gap-2">
+          {isHolobox && (
+            <button
+              type="button"
+              onClick={() => setNewPromptOpen(true)}
+              className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-gold/40 bg-gold/15 hover:bg-gold/25 text-xs font-semibold text-gold transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              프롬프트 추가
+            </button>
+          )}
+          <div className="relative flex-1 sm:w-52 sm:flex-none">
+            <Search className="w-3.5 h-3.5 text-paper/40 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="이름·태그 검색..."
+              className="w-full rounded-lg border border-white/15 bg-white/[0.05] pl-8 pr-3 py-1.5 text-xs text-paper placeholder:text-paper/40 focus:border-gold focus:outline-none"
+            />
+          </div>
         </div>
       </div>
 
@@ -503,17 +563,25 @@ export function StudioProjectPage() {
             const selected = isSelectedForLab(asset);
             const mirror = summarizeAssetMirrorStatus(asset);
             const pd = asset.data.persona;
+            const vd = asset.data.vrm;
+            const vod = asset.data.voice;
+            const prd = asset.data.prompt;
             const rd = asset.data.rig;
+            const bd = asset.data.backdrop;
             const cd = asset.data.camera;
-            const playableAudioUrl = pd?.voice?.url ?? rd?.audio?.url ?? null;
+            const playableAudioUrl = pd?.voice?.url ?? vod?.file?.url ?? rd?.audio?.url ?? null;
             const isPlayingThis = playingAssetId === asset.id;
+            const canSelectForLab =
+              asset.kind === 'persona_profile' ||
+              asset.kind === 'shorts_rig' ||
+              asset.kind === 'camera_direction';
 
             return (
               <div
                 key={asset.id}
                 className={`rounded-xl border transition-colors overflow-hidden flex flex-col ${
                   selected
-                    ? 'border-gold bg-[#231d12]'
+                    ? 'border-gold bg-[#0c1a2a]'
                     : 'border-white/12 bg-white/[0.04] hover:border-white/25'
                 }`}
               >
@@ -529,6 +597,14 @@ export function StudioProjectPage() {
                     <div className="w-20 h-20 rounded-lg border border-white/10 bg-black/35 flex items-center justify-center shrink-0">
                       {asset.kind === 'persona_profile' ? (
                         <User className="w-6 h-6 text-gold/70" />
+                      ) : asset.kind === 'vrm' ? (
+                        <Box className="w-6 h-6 text-gold/70" />
+                      ) : asset.kind === 'voice' ? (
+                        <Mic className="w-6 h-6 text-teal-line/80" />
+                      ) : asset.kind === 'prompt' ? (
+                        <FileText className="w-6 h-6 text-olive-line/80" />
+                      ) : asset.kind === 'backdrop' ? (
+                        <ImageIcon className="w-6 h-6 text-olive-line/80" />
                       ) : asset.kind === 'shorts_rig' ? (
                         <Music className="w-6 h-6 text-teal-line/70" />
                       ) : asset.kind === 'camera_direction' ? (
@@ -549,7 +625,7 @@ export function StudioProjectPage() {
                         <span
                           className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium ${
                             mirror.fallbackFiles === 0
-                              ? 'bg-olive/25 text-olive-tint'
+                              ? 'bg-olive/25 text-olive'
                               : 'bg-white/10 text-paper/65'
                           }`}
                           title={
@@ -590,7 +666,7 @@ export function StudioProjectPage() {
                         </span>
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                            pd.voice ? 'bg-teal/30 text-teal-tint' : 'bg-white/5 text-paper/30'
+                            pd.voice ? 'bg-teal/30 text-teal' : 'bg-white/5 text-paper/30'
                           }`}
                         >
                           음성
@@ -598,12 +674,49 @@ export function StudioProjectPage() {
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
                             pd.illustration
-                              ? 'bg-olive/30 text-olive-tint'
+                              ? 'bg-olive/30 text-olive'
                               : 'bg-white/5 text-paper/30'
                           }`}
                         >
                           일러스트{pd.illustrations && pd.illustrations.length > 1 ? ` (${pd.illustrations.length})` : ''}
                         </span>
+                      </div>
+                    )}
+
+                    {asset.kind === 'vrm' && vd && (
+                      <div className="flex items-center gap-1.5 flex-wrap pt-0.5 text-[10px] text-paper/70">
+                        <span className="px-1.5 py-0.5 rounded bg-gold/25 text-gold font-semibold">
+                          VRM
+                        </span>
+                        {vd.expressions_count != null && <span>표정 {vd.expressions_count}종</span>}
+                        {vd.spring_bones_count != null && <span>물리 {vd.spring_bones_count}</span>}
+                      </div>
+                    )}
+
+                    {asset.kind === 'voice' && vod && (
+                      <div className="flex items-center gap-1.5 flex-wrap pt-0.5 text-[10px] text-paper/70">
+                        <span className="px-1.5 py-0.5 rounded bg-teal/30 text-teal font-semibold">
+                          음성
+                        </span>
+                        {vod.voice_meta?.voice && <span>{vod.voice_meta.voice}</span>}
+                        {vod.voice_meta?.tts_engine && <span>{vod.voice_meta.tts_engine}</span>}
+                      </div>
+                    )}
+
+                    {asset.kind === 'prompt' && prd && (
+                      <p className="text-[11px] text-paper/60 line-clamp-2 pt-0.5">
+                        {prd.content}
+                      </p>
+                    )}
+
+                    {asset.kind === 'backdrop' && bd && (
+                      <div className="flex items-center gap-1.5 flex-wrap pt-0.5 text-[10px] text-paper/70">
+                        <span className="px-1.5 py-0.5 rounded bg-olive/30 text-olive font-semibold">
+                          무대 배경
+                        </span>
+                        {bd.base_theme && (
+                          <span>테마 {HOLOBOX_PERSONA_LABELS[bd.base_theme]}</span>
+                        )}
                       </div>
                     )}
 
@@ -615,7 +728,7 @@ export function StudioProjectPage() {
                           </span>
                         )}
                         {rd.audio && (
-                          <span className="px-1.5 py-0.5 rounded bg-teal/25 text-teal-tint font-semibold">
+                          <span className="px-1.5 py-0.5 rounded bg-teal/25 text-teal font-semibold">
                             오디오
                           </span>
                         )}
@@ -637,7 +750,7 @@ export function StudioProjectPage() {
                           </span>
                         )}
                         {cd.backdrop && (
-                          <span className="px-1.5 py-0.5 rounded bg-olive/25 text-olive-tint font-semibold">
+                          <span className="px-1.5 py-0.5 rounded bg-olive/25 text-olive font-semibold">
                             백드롭
                           </span>
                         )}
@@ -649,7 +762,7 @@ export function StudioProjectPage() {
                 {/* Footer Actions */}
                 <div className="px-3.5 py-2 border-t border-white/10 bg-black/25 flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-1.5">
-                    {isHolobox && asset.kind !== 'other' && (
+                    {isHolobox && canSelectForLab && (
                       <>
                         <button
                           type="button"
@@ -682,7 +795,7 @@ export function StudioProjectPage() {
                         onClick={() => toggleAudioPreview(asset.id, playableAudioUrl)}
                         className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors ${
                           isPlayingThis
-                            ? 'border-teal-line bg-teal/35 text-teal-tint'
+                            ? 'border-teal-line bg-teal/35 text-teal'
                             : 'border-white/15 bg-white/5 text-paper/80 hover:bg-white/10'
                         }`}
                         title="오디오 미리듣기"
@@ -752,6 +865,80 @@ export function StudioProjectPage() {
         />
       )}
 
+      {/* Quick Create Prompt Asset BottomSheet */}
+      <BottomSheet
+        open={newPromptOpen}
+        onClose={() => setNewPromptOpen(false)}
+        title="새 페르소나 프롬프트 저장"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            createPromptMut.mutate();
+          }}
+          className="space-y-3.5"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label className="block text-xs font-semibold text-paper mb-1">
+                프롬프트 이름 *
+              </label>
+              <input
+                type="text"
+                required
+                value={newPromptName}
+                onChange={(e) => setNewPromptName(e.target.value)}
+                placeholder="예: 하늘 심야 라디오 프롬프트"
+                className="w-full rounded-lg border border-line-soft bg-charcoal px-3 py-2 text-xs text-paper focus:border-gold focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-paper mb-1">
+                페르소나 ID 힌트 (선택)
+              </label>
+              <input
+                type="text"
+                value={newPromptPersonaId}
+                onChange={(e) => setNewPromptPersonaId(e.target.value)}
+                placeholder="예: haneul"
+                className="w-full rounded-lg border border-line-soft bg-charcoal px-3 py-2 text-xs text-paper font-mono focus:border-gold focus:outline-none"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-paper mb-1">
+              프롬프트 본문 *
+            </label>
+            <textarea
+              rows={8}
+              required
+              value={newPromptContent}
+              onChange={(e) => setNewPromptContent(e.target.value)}
+              placeholder="캐릭터 성격, 말투, 방송 진행 스타일, 시스템 프롬프트를 입력하세요."
+              className="w-full rounded-lg border border-line-soft bg-charcoal px-3 py-2 text-xs text-paper font-mono focus:border-gold focus:outline-none"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setNewPromptOpen(false)}
+              className={`px-4 py-2 rounded-lg text-xs font-semibold ${BUTTON_SECONDARY}`}
+            >
+              취소
+            </button>
+            <button
+              type="submit"
+              disabled={
+                createPromptMut.isPending || !newPromptName.trim() || !newPromptContent.trim()
+              }
+              className={`px-4 py-2 rounded-lg text-xs font-semibold disabled:opacity-50 ${BUTTON_PRIMARY}`}
+            >
+              {createPromptMut.isPending ? '저장 중...' : '프롬프트 저장'}
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
+
       {/* Edit Asset Metadata BottomSheet */}
       <BottomSheet
         open={Boolean(editingAsset)}
@@ -770,40 +957,56 @@ export function StudioProjectPage() {
                   .split(/[,，]/)
                   .map((t) => t.trim().replace(/^#+/, ''))
                   .filter(Boolean),
+                ...(editingAsset.kind === 'prompt'
+                  ? { promptContent: editPromptContent }
+                  : {}),
               });
             }}
             className="space-y-3.5"
           >
             <div>
-              <label className="block text-xs font-semibold text-charcoal mb-1">이름</label>
+              <label className="block text-xs font-semibold text-paper mb-1">이름</label>
               <input
                 type="text"
                 required
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
-                className="w-full rounded-lg border border-line-soft bg-white px-3 py-2 text-xs text-ink focus:border-gold focus:outline-none"
+                className="w-full rounded-lg border border-line-soft bg-charcoal px-3 py-2 text-xs text-paper focus:border-gold focus:outline-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-charcoal mb-1">설명</label>
+              <label className="block text-xs font-semibold text-paper mb-1">설명</label>
               <input
                 type="text"
                 value={editDesc}
                 onChange={(e) => setEditDesc(e.target.value)}
-                className="w-full rounded-lg border border-line-soft bg-white px-3 py-2 text-xs text-ink focus:border-gold focus:outline-none"
+                className="w-full rounded-lg border border-line-soft bg-charcoal px-3 py-2 text-xs text-paper focus:border-gold focus:outline-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-charcoal mb-1">
+              <label className="block text-xs font-semibold text-paper mb-1">
                 태그 (쉼표 구분)
               </label>
               <input
                 type="text"
                 value={editTags}
                 onChange={(e) => setEditTags(e.target.value)}
-                className="w-full rounded-lg border border-line-soft bg-white px-3 py-2 text-xs text-ink focus:border-gold focus:outline-none"
+                className="w-full rounded-lg border border-line-soft bg-charcoal px-3 py-2 text-xs text-paper focus:border-gold focus:outline-none"
               />
             </div>
+            {editingAsset.kind === 'prompt' && (
+              <div>
+                <label className="block text-xs font-semibold text-paper mb-1">
+                  프롬프트 본문
+                </label>
+                <textarea
+                  rows={7}
+                  value={editPromptContent}
+                  onChange={(e) => setEditPromptContent(e.target.value)}
+                  className="w-full rounded-lg border border-line-soft bg-charcoal px-3 py-2 text-xs text-paper font-mono focus:border-gold focus:outline-none"
+                />
+              </div>
+            )}
             <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"

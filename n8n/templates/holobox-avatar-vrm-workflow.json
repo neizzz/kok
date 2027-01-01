@@ -164,7 +164,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, source_name: $json.source_name, project_name: $json.project_name, n8n_workflow_id: $workflow.id, n8n_execution_id: $execution.id, resume_url: '', artifact: $json.artifact, next_steps: [{ id: 'create-stage-production', label: '이 VRM으로 영상 모션·카메라·무대 연출 생성', description: '생성된 VRM 아바타에 맞춘 다중 카메라 워크·3D 무대 연출·백드롭(및 영상 입력 시 VRMA 추출) 생성', webhook_url: '/webhook/holobox-stage-production' }, { id: 'publish-vrm-to-holobox', label: '이 VRM을 Holobox 운영에 바로 반영', description: '생성된 VRM 아바타를 실제 Holobox 운영 방송(/stage·/control)에 등록하고 즉시 활성화', webhook_url: '/webhook/holobox-publish-production' }, { id: 'debut-broadcast', label: '이 아바타로 데뷔 방송 기획안 생성', description: '생성된 VRM 방송인의 첫 방송 큐시트·오프닝 대본 작성', webhook_url: '/webhook/holobox-broadcast-plan' }, { id: 'debut-performance', label: '데뷔 춤·노래 챌린지 제작안 생성', description: '생성된 VRM 방송인의 춤·노래 데뷔 무대 기획', webhook_url: '/webhook/holobox-trend-performance' }] }) }}",
+        "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, source_name: $json.source_name, project_name: $json.project_name, n8n_workflow_id: $workflow.id, n8n_execution_id: $execution.id, resume_url: '', artifact: $json.artifact, next_steps: [{ id: 'create-stage-production', label: '이 VRM으로 영상 모션·카메라·무대 연출 생성', description: '생성된 VRM 아바타에 맞춘 다중 카메라 워크·3D 무대 연출·백드롭(및 영상 입력 시 VRMA 추출) 생성', webhook_url: '/webhook/holobox-stage-production' }, { id: 'publish-vrm-to-holobox', label: '이 VRM을 Holobox 운영에 바로 반영', description: '생성된 VRM 아바타를 실제 Holobox 운영 방송(/stage·/control)에 등록하고 즉시 활성화', webhook_url: '/webhook/holobox-publish-production' }] }) }}",
         "options": {}
       },
       "onError": "continueErrorOutput"

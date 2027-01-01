@@ -8,6 +8,7 @@ import type {
   PairingCodeRepository,
   TrustedDeviceRepository,
 } from './application/ports/auth.js';
+import type { HoloboxStudioGateway } from './application/ports/holobox.js';
 import type {
   CheckpointRepository,
   JobRepository,
@@ -18,6 +19,7 @@ import type { Clock, IdGenerator } from './application/ports/system.js';
 import type { WorkflowEngineGateway } from './application/ports/workflowEngine.js';
 import { AssetUseCases } from './application/useCases/assets.js';
 import { AuthUseCases, type ZeroTrustConfig } from './application/useCases/auth.js';
+import { HoloboxUseCases } from './application/useCases/holobox.js';
 import {
   JobExecutionUseCases,
   JobHitlUseCases,
@@ -34,6 +36,7 @@ import {
 } from './infrastructure/auth/inMemoryAuthRepositories.js';
 import { NodeAuthCrypto } from './infrastructure/auth/nodeAuthCrypto.js';
 import type { AppConfig } from './infrastructure/config.js';
+import { HoloboxHttpGateway } from './infrastructure/holobox/HoloboxHttpGateway.js';
 import { MongoAssetRepository } from './infrastructure/mongo/assetRepository.js';
 import {
   MongoAuthChallengeRepository,
@@ -65,6 +68,7 @@ export interface ContainerDependencies {
   projectRepo: ProjectRepository;
   assetRepo?: AssetRepository;
   assetFileStorage?: AssetFileStorage;
+  holoboxGateway?: HoloboxStudioGateway;
   settingsRepo: SettingsRepository;
   deviceRepo?: TrustedDeviceRepository;
   sessionRepo?: DeviceSessionRepository;
@@ -81,6 +85,7 @@ export interface ApplicationContainer {
   useCases: {
     assets: AssetUseCases;
     auth: AuthUseCases;
+    holobox: HoloboxUseCases;
     jobQueries: JobQueryUseCases;
     jobExecution: JobExecutionUseCases;
     jobHitl: JobHitlUseCases;
@@ -112,9 +117,14 @@ export async function buildApplication(deps: ContainerDependencies): Promise<App
     clock,
     idGen,
   );
-  const assets = new AssetUseCases(
-    deps.assetRepo ?? new InMemoryAssetRepository(),
-    deps.assetFileStorage ?? new InMemoryAssetFileStorage(),
+  const assetRepo = deps.assetRepo ?? new InMemoryAssetRepository();
+  const assetFileStorage = deps.assetFileStorage ?? new InMemoryAssetFileStorage();
+  const assets = new AssetUseCases(assetRepo, assetFileStorage, clock, idGen);
+  const holobox = new HoloboxUseCases(
+    assetRepo,
+    assetFileStorage,
+    deps.holoboxGateway ??
+      new HoloboxHttpGateway({ baseUrl: 'http://127.0.0.1:4100' }),
     clock,
     idGen,
   );
@@ -150,6 +160,7 @@ export async function buildApplication(deps: ContainerDependencies): Promise<App
     corsOrigins: deps.corsOrigins,
     assets,
     auth,
+    holobox,
     jobQueries,
     jobExecution,
     jobHitl,
@@ -162,6 +173,7 @@ export async function buildApplication(deps: ContainerDependencies): Promise<App
     useCases: {
       assets,
       auth,
+      holobox,
       jobQueries,
       jobExecution,
       jobHitl,
@@ -189,6 +201,10 @@ export async function buildProductionApplication(config: AppConfig): Promise<{
     assetFileStorage: new LocalAssetFileStorage({
       baseDir: config.assetStorageDir,
       vrmFilesBaseUrls: config.assetSourceBaseUrls,
+    }),
+    holoboxGateway: new HoloboxHttpGateway({
+      baseUrl: config.holoboxApiBaseUrl,
+      apiToken: config.holoboxApiToken,
     }),
     settingsRepo: new MongoSettingsRepository(db),
     deviceRepo: new MongoTrustedDeviceRepository(db),

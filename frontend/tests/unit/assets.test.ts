@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ToastStore } from '../../src/adapters/notifications/toastStore.ts';
-import type { AssetGateway } from '../../src/application/ports/gateways.ts';
+import type { AssetGateway, HoloboxGateway } from '../../src/application/ports/gateways.ts';
 import { AssetUseCases } from '../../src/application/useCases/assets.ts';
+import { HoloboxUseCases } from '../../src/application/useCases/holobox.ts';
 import {
   buildStudioProjectDirectory,
   extractAssetDraftFromJob,
+  listSelectableBackdropAssets,
+  listSelectablePromptAssets,
+  listSelectableVoiceAssets,
+  listSelectableVrmAssets,
   resolveHoloboxLiveComposition,
   type ContentAsset,
 } from '../../src/domain/entities/asset.ts';
@@ -340,5 +345,154 @@ describe('Permanent Content Assets Domain & Studio Composition', () => {
 
     assert.ok(messages.some((m) => m.includes('영구 보관 1개 · 원본 링크 폴백 1개')));
     assert.ok(messages.some((m) => m.includes("페르소나 '하늘'에 병합 저장했습니다.")));
+  });
+
+  it('auto-detects granular vrm, voice, and prompt drafts and lists selectable assets for persona/reaction builders', async () => {
+    const vrmDraft = extractAssetDraftFromJob({
+      jobId: 'job-vrm-only',
+      title: '[VRoid VRM 완성] 하늘 (haneul)',
+      sourceName: 'Holobox VRoid 아바타 커스터마이저',
+      artifact: {
+        content_type: 'markdown',
+        title: '[VRoid VRM 완성] 하늘 (haneul)',
+        body: 'VRM 완료',
+        media: [{ type: 'file', url: '/vrm-files/haneul/haneul.vrm', caption: 'haneul.vrm' }],
+        metadata: {
+          category: 'VRM',
+          persona_id: 'haneul',
+          persona_name: '하늘',
+          vrm_url: '/vrm-files/haneul/haneul.vrm',
+        },
+      },
+    });
+    assert.equal(vrmDraft.suggestedKind, 'vrm');
+    assert.ok(vrmDraft.availableKinds.includes('vrm'));
+    assert.ok(vrmDraft.availableKinds.includes('persona_profile'));
+
+    const promptDraft = extractAssetDraftFromJob({
+      jobId: 'job-prompt-only',
+      title: '[신규 방송인] 하늘 (haneul)',
+      sourceName: 'Holobox 페르소나 기획기 (LLM)',
+      artifact: {
+        content_type: 'markdown',
+        title: '[신규 방송인] 하늘 (haneul)',
+        body: '심야 라디오 스타일의 차분한 방송인',
+        media: [],
+        metadata: {
+          category: '신규 방송인 개발',
+          persona_id: 'haneul',
+        },
+      },
+    });
+    assert.equal(promptDraft.suggestedKind, 'prompt');
+    assert.equal(promptDraft.prompt.content, '심야 라디오 스타일의 차분한 방송인');
+
+    const assets: ContentAsset[] = [
+      makeAsset({
+        id: 'vrm-1',
+        kind: 'vrm',
+        name: '하늘 VRM',
+        data: {
+          vrm: {
+            file: {
+              url: '/api/assets/files/vrm-1/avatar.vrm',
+              original_url: '/vrm-files/avatar.vrm',
+              storage_key: 'vrm-1/avatar.vrm',
+              mime_type: 'model/gltf-binary',
+              size_bytes: 100,
+              mirrored: true,
+            },
+          },
+        },
+      }),
+      makeAsset({
+        id: 'voice-1',
+        kind: 'voice',
+        name: '하늘 보이스',
+        data: {
+          voice: {
+            file: {
+              url: '/api/assets/files/voice-1/voice.wav',
+              original_url: '/vrm-files/voice.wav',
+              storage_key: 'voice-1/voice.wav',
+              mime_type: 'audio/wav',
+              size_bytes: 50,
+              mirrored: true,
+            },
+          },
+        },
+      }),
+      makeAsset({
+        id: 'prompt-1',
+        kind: 'prompt',
+        name: '하늘 프롬프트',
+        data: {
+          prompt: { content: '다정한 심야 라디오 진행자' },
+        },
+      }),
+      makeAsset({
+        id: 'bg-1',
+        kind: 'backdrop',
+        name: '네온 무대 배경',
+        data: {
+          backdrop: {
+            file: {
+              url: '/api/assets/files/bg-1/bg.png',
+              original_url: '/vrm-files/bg.png',
+              storage_key: 'bg-1/bg.png',
+              mime_type: 'image/png',
+              size_bytes: 80,
+              mirrored: true,
+            },
+          },
+        },
+      }),
+    ];
+
+    assert.equal(listSelectableVrmAssets(assets).length, 1);
+    assert.equal(listSelectableVoiceAssets(assets).length, 1);
+    assert.equal(listSelectablePromptAssets(assets).length, 1);
+    assert.equal(listSelectableBackdropAssets(assets).length, 1);
+
+    const notifier = new ToastStore({ now: () => new Date('2027-01-01T00:00:00.000Z') });
+    const toastMsgs: string[] = [];
+    const unsub = notifier.subscribe((list) => {
+      if (list[0]) toastMsgs.push(list[0].message);
+    });
+    const hbGateway: HoloboxGateway = {
+      getStatus: async () => ({ ok: true, base_url: 'http://localhost:4100', version: '1.0', message: 'ok' }),
+      listPersonas: async () => ({ connected: true, base_url: 'http://localhost:4100', error: null, personas: [] }),
+      listPersonaReactions: async () => ({ connected: true, base_url: 'http://localhost:4100', error: null, reactions: [] }),
+      applyPersona: async () => ({
+        applied: true,
+        persona_id: 'haneul',
+        persona_name: '하늘',
+        base_theme: 'vivi',
+        profile_path: 'personas/haneul.jsonc',
+        uploaded_files: ['avatar.vrm'],
+        saved_profile_asset_id: 'p-1',
+        message: '하늘 프로필 적용 완료',
+      }),
+      applyReaction: async () => ({
+        applied: true,
+        persona_id: 'vivi',
+        reaction_id: 'dance-1',
+        reaction_name: '포인트 댄스',
+        uploaded_files: ['dance.vrma'],
+        activated: true,
+        message: '리액션 반영 완료',
+      }),
+    };
+    const hbUc = new HoloboxUseCases(hbGateway, notifier);
+    await hbUc.applyPersona({ persona_id: 'haneul', persona_name: '하늘', base_theme: 'vivi' });
+    await hbUc.applyReaction({
+      persona_id: 'vivi',
+      reaction_name: '포인트 댄스',
+      trigger_type: 'manual',
+    });
+    unsub();
+
+    assert.ok(toastMsgs.includes('하늘 프로필 적용 완료'));
+    assert.ok(toastMsgs.includes('리액션 반영 완료'));
   });
 });

@@ -1,8 +1,19 @@
+import type {
+  ListHoloboxPersonasResult,
+  ListHoloboxReactionsResult,
+} from '../../application/useCases/holobox.js';
 import type { JobDetailResult } from '../../application/useCases/jobs.js';
 import type { ConnectionTestResult } from '../../application/useCases/settings.js';
 import type { Artifact } from '../../domain/entities/artifact.js';
 import type { ContentAsset, StoredMediaFile } from '../../domain/entities/asset.js';
 import type { Checkpoint, Decision } from '../../domain/entities/checkpoint.js';
+import type {
+  HoloboxPersonaApplyResult,
+  HoloboxPersonaSummary,
+  HoloboxReactionApplyResult,
+  HoloboxReactionSummary,
+  HoloboxStudioStatus,
+} from '../../domain/entities/holobox.js';
 import type { Job, JobStats, NextStepAction } from '../../domain/entities/job.js';
 import type { Project } from '../../domain/entities/project.js';
 import type { RuntimeSettings } from '../../domain/entities/settings.js';
@@ -155,6 +166,27 @@ function presentStoredMediaFile(file?: StoredMediaFile | null) {
   };
 }
 
+function presentVoiceMeta(voiceMeta?: {
+  voice?: string | null;
+  styleBlend?: unknown;
+  processing?: unknown;
+  instruct?: string | null;
+  recipeUrl?: string | null;
+  ttsEngine?: string | null;
+  speed?: number | null;
+} | null) {
+  if (!voiceMeta) return null;
+  return {
+    voice: voiceMeta.voice ?? null,
+    style_blend: voiceMeta.styleBlend ?? null,
+    processing: voiceMeta.processing ?? null,
+    instruct: voiceMeta.instruct ?? null,
+    recipe_url: voiceMeta.recipeUrl ?? null,
+    tts_engine: voiceMeta.ttsEngine ?? null,
+    speed: voiceMeta.speed ?? null,
+  };
+}
+
 export function presentAsset(asset: ContentAsset) {
   const { data } = asset;
   return {
@@ -174,22 +206,40 @@ export function presentAsset(asset: ContentAsset) {
             base_theme: data.persona.baseTheme ?? null,
             vrm: presentStoredMediaFile(data.persona.vrm),
             voice: presentStoredMediaFile(data.persona.voice),
-            voice_meta: data.persona.voiceMeta
-              ? {
-                  voice: data.persona.voiceMeta.voice ?? null,
-                  style_blend: data.persona.voiceMeta.styleBlend ?? null,
-                  processing: data.persona.voiceMeta.processing ?? null,
-                  instruct: data.persona.voiceMeta.instruct ?? null,
-                  recipe_url: data.persona.voiceMeta.recipeUrl ?? null,
-                  tts_engine: data.persona.voiceMeta.ttsEngine ?? null,
-                  speed: data.persona.voiceMeta.speed ?? null,
-                }
-              : null,
+            voice_meta: presentVoiceMeta(data.persona.voiceMeta),
             illustration: presentStoredMediaFile(data.persona.illustration),
             illustrations: (data.persona.illustrations ?? []).map(presentStoredMediaFile),
             expressions_count: data.persona.expressionsCount ?? null,
             spring_bones_count: data.persona.springBonesCount ?? null,
             notes: data.persona.notes ?? '',
+          }
+        : null,
+      vrm: data.vrm
+        ? {
+            file: presentStoredMediaFile(data.vrm.file),
+            preview_image: presentStoredMediaFile(data.vrm.previewImage),
+            persona_id: data.vrm.personaId ?? null,
+            persona_name: data.vrm.personaName ?? null,
+            base_theme: data.vrm.baseTheme ?? null,
+            expressions_count: data.vrm.expressionsCount ?? null,
+            spring_bones_count: data.vrm.springBonesCount ?? null,
+          }
+        : null,
+      voice: data.voice
+        ? {
+            file: presentStoredMediaFile(data.voice.file),
+            voice_meta: presentVoiceMeta(data.voice.voiceMeta),
+            persona_id: data.voice.personaId ?? null,
+            persona_name: data.voice.personaName ?? null,
+          }
+        : null,
+      prompt: data.prompt
+        ? {
+            content: data.prompt.content ?? '',
+            persona_id: data.prompt.personaId ?? null,
+            persona_name: data.prompt.personaName ?? null,
+            base_theme: data.prompt.baseTheme ?? null,
+            traits: data.prompt.traits ?? null,
           }
         : null,
       rig: data.rig
@@ -208,6 +258,13 @@ export function presentAsset(asset: ContentAsset) {
             body_detection_rate: data.rig.bodyDetectionRate ?? null,
             face_detection_rate: data.rig.faceDetectionRate ?? null,
             source_url: data.rig.sourceUrl ?? null,
+          }
+        : null,
+      backdrop: data.backdrop
+        ? {
+            file: presentStoredMediaFile(data.backdrop.file),
+            base_theme: data.backdrop.baseTheme ?? null,
+            stage_spec: data.backdrop.stageSpec ?? null,
           }
         : null,
       camera: data.camera
@@ -229,5 +286,90 @@ export function presentAsset(asset: ContentAsset) {
     },
     created_at: asset.createdAt.toISOString(),
     updated_at: asset.updatedAt.toISOString(),
+  };
+}
+
+export function presentHoloboxStatus(status: HoloboxStudioStatus) {
+  return {
+    ok: status.ok,
+    base_url: status.baseUrl,
+    version: status.version,
+    message: status.message,
+  };
+}
+
+function presentHoloboxPersonaSummary(p: HoloboxPersonaSummary) {
+  return {
+    id: p.id,
+    name: p.name,
+    base_theme: p.baseTheme,
+    source: p.source,
+    has_vrm: p.hasVrm,
+    has_voice: p.hasVoice,
+    has_prompt: p.hasPrompt,
+    reactions_count: p.reactionsCount,
+    updated_at: p.updatedAt,
+  };
+}
+
+export function presentHoloboxPersonaList(result: ListHoloboxPersonasResult) {
+  return {
+    connected: result.connected,
+    base_url: result.baseUrl,
+    error: result.error,
+    personas: result.personas.map(presentHoloboxPersonaSummary),
+  };
+}
+
+function presentHoloboxReactionSummary(r: HoloboxReactionSummary) {
+  return {
+    id: r.id,
+    persona_id: r.personaId,
+    name: r.name,
+    trigger_type: r.triggerType,
+    trigger_keywords: r.triggerKeywords,
+    min_superchat_krw: r.minSuperchatKrw,
+    has_vrma: r.hasVrma,
+    has_audio: r.hasAudio,
+    has_backdrop: r.hasBackdrop,
+    has_camera_timeline: r.hasCameraTimeline,
+    has_stage_spec: r.hasStageSpec,
+    updated_at: r.updatedAt,
+  };
+}
+
+export function presentHoloboxReactionList(result: ListHoloboxReactionsResult) {
+  return {
+    connected: result.connected,
+    base_url: result.baseUrl,
+    error: result.error,
+    reactions: result.reactions.map(presentHoloboxReactionSummary),
+  };
+}
+
+export function presentHoloboxPersonaApplyResult(res: HoloboxPersonaApplyResult) {
+  return {
+    applied: res.applied,
+    persona_id: res.personaId,
+    persona_name: res.personaName,
+    base_theme: res.baseTheme,
+    profile_path: res.profilePath,
+    uploaded_files: res.uploadedFiles,
+    saved_profile_asset_id: res.savedProfileAssetId,
+    message: res.message,
+    holobox_response: res.holoboxResponse ?? null,
+  };
+}
+
+export function presentHoloboxReactionApplyResult(res: HoloboxReactionApplyResult) {
+  return {
+    applied: res.applied,
+    persona_id: res.personaId,
+    reaction_id: res.reactionId,
+    reaction_name: res.reactionName,
+    uploaded_files: res.uploadedFiles,
+    activated: res.activated,
+    message: res.message,
+    holobox_response: res.holoboxResponse ?? null,
   };
 }

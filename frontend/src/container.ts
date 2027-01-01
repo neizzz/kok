@@ -1,5 +1,6 @@
 import { HttpAssetGateway } from './adapters/http/assetHttpGateway.ts';
 import { HttpAuthGateway } from './adapters/http/authHttpGateway.ts';
+import { HttpHoloboxGateway } from './adapters/http/holoboxHttpGateway.ts';
 import { HttpJobGateway } from './adapters/http/jobHttpGateway.ts';
 import { HttpProjectGateway } from './adapters/http/projectHttpGateway.ts';
 import { HttpSettingsGateway } from './adapters/http/settingsHttpGateway.ts';
@@ -7,6 +8,7 @@ import { ToastStore } from './adapters/notifications/toastStore.ts';
 import type { AuthGateway, DeviceKeyStorePort } from './application/ports/auth.ts';
 import type {
   AssetGateway,
+  HoloboxGateway,
   JobGateway,
   ProjectGateway,
   SettingsGateway,
@@ -16,6 +18,7 @@ import type { PwaPort } from './application/ports/pwa.ts';
 import type { Clock, HostEnvironment } from './application/ports/system.ts';
 import { AssetUseCases } from './application/useCases/assets.ts';
 import { AuthUseCases } from './application/useCases/auth.ts';
+import { HoloboxUseCases } from './application/useCases/holobox.ts';
 import { JobUseCases } from './application/useCases/jobs.ts';
 import { ProjectUseCases } from './application/useCases/projects.ts';
 import { SettingsUseCases } from './application/useCases/settings.ts';
@@ -27,6 +30,7 @@ import { FetchHttpTransport } from './infrastructure/http/fetchHttpTransport.ts'
 export interface FrontendContainerDependencies {
   assetGateway?: AssetGateway;
   authGateway?: AuthGateway;
+  holoboxGateway?: HoloboxGateway;
   deviceKeyStore?: DeviceKeyStorePort;
   jobGateway: JobGateway;
   projectGateway: ProjectGateway;
@@ -44,6 +48,7 @@ export interface FrontendContainer {
   useCases: {
     assets: AssetUseCases;
     auth: AuthUseCases;
+    holobox: HoloboxUseCases;
     jobs: JobUseCases;
     projects: ProjectUseCases;
     settings: SettingsUseCases;
@@ -65,6 +70,33 @@ const NOOP_ASSET_GATEWAY: AssetGateway = {
     throw new Error('AssetGateway not configured');
   },
   deleteAsset: async () => undefined,
+};
+
+const NOOP_HOLOBOX_GATEWAY: HoloboxGateway = {
+  getStatus: async () => ({
+    ok: false,
+    base_url: '',
+    version: null,
+    message: 'HoloboxGateway not configured',
+  }),
+  listPersonas: async () => ({
+    connected: false,
+    base_url: '',
+    error: 'HoloboxGateway not configured',
+    personas: [],
+  }),
+  listPersonaReactions: async () => ({
+    connected: false,
+    base_url: '',
+    error: 'HoloboxGateway not configured',
+    reactions: [],
+  }),
+  applyPersona: async () => {
+    throw new Error('HoloboxGateway not configured');
+  },
+  applyReaction: async () => {
+    throw new Error('HoloboxGateway not configured');
+  },
 };
 
 const NOOP_AUTH_GATEWAY: AuthGateway = {
@@ -122,6 +154,7 @@ export function buildFrontendContainer(deps: FrontendContainerDependencies): Fro
         deps.deviceKeyStore ?? NOOP_KEY_STORE,
         deps.notifier,
       ),
+      holobox: new HoloboxUseCases(deps.holoboxGateway ?? NOOP_HOLOBOX_GATEWAY, deps.notifier),
       jobs: new JobUseCases(deps.jobGateway, deps.notifier),
       projects: new ProjectUseCases(deps.projectGateway, deps.notifier),
       settings: new SettingsUseCases(deps.settingsGateway, deps.notifier, hostEnv),
@@ -138,6 +171,7 @@ export function buildProductionFrontendContainer(apiBaseUrl = ''): FrontendConta
   return buildFrontendContainer({
     assetGateway: new HttpAssetGateway(http),
     authGateway: new HttpAuthGateway(http),
+    holoboxGateway: new HttpHoloboxGateway(http),
     deviceKeyStore: new WebCryptoDeviceKeyStore(),
     jobGateway: new HttpJobGateway(http),
     projectGateway: new HttpProjectGateway(http),

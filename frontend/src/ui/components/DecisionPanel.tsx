@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   Bookmark,
   Check,
   ChevronDown,
   ChevronRight,
+  Clock,
   Loader2,
   Moon,
   Play,
@@ -38,6 +40,8 @@ interface DecisionPanelProps {
   hasArtifactEdited?: boolean;
   isSubmittingDecision: boolean;
   isDiscarding: boolean;
+  /** 다음 단계 실행으로 만들어진 파생 작업이 아직 진행 중인지. */
+  isNextStepRunning: boolean;
   onDecision: (action: DecisionAction, feedback?: string) => void;
   onDiscardJob: () => void;
   onOpenNextSteps: () => void;
@@ -49,118 +53,163 @@ export function DecisionPanel({
   hasArtifactEdited,
   isSubmittingDecision,
   isDiscarding,
+  isNextStepRunning,
   onDecision,
   onDiscardJob,
   onOpenNextSteps,
 }: DecisionPanelProps) {
   const isWaiting = jobStatus === 'waiting_review' && Boolean(pendingCheckpoint);
   const isQueued = jobStatus === 'queued';
+  const isRunning = jobStatus === 'running';
+  const isDiscarded = jobStatus === 'discarded';
+  const isFailed = jobStatus === 'failed';
   const canRunNextSteps = isWaiting || jobStatus === 'completed';
-
-  if (!isWaiting && !isQueued && jobStatus !== 'completed') {
-    return null;
-  }
+  const busy = isSubmittingDecision || isDiscarding;
+  // 이미 실행된 다음 단계가 끝나기 전까지는 재실행 불가: 버튼은 사라지지 않고 '진행 중'으로 둔다.
+  const nextStepDisabled = busy || isNextStepRunning;
 
   // 액션 버튼은 항상 한 줄: 폭이 좁아지면 라벨만 잘라낸다 (flex-1 로 균등 배분, 넓은 화면에선 과하게 늘리지 않음)
   const pillBase =
     'inline-flex min-w-0 max-w-[220px] flex-1 items-center justify-center gap-1.5 h-11 px-3 rounded-full text-sm font-semibold overflow-hidden transition-colors disabled:cursor-not-allowed';
-  const pillNext = `${pillBase} bg-gold-deep text-white hover:bg-ink disabled:opacity-40`;
-  const pillDiscard = `${pillBase} bg-clay text-white hover:bg-brick disabled:opacity-40`;
+  const pillNext = `${pillBase} bg-gold text-ink hover:bg-gold-line-strong disabled:opacity-40`;
+  const pillDiscard = `${pillBase} bg-clay text-ink hover:bg-[#ff2d55] disabled:opacity-40`;
   const pillSave = `${pillBase} bg-olive text-white hover:bg-olive-deep shadow-xs disabled:opacity-40`;
   const pillDone = `${pillBase} bg-olive/25 text-white/50`;
   const pillQueued = `${pillBase} bg-gold/25 text-gold/60`;
+  const pillNextDim = `${pillBase} bg-gold-deep/25 text-gold/60`;
+  const pillDead = `${pillBase} bg-white/[0.06] text-paper/40`;
 
   return (
-    <div className="space-y-2">
-      {hasArtifactEdited && (
-        <div className="flex justify-end">
-          <span className="px-2.5 py-1 rounded-full bg-gold/15 border border-gold/40 text-gold text-[11px] font-semibold">
-            수정본 반영됨
-          </span>
-        </div>
-      )}
+    // 하단 플로팅 액션 바: 하단 메뉴(--bottom-nav-h) 바로 위에 붙고, 상태와 무관하게 항상 렌더링된다.
+    <div className="fixed inset-x-0 bottom-[calc(var(--bottom-nav-h)+env(safe-area-inset-bottom))] z-40 flex h-[var(--action-bar-h)] items-center border-t border-white/10 bg-[#1c1710]/95 backdrop-blur">
+      <div className="max-w-5xl mx-auto w-full px-4">
+        {hasArtifactEdited && (
+          // 배지는 바 밖에 띄운다: 바 높이가 늘면 위쪽에 붙은 토스트와 겹친다.
+          <div className="absolute inset-x-0 bottom-full flex justify-end px-4 pb-1.5">
+            <span className="px-2.5 py-1 rounded-full bg-gold/15 border border-gold/40 text-gold text-[11px] font-semibold">
+              수정본 반영됨
+            </span>
+          </div>
+        )}
 
-      <div className="flex flex-nowrap items-stretch justify-end gap-2">
-        {isQueued ? (
-          <>
-            <button
-              type="button"
-              disabled={isDiscarding}
-              onClick={() => {
-                if (window.confirm('이 새벽작업 예약을 취소하시겠습니까?')) {
-                  onDiscardJob();
-                }
-              }}
-              className={pillDiscard}
-            >
-              <Trash2 className="w-4 h-4 shrink-0" />
-              <span className="truncate">예약 취소</span>
-            </button>
-            <button type="button" disabled className={pillQueued}>
-              <Moon className="w-4 h-4 shrink-0" />
-              <span className="truncate">예약됨</span>
-            </button>
-          </>
-        ) : (
-          <>
-            {canRunNextSteps && (
+        <div className="flex flex-nowrap items-stretch justify-end gap-2">
+          {isQueued ? (
+            <>
               <button
                 type="button"
-                disabled={isSubmittingDecision || isDiscarding}
-                onClick={onOpenNextSteps}
-                className={pillNext}
+                disabled={isDiscarding}
+                onClick={() => {
+                  if (window.confirm('이 새벽작업 예약을 취소하시겠습니까?')) {
+                    onDiscardJob();
+                  }
+                }}
+                className={pillDiscard}
               >
+                <Trash2 className="w-4 h-4 shrink-0" />
+                <span className="truncate">예약 취소</span>
+              </button>
+              <button type="button" disabled className={pillQueued}>
+                <Moon className="w-4 h-4 shrink-0" />
+                <span className="truncate">예약됨</span>
+              </button>
+            </>
+          ) : isRunning ? (
+            <button type="button" disabled className={pillQueued}>
+              <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
+              <span className="truncate">n8n 실행 중</span>
+            </button>
+          ) : /* 종단 상태(discarded/failed)는 아래 종단 상태 블록에서 비활성 버튼으로 렌더링 */ isDiscarded ||
+            isFailed ? null : (
+            <>
+              <button
+                type="button"
+                disabled={!canRunNextSteps || nextStepDisabled}
+                onClick={onOpenNextSteps}
+                className={canRunNextSteps && !isNextStepRunning ? pillNext : pillNextDim}
+              >
+                {isNextStepRunning ? (
+                  <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
+                ) : (
+                  <ChevronRight className="w-4 h-4 shrink-0" />
+                )}
+                <span className="truncate">
+                  {isNextStepRunning ? '단계 실행 중' : '다음 단계'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      isWaiting
+                        ? '이 컨텐츠를 버리시겠습니까?'
+                        : '저장된 컨텐츠를 버리시겠습니까?',
+                    )
+                  ) {
+                    if (isWaiting) {
+                      onDecision('discard');
+                    } else {
+                      onDiscardJob();
+                    }
+                  }
+                }}
+                className={pillDiscard}
+              >
+                <Trash2 className="w-4 h-4 shrink-0" />
+                <span className="truncate">버리기</span>
+              </button>
+
+              {isWaiting ? (
+                <button
+                  type="button"
+                  disabled={busy || !pendingCheckpoint?.available_actions.includes('approve')}
+                  onClick={() => onDecision('approve')}
+                  className={pillSave}
+                >
+                  {isSubmittingDecision ? (
+                    <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
+                  ) : (
+                    <Bookmark className="w-4 h-4 shrink-0" />
+                  )}
+                  <span className="truncate">{isSubmittingDecision ? '저장됨' : '저장하기'}</span>
+                </button>
+              ) : jobStatus === 'completed' ? (
+                <button type="button" disabled className={pillDone}>
+                  <Bookmark className="w-4 h-4 shrink-0 fill-current" />
+                  <span className="truncate">저장됨</span>
+                </button>
+              ) : (
+                <button type="button" disabled className={pillDead}>
+                  <Clock className="w-4 h-4 shrink-0" />
+                  <span className="truncate">검토 대기 중</span>
+                </button>
+              )}
+            </>
+          )}
+
+          {(isDiscarded || isFailed) && (
+            <>
+              <button type="button" disabled className={pillNextDim}>
                 <ChevronRight className="w-4 h-4 shrink-0" />
                 <span className="truncate">다음 단계</span>
               </button>
-            )}
-
-            <button
-              type="button"
-              disabled={isSubmittingDecision || isDiscarding}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    isWaiting
-                      ? '이 컨텐츠를 버리시겠습니까?'
-                      : '저장된 컨텐츠를 버리시겠습니까?',
-                  )
-                ) {
-                  if (isWaiting) {
-                    onDecision('discard');
-                  } else {
-                    onDiscardJob();
-                  }
-                }
-              }}
-              className={pillDiscard}
-            >
-              <Trash2 className="w-4 h-4 shrink-0" />
-              <span className="truncate">버리기</span>
-            </button>
-
-            {isWaiting ? (
-              <button
-                type="button"
-                disabled={isSubmittingDecision || !pendingCheckpoint?.available_actions.includes('approve')}
-                onClick={() => onDecision('approve')}
-                className={pillSave}
-              >
-                {isSubmittingDecision ? (
-                  <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
+              <button type="button" disabled className={pillDead}>
+                {isDiscarded ? (
+                  <Trash2 className="w-4 h-4 shrink-0" />
                 ) : (
-                  <Bookmark className="w-4 h-4 shrink-0" />
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
                 )}
-                <span className="truncate">{isSubmittingDecision ? '저장됨' : '저장하기'}</span>
+                <span className="truncate">{isDiscarded ? '버려짐' : '실패함'}</span>
               </button>
-            ) : (
-              <button type="button" disabled className={pillDone}>
-                <Bookmark className="w-4 h-4 shrink-0 fill-current" />
-                <span className="truncate">저장됨</span>
+              <button type="button" disabled className={pillDead}>
+                <Bookmark className="w-4 h-4 shrink-0" />
+                <span className="truncate">미저장</span>
               </button>
-            )}
-          </>
-        )}
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -170,6 +219,8 @@ interface NextStepsPanelProps {
   nextSteps: NextStepAction[];
   isWaiting: boolean;
   isTriggeringNextSteps: boolean;
+  /** 이미 실행된 다음 단계가 진행 중이면 재실행을 막는다. */
+  isNextStepRunning: boolean;
   onTriggerNextSteps: (payload: TriggerNextStepsInput) => void;
 }
 
@@ -177,6 +228,7 @@ export function NextStepsPanel({
   nextSteps,
   isWaiting,
   isTriggeringNextSteps,
+  isNextStepRunning,
   onTriggerNextSteps,
 }: NextStepsPanelProps) {
   const [selectedStepIds, setSelectedStepIds] = useState<string[]>([]);
@@ -184,6 +236,7 @@ export function NextStepsPanel({
   const [executionMode, setExecutionMode] = useState<ExecutionMode>('immediate');
   const [customWebhook, setCustomWebhook] = useState('');
   const [customLabel, setCustomLabel] = useState('');
+  const triggerDisabled = isTriggeringNextSteps || isNextStepRunning;
 
   const toggleStep = (id: string) => {
     setSelectedStepIds((prev) =>
@@ -193,14 +246,21 @@ export function NextStepsPanel({
 
   return (
     <div className="space-y-4">
+      {isNextStepRunning && (
+        <div className="px-3.5 py-2.5 rounded-lg bg-gold-tint border border-gold-line text-xs text-body flex items-center gap-2">
+          <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin text-gold-deep" />
+          이미 실행된 다음 단계가 진행 중입니다. 완료된 뒤에 다시 실행할 수 있습니다.
+        </div>
+      )}
+
       <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-soft/70 border border-line">
         <button
           type="button"
           onClick={() => setExecutionMode('immediate')}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
             executionMode === 'immediate'
-              ? 'bg-ink text-white'
-              : 'text-muted hover:text-ink'
+              ? 'bg-gold text-ink'
+              : 'text-muted hover:text-paper'
           }`}
         >
           <Zap className="w-3.5 h-3.5" />
@@ -211,8 +271,8 @@ export function NextStepsPanel({
           onClick={() => setExecutionMode('nightly')}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
             executionMode === 'nightly'
-              ? 'bg-gold-deep text-white'
-              : 'text-muted hover:text-ink'
+              ? 'bg-gold text-ink'
+              : 'text-muted hover:text-paper'
           }`}
         >
           <Moon className="w-3.5 h-3.5" />
@@ -221,7 +281,7 @@ export function NextStepsPanel({
       </div>
 
       <div className="rounded-lg border border-line bg-cream/70 p-3.5 space-y-2.5">
-        <label className="text-xs font-semibold text-charcoal">
+        <label className="text-xs font-semibold text-paper">
           실행 지침 (프롬프트 · 선택 입력)
         </label>
         <textarea
@@ -229,7 +289,7 @@ export function NextStepsPanel({
           value={instruction}
           onChange={(e) => setInstruction(e.target.value)}
           placeholder="예: 이 트렌드를 봉프로 말투로 3분 방송 대본으로 재구성해줘 / 또리 버전 춤 챌린지 제작안 만들어줘"
-          className="w-full rounded-lg border border-line-soft bg-white px-3 py-2 text-xs text-charcoal placeholder:text-faint focus:border-gold focus:outline-none"
+          className="w-full rounded-lg border border-line-soft bg-charcoal px-3 py-2 text-xs text-paper placeholder:text-faint focus:border-gold focus:outline-none"
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1.5">
@@ -238,7 +298,7 @@ export function NextStepsPanel({
                 key={chip}
                 type="button"
                 onClick={() => setInstruction(chip)}
-                className="px-2 py-1 rounded-md bg-white hover:bg-gold-tint border border-line hover:border-gold-line-strong text-[11px] text-muted hover:text-gold-deep transition-colors"
+                className="px-2 py-1 rounded-md bg-charcoal hover:bg-gold-tint border border-line hover:border-gold-line-strong text-[11px] text-muted hover:text-gold-deep transition-colors"
               >
                 {chip}
               </button>
@@ -246,7 +306,7 @@ export function NextStepsPanel({
           </div>
           <button
             type="button"
-            disabled={isTriggeringNextSteps || !instruction.trim()}
+            disabled={triggerDisabled || !instruction.trim()}
             onClick={() => {
               onTriggerNextSteps(
                 buildAutoRouteNextStepPayload({
@@ -257,7 +317,7 @@ export function NextStepsPanel({
               );
               setInstruction('');
             }}
-            className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-gold-tint text-gold-deep border border-gold-line-strong disabled:opacity-40 text-xs font-semibold transition-colors"
+            className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-charcoal hover:bg-gold-tint text-gold-deep border border-gold-line-strong disabled:opacity-40 text-xs font-semibold transition-colors"
           >
             {executionMode === 'nightly' ? (
               <Moon className="w-3.5 h-3.5" />
@@ -274,14 +334,14 @@ export function NextStepsPanel({
       {nextSteps.length === 1 && nextSteps[0] && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-lg border border-gold-line bg-gold-tint/40">
           <div className="min-w-0">
-            <div className="text-sm font-bold text-ink">{nextSteps[0].label}</div>
+            <div className="text-sm font-bold text-paper">{nextSteps[0].label}</div>
             {nextSteps[0].description && (
               <div className="text-xs text-muted mt-0.5">{nextSteps[0].description}</div>
             )}
           </div>
           <button
             type="button"
-            disabled={isTriggeringNextSteps}
+            disabled={triggerDisabled}
             onClick={() => {
               onTriggerNextSteps({
                 action_ids: [nextSteps[0].id],
@@ -293,7 +353,7 @@ export function NextStepsPanel({
             }}
             className={`shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg disabled:opacity-50 text-sm font-semibold transition-colors ${
               executionMode === 'nightly'
-                ? 'bg-gold-deep hover:bg-ink text-white'
+                ? 'bg-gold hover:bg-gold-line-strong text-paper'
                 : isWaiting
                   ? BUTTON_SECONDARY
                   : BUTTON_PRIMARY
@@ -335,14 +395,14 @@ export function NextStepsPanel({
                     <span
                       className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
                         selected
-                          ? 'bg-ink border-ink text-white'
-                          : 'border-line-soft bg-white'
+                          ? 'bg-gold border-gold text-paper'
+                          : 'border-line-soft bg-charcoal'
                       }`}
                     >
                       {selected && <Check className="w-3 h-3" />}
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-sm font-semibold text-ink">
+                      <span className="block text-sm font-semibold text-paper">
                         {step.label}
                       </span>
                       {step.description && (
@@ -355,7 +415,7 @@ export function NextStepsPanel({
 
                   <button
                     type="button"
-                    disabled={isTriggeringNextSteps}
+                    disabled={triggerDisabled}
                     onClick={() => {
                       onTriggerNextSteps({
                         action_ids: [step.id],
@@ -365,7 +425,7 @@ export function NextStepsPanel({
                       });
                       setInstruction('');
                     }}
-                    className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-gold-tint text-gold-deep border border-gold-line-strong disabled:opacity-50 text-xs font-semibold transition-colors"
+                    className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-charcoal hover:bg-gold-tint text-gold-deep border border-gold-line-strong disabled:opacity-50 text-xs font-semibold transition-colors"
                   >
                     {executionMode === 'nightly' ? '예약' : '실행'}
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -379,7 +439,7 @@ export function NextStepsPanel({
             <div className="flex justify-end">
               <button
                 type="button"
-                disabled={isTriggeringNextSteps}
+                disabled={triggerDisabled}
                 onClick={() => {
                   onTriggerNextSteps({
                     action_ids: selectedStepIds,
@@ -392,7 +452,7 @@ export function NextStepsPanel({
                 }}
                 className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg disabled:opacity-50 text-xs font-semibold transition-colors ${
                   executionMode === 'nightly'
-                    ? 'bg-gold-deep hover:bg-ink text-white'
+                    ? 'bg-gold hover:bg-gold-line-strong text-paper'
                     : isWaiting
                       ? BUTTON_SECONDARY
                       : BUTTON_PRIMARY
@@ -413,7 +473,7 @@ export function NextStepsPanel({
       )}
 
       <details className="group pt-3 border-t border-soft">
-        <summary className="cursor-pointer list-none flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-charcoal transition-colors [&::-webkit-details-marker]:hidden">
+        <summary className="cursor-pointer list-none flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-paper transition-colors [&::-webkit-details-marker]:hidden">
           <ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" />
           직접 n8n Webhook URL로 다음 단계 실행
         </summary>
@@ -434,7 +494,7 @@ export function NextStepsPanel({
           />
           <button
             type="button"
-            disabled={isTriggeringNextSteps || !customWebhook.trim()}
+            disabled={triggerDisabled || !customWebhook.trim()}
             onClick={() => {
               onTriggerNextSteps({
                 label: customLabel.trim() || '다음 단계',
@@ -447,7 +507,7 @@ export function NextStepsPanel({
               setCustomLabel('');
               setInstruction('');
             }}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-gold-tint text-gold-deep border border-gold-line-strong disabled:opacity-40 text-xs font-semibold"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-charcoal hover:bg-gold-tint text-gold-deep border border-gold-line-strong disabled:opacity-40 text-xs font-semibold"
           >
             {executionMode === 'nightly' ? (
               <Moon className="w-3.5 h-3.5" />

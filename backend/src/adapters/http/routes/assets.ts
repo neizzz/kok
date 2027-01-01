@@ -87,6 +87,7 @@ export function registerAssetRoutes(app: FastifyInstance, deps: AssetRoutesDeps)
       tags: body.tags,
       projectKey: body.project_key,
       clearPersonaSlots: body.clear_persona_slots,
+      promptContent: body.prompt_content,
     });
     return presentAsset(asset);
   });

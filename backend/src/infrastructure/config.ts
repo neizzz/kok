@@ -10,6 +10,8 @@ export interface AppConfig {
   corsOrigins: string[];
   assetStorageDir: string;
   assetSourceBaseUrls: string[];
+  holoboxApiBaseUrl: string;
+  holoboxApiToken: string;
   settingsDefaults: RuntimeSettingsDefaults;
   zeroTrust: ZeroTrustConfig;
 }
@@ -57,6 +59,8 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     corsOrigins,
     assetStorageDir: env.ASSET_STORAGE_DIR || './data/assets',
     assetSourceBaseUrls,
+    holoboxApiBaseUrl: (env.HOLOBOX_API_BASE_URL || 'http://host.docker.internal:4100').trim(),
+    holoboxApiToken: (env.HOLOBOX_API_TOKEN || '').trim(),
     settingsDefaults: {
       n8nBaseUrl: env.N8N_BASE_URL || 'http://localhost:5678',
       n8nPublicUrl: env.N8N_PUBLIC_URL || 'http://localhost:5678',

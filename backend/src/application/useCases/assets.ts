@@ -1,14 +1,18 @@
 import {
   ContentAsset,
   type AssetKind,
+  type BackdropAssetData,
   type CameraDirectionAssetData,
   type ContentAssetData,
   type GenericAssetData,
   type HoloboxBaseTheme,
   type PersonaProfileAssetData,
   type PersonaVoiceMeta,
+  type PromptAssetData,
   type ShortsRigAssetData,
   type StoredMediaFile,
+  type VoiceAssetData,
+  type VrmAssetData,
 } from '../../domain/entities/asset.js';
 import { NotFoundError } from '../../domain/errors.js';
 import type {
@@ -63,6 +67,37 @@ export interface CameraDirectionAssetInput {
   cueCount?: number;
 }
 
+export interface VrmAssetInput {
+  file?: MediaSourceInput | null;
+  previewImage?: MediaSourceInput | null;
+  personaId?: string | null;
+  personaName?: string | null;
+  baseTheme?: HoloboxBaseTheme | null;
+  expressionsCount?: number | null;
+  springBonesCount?: number | null;
+}
+
+export interface VoiceAssetInput {
+  file?: MediaSourceInput | null;
+  voiceMeta?: PersonaVoiceMeta | null;
+  personaId?: string | null;
+  personaName?: string | null;
+}
+
+export interface PromptAssetInput {
+  content: string;
+  personaId?: string | null;
+  personaName?: string | null;
+  baseTheme?: HoloboxBaseTheme | null;
+  traits?: Record<string, unknown> | null;
+}
+
+export interface BackdropAssetInput {
+  file?: MediaSourceInput | null;
+  baseTheme?: HoloboxBaseTheme | null;
+  stageSpec?: Record<string, unknown> | null;
+}
+
 export interface GenericAssetInput {
   files?: MediaSourceInput[];
   body?: string;
@@ -78,7 +113,11 @@ export interface CreateAssetInput {
   thumbnailUrl?: string | null;
   sourceJobId?: string | null;
   persona?: PersonaAssetInput | null;
+  vrm?: VrmAssetInput | null;
+  voice?: VoiceAssetInput | null;
+  prompt?: PromptAssetInput | null;
   rig?: ShortsRigAssetInput | null;
+  backdrop?: BackdropAssetInput | null;
   camera?: CameraDirectionAssetInput | null;
   generic?: GenericAssetInput | null;
 }
@@ -106,6 +145,7 @@ export interface UpdateAssetInput {
   tags?: string[];
   projectKey?: string;
   clearPersonaSlots?: Array<'vrm' | 'voice' | 'illustration'>;
+  promptContent?: string;
 }
 
 export class AssetUseCases {
@@ -211,6 +251,51 @@ export class AssetUseCases {
         notes: p.notes ?? '',
       };
       data.persona = personaData;
+    } else if (input.kind === 'vrm') {
+      const v = input.vrm ?? {};
+      const [file, previewImage] = await Promise.all([
+        this.mirrorOptional(id, 'vrm', v.file, 'model/gltf-binary'),
+        this.mirrorOptional(id, 'preview', v.previewImage, 'image/png'),
+      ]);
+      const vrmData: VrmAssetData = {
+        file,
+        previewImage,
+        personaId: v.personaId ?? null,
+        personaName: v.personaName ?? null,
+        baseTheme: v.baseTheme ?? null,
+        expressionsCount: v.expressionsCount ?? null,
+        springBonesCount: v.springBonesCount ?? null,
+      };
+      data.vrm = vrmData;
+    } else if (input.kind === 'voice') {
+      const vo = input.voice ?? {};
+      const file = await this.mirrorOptional(id, 'voice', vo.file, 'audio/wav');
+      const voiceData: VoiceAssetData = {
+        file,
+        voiceMeta: vo.voiceMeta ?? null,
+        personaId: vo.personaId ?? null,
+        personaName: vo.personaName ?? null,
+      };
+      data.voice = voiceData;
+    } else if (input.kind === 'prompt') {
+      const pr = input.prompt ?? { content: '' };
+      const promptData: PromptAssetData = {
+        content: (pr.content ?? '').trim(),
+        personaId: pr.personaId ?? null,
+        personaName: pr.personaName ?? null,
+        baseTheme: pr.baseTheme ?? null,
+        traits: pr.traits ?? null,
+      };
+      data.prompt = promptData;
+    } else if (input.kind === 'backdrop') {
+      const bd = input.backdrop ?? {};
+      const file = await this.mirrorOptional(id, 'backdrop', bd.file, 'image/png');
+      const backdropData: BackdropAssetData = {
+        file,
+        baseTheme: bd.baseTheme ?? null,
+        stageSpec: bd.stageSpec ?? null,
+      };
+      data.backdrop = backdropData;
     } else if (input.kind === 'shorts_rig') {
       const r = input.rig ?? {};
       const [vrma, bvh, audio, video, rigData, thumbnail] = await Promise.all([
@@ -355,6 +440,16 @@ export class AssetUseCases {
       nextData = {
         ...existing.data,
         persona: currentPersona,
+      };
+    }
+
+    if (existing.kind === 'prompt' && input.promptContent !== undefined) {
+      nextData = {
+        ...(nextData ?? existing.data),
+        prompt: {
+          ...(existing.data.prompt ?? { content: '' }),
+          content: input.promptContent.trim(),
+        },
       };
     }
 

@@ -227,13 +227,11 @@ export function SettingsPage() {
   const handleCheckUpdate = async () => {
     setIsCheckingUpdate(true);
     try {
-      const outcome = await pwa.checkForUpdate();
-      if (outcome === 'updated') {
-        notifier.success('새 버전이 준비되었습니다. 적용 버튼을 눌러 업데이트하세요.');
-      } else if (outcome === 'up-to-date') {
-        notifier.info(`현재 최신 버전(${versionLabel})을 사용 중입니다.`);
+      const hasUpdate = await pwa.checkForUpdate();
+      if (hasUpdate) {
+        notifier.success('새 버전이 준비되었습니다. 설치를 눌러 업데이트하세요.');
       } else {
-        notifier.info('현재 환경에서는 자동 업데이트 확인을 지원하지 않습니다.');
+        notifier.info(`현재 최신 버전(${versionLabel})을 사용 중입니다.`);
       }
     } finally {
       setIsCheckingUpdate(false);
@@ -256,7 +254,7 @@ export function SettingsPage() {
         {icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold text-ink">{label}</span>
+        <span className="block text-sm font-semibold text-paper">{label}</span>
         <span className="block text-xs text-muted mt-0.5 truncate">{sub}</span>
       </span>
       {trailing}
@@ -267,17 +265,17 @@ export function SettingsPage() {
   return (
     <>
       <div className="max-w-3xl mx-auto space-y-3">
-        <section className="rounded-lg border border-line bg-white p-4 sm:p-5 space-y-4 shadow-xs">
+        <section className="rounded-lg border border-line bg-charcoal p-4 sm:p-5 space-y-4 shadow-xs">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-ink flex items-center gap-1.5">
+              <h2 className="text-base font-bold text-paper flex items-center gap-1.5">
                 <Smartphone className="w-4 h-4 text-gold-deep" />
                 앱 설치 및 정보
                 <InfoHint text="iOS Safari: 공유 → 홈 화면에 추가. 기타 브라우저: 메뉴 → 앱 설치. 자동 설치 배너는 HTTPS 환경에서만 활성화됩니다." />
               </h2>
             </div>
             <span className="shrink-0 inline-flex items-center gap-1.5">
-              <span className="inline-flex items-center px-2 py-0.5 rounded bg-soft text-charcoal text-[11px] font-mono font-semibold">
+              <span className="inline-flex items-center px-2 py-0.5 rounded bg-soft text-paper text-[11px] font-mono font-semibold">
                 {versionLabel}
               </span>
             </span>
@@ -295,47 +293,53 @@ export function SettingsPage() {
               <button
                 type="button"
                 onClick={() => void handleInstallPwa()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white hover:bg-gold-tint text-gold-deep border border-gold-line-strong text-sm font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-charcoal hover:bg-gold-tint text-gold-deep border border-gold-line-strong text-sm font-semibold transition-colors"
               >
                 <Download className="w-4 h-4" />
                 앱으로 설치하기
               </button>
             ) : null}
 
-            {pwaState.swSupported && (
-              <button
-                type="button"
-                disabled={isCheckingUpdate}
-                onClick={() => void handleCheckUpdate()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-cream border border-line-soft text-body text-xs font-medium disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
-                업데이트 확인
-              </button>
-            )}
+            {/* 버전 프로브는 빌드 산출물이 돌아가는 곳(배포/컨테이너)에서만 의미 있다. 개발 서버에선 이 버튼을 숨긴다. */}
+            {pwaState.updateCheckAvailable ? (
+              <>
+                <button
+                  type="button"
+                  disabled={isCheckingUpdate}
+                  onClick={() => void handleCheckUpdate()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-charcoal hover:bg-cream border border-line-soft text-body text-xs font-medium disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
+                  업데이트 확인
+                </button>
 
-            <button
-              type="button"
-              disabled={!pwaState.hasUpdate}
-              onClick={() => pwa.applyUpdate()}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
-                pwaState.hasUpdate
-                  ? 'bg-gold-deep hover:bg-ink text-white'
-                  : 'bg-olive-tint text-olive border border-olive-line cursor-default'
-              }`}
-            >
-              {pwaState.hasUpdate ? (
-                <Download className="w-3.5 h-3.5" />
-              ) : (
-                <Check className="w-3.5 h-3.5" />
-              )}
-              {pwaState.hasUpdate ? '새 버전 설치' : '설치됨'}
-            </button>
+                {/* min-w 로 두 상태('새 버전 설치'/'설치됨')의 폭을 고정해 상태 전환 시 흔들리지 않게 한다 */}
+                <button
+                  type="button"
+                  disabled={!pwaState.hasUpdate}
+                  onClick={() => pwa.applyUpdate()}
+                  className={`inline-flex min-w-[7.5rem] items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                    pwaState.hasUpdate
+                      ? 'bg-gold hover:bg-gold-line-strong text-paper'
+                      : 'bg-olive-tint text-olive border border-olive-line cursor-default'
+                  }`}
+                >
+                  {pwaState.hasUpdate ? (
+                    <Download className="w-3.5 h-3.5" />
+                  ) : (
+                    <Check className="w-3.5 h-3.5" />
+                  )}
+                  {pwaState.hasUpdate ? '새 버전 설치' : '설치됨'}
+                </button>
+              </>
+            ) : (
+              <span className="text-[11px] text-muted">개발 서버 · 자동 업데이트 대상 아님</span>
+            )}
           </div>
 
         </section>
 
-        <div className="rounded-lg border border-line bg-white divide-y divide-line overflow-hidden shadow-xs">
+        <div className="rounded-lg border border-line bg-charcoal divide-y divide-line overflow-hidden shadow-xs">
           {menuRow(
             'n8n',
             <Plug className="w-4 h-4 text-gold-deep" />,
@@ -413,7 +417,7 @@ export function SettingsPage() {
                 type="button"
                 disabled={saveMut.isPending}
                 onClick={() => saveMut.mutate()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-ink hover:bg-brick disabled:opacity-50 text-paper text-sm font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gold hover:bg-gold-line-strong disabled:opacity-50 text-paper text-sm font-semibold shadow-[0_0_16px_rgba(0,229,255,0.3)] transition-colors"
               >
                 <Save className="w-4 h-4" />
                 설정 저장
@@ -423,7 +427,7 @@ export function SettingsPage() {
                 type="button"
                 disabled={testMut.isPending}
                 onClick={() => testMut.mutate()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white hover:bg-cream border border-line-soft text-body text-sm font-medium"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-charcoal hover:bg-cream border border-line-soft text-body text-sm font-medium"
               >
                 <Plug className="w-4 h-4" />
                 n8n 연결 테스트
@@ -434,7 +438,7 @@ export function SettingsPage() {
                   href={useCases.settings.resolveExternalUrl(n8nPublicUrl.trim())}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white hover:bg-cream text-body border border-line-soft text-sm font-semibold sm:ml-auto"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-charcoal hover:bg-cream text-body border border-line-soft text-sm font-semibold sm:ml-auto"
                 >
                   n8n 에디터 열기
                   <ExternalLink className="w-4 h-4" />
@@ -485,13 +489,13 @@ export function SettingsPage() {
                 onChange={(e) => setPairingLabel(e.target.value)}
                 placeholder="메모 (선택, 예: 내 갤럭시)"
                 maxLength={80}
-                className="flex-1 min-w-0 rounded-lg border border-line-soft px-3 py-2 text-xs text-charcoal focus:border-gold focus:outline-none"
+                className="flex-1 min-w-0 rounded-lg border border-line-soft px-3 py-2 text-xs text-paper focus:border-gold focus:outline-none"
               />
               <button
                 type="button"
                 disabled={pairingMut.isPending}
                 onClick={() => pairingMut.mutate()}
-                className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-gold-tint text-gold-deep border border-gold-line-strong disabled:opacity-40 text-xs font-semibold transition-colors"
+                className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-charcoal hover:bg-gold-tint text-gold-deep border border-gold-line-strong disabled:opacity-40 text-xs font-semibold transition-colors"
               >
                 <KeyRound className="w-3.5 h-3.5" />
                 코드 발급
@@ -514,7 +518,7 @@ export function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => void handleCopyPairingCode()}
-                  className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-gold-line-strong bg-white text-gold-deep text-xs font-semibold transition-colors"
+                  className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-gold-line-strong bg-charcoal text-gold-deep text-xs font-semibold transition-colors"
                 >
                   {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   {copiedCode ? '복사됨' : '복사'}
@@ -531,7 +535,7 @@ export function SettingsPage() {
                   type="button"
                   disabled={logoutMut.isPending}
                   onClick={() => logoutMut.mutate()}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-line bg-white hover:bg-cream text-[11px] font-semibold text-muted transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-line bg-charcoal hover:bg-cream text-[11px] font-semibold text-muted transition-colors"
                 >
                   <LogOut className="w-3 h-3" />
                   세션 잠그기
@@ -549,7 +553,7 @@ export function SettingsPage() {
                   <div key={device.id} className="py-3 flex items-center justify-between gap-3">
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs font-bold text-ink truncate">{device.name}</span>
+                        <span className="text-xs font-bold text-paper truncate">{device.name}</span>
                         {device.is_current && (
                           <span className="px-1.5 py-0.5 rounded bg-olive-tint border border-olive-line text-[10px] font-semibold text-olive">
                             현재 기기
@@ -574,7 +578,7 @@ export function SettingsPage() {
                           revokeMut.mutate(device);
                         }
                       }}
-                      className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-clay-line bg-white hover:bg-clay-tint text-clay text-xs font-semibold disabled:opacity-40 transition-colors"
+                      className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-clay-line bg-charcoal hover:bg-clay-tint text-clay text-xs font-semibold disabled:opacity-40 transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       차단

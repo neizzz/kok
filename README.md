@@ -81,8 +81,8 @@ docker compose up --build -d
 
 - **실패 보고 분기**: 치명적 노드(`httpRequest`·`code`)는 `onError: continueErrorOutput` → `Collect Failure Detail` → `Has Job ID?` → `Report Failure to Kok` 순으로 `/api/webhooks/n8n/error`를 호출합니다. `job_id`가 없는 수동·예약 실행은 보고하지 않고 끝냅니다.
 - **파이프라인 상세 사유 전달**: 춤 추출(`/api/video-to-vrma`)·쇼츠 리깅(`/api/shorts-rig`) 노드는 `neverError`를 켜고 `Detect Pipeline Failure` 가드로 파이프라인이 준 `detail` 원문을 Kok에 보냅니다. 가드를 통과한 응답만 다음 노드로 이어집니다.
-- **춤 작업 직렬 대기**: Holobox Studio는 춤 추출을 동시 1개만 처리하고 그때 409를 돌려보냅니다. VRM 파이프라인(`:8190`)이 슬롯이 빌 때까지 대기했다가 재시도하므로(`DANCE_QUEUE_WAIT_SEC` 기본 1200초, `DANCE_QUEUE_POLL_SEC` 기본 10초), 후속 단계를 연타해도 순차 처리됩니다.
-- **타임아웃 정렬**: 파이프라인 대기·폴링(기본 1200초 + 1800초)보다 n8n 노드 `timeout`을 크게 잡아 n8n이 먼저 연결을 끊지 않습니다(춤 추출 노드 3,300,000ms).
+- **춤 작업 직렬 대기**: Holobox Studio는 춤 추출을 동시 1개만 처리하고 그때 409를 돌려보냅니다. VRM 파이프라인(`:8190`)이 슬롯이 빌 때까지 **무한 대기**했다가 재시도하므로(`DANCE_QUEUE_WAIT_SEC=0` 기본, 재시도 간격 `DANCE_QUEUE_POLL_SEC` 기본 20초) 후속 단계를 연타해도 순차 처리됩니다. 숫자를 주면 그 시간까지만 기다리고 실패합니다.
+- **무한 대기 안전망**: 무한 대기여도 Studio가 자체 제한(`DANCE_CAPTURE_TIMEOUT_SEC` 기본 45분)으로 추출을 종료시키고, 파이프라인 폴링 예산(`DANCE_POLL_TIMEOUT_SEC=0` 기본=무제한)이 먼저 바닥나지 않으므로 Studio가 기록한 실패 사유(중단 시각·진행률 포함)가 Kok까지 그대로 전달됩니다. n8n HTTP 노드의 `timeout`을 0으로 두면 **n8n이 5분으로 되돌리므로** 춤 추출 노드는 `86400000`(24시간)로 둡니다.
 
 템플릿을 고쳤을 때 배포는 n8n CLI로 합니다(import 시 자동 비활성화되므로 publish까지 묶어서 실행합니다). 파일에 `id`가 없는 `[Starter]` 템플릿은 새 워크플로로 추가되니 배포 대상에서 제외하세요.
 

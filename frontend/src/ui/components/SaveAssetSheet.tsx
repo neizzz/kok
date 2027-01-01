@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Box,
   Camera,
   Check,
   FileArchive,
+  FileText,
   GitMerge,
   HardDriveDownload,
   Image as ImageIcon,
@@ -40,7 +42,11 @@ interface SaveAssetSheetProps {
 
 const KIND_ICONS: Record<AssetKind, typeof User> = {
   persona_profile: User,
+  vrm: Box,
+  voice: Mic,
+  prompt: FileText,
   shorts_rig: Music,
+  backdrop: ImageIcon,
   camera_direction: Camera,
   other: FileArchive,
 };
@@ -97,9 +103,11 @@ export function SaveAssetSheet({
   });
 
   const [projectKey, setProjectKey] = useState('holobox');
+  const [selectedKind, setSelectedKind] = useState<AssetKind>('other');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [tagsText, setTagsText] = useState('');
+  const [promptContent, setPromptContent] = useState('');
 
   // Persona-specific state
   const [personaSaveMode, setPersonaSaveMode] = useState<'create' | 'merge'>('create');
@@ -123,7 +131,7 @@ export function SaveAssetSheet({
   const [includeBackdrop, setIncludeBackdrop] = useState(true);
   const [cameraBaseTheme, setCameraBaseTheme] = useState<HoloboxPersonaId>('vivi');
 
-  const kind: AssetKind = draft?.suggestedKind ?? 'other';
+  const kind: AssetKind = selectedKind;
 
   const { data: existingPersonas = [] } = useQuery({
     queryKey: ['assets', projectKey, 'persona_profile'],
@@ -135,9 +143,11 @@ export function SaveAssetSheet({
   useEffect(() => {
     if (!open || !draft) return;
     setProjectKey(draft.suggestedProjectKey);
+    setSelectedKind(draft.suggestedKind);
     setName(draft.name);
     setDescription(draft.description);
     setTagsText(draft.tags.join(', '));
+    setPromptContent(draft.prompt.content);
     setPersonaSaveMode('create');
     setMergeTargetId('');
     setPersonaBaseTheme(draft.persona.baseTheme);
@@ -276,6 +286,80 @@ export function SaveAssetSheet({
       return;
     }
 
+    if (kind === 'vrm') {
+      createMut.mutate({
+        project_key: projectKey,
+        kind: 'vrm',
+        name: name.trim() || draft.name,
+        description: description.trim(),
+        tags: parsedTags,
+        source_job_id: job.id,
+        vrm: {
+          file: draft.vrm.file,
+          preview_image: draft.vrm.previewImage,
+          persona_id: draft.vrm.personaId,
+          persona_name: draft.vrm.personaName || name.trim() || null,
+          base_theme: personaBaseTheme,
+          expressions_count: draft.vrm.expressionsCount,
+          spring_bones_count: draft.vrm.springBonesCount,
+        },
+      });
+      return;
+    }
+
+    if (kind === 'voice') {
+      createMut.mutate({
+        project_key: projectKey,
+        kind: 'voice',
+        name: name.trim() || draft.name,
+        description: description.trim(),
+        tags: parsedTags,
+        source_job_id: job.id,
+        voice: {
+          file: draft.voice.file,
+          voice_meta: draft.voice.voiceMeta,
+          persona_id: draft.voice.personaId,
+          persona_name: draft.voice.personaName || name.trim() || null,
+        },
+      });
+      return;
+    }
+
+    if (kind === 'prompt') {
+      createMut.mutate({
+        project_key: projectKey,
+        kind: 'prompt',
+        name: name.trim() || draft.name,
+        description: description.trim(),
+        tags: parsedTags,
+        source_job_id: job.id,
+        prompt: {
+          content: promptContent.trim(),
+          persona_id: draft.prompt.personaId,
+          persona_name: draft.prompt.personaName || name.trim() || null,
+          base_theme: personaBaseTheme,
+        },
+      });
+      return;
+    }
+
+    if (kind === 'backdrop') {
+      createMut.mutate({
+        project_key: projectKey,
+        kind: 'backdrop',
+        name: name.trim() || draft.name,
+        description: description.trim(),
+        tags: parsedTags,
+        source_job_id: job.id,
+        backdrop: {
+          file: draft.backdrop.file,
+          base_theme: cameraBaseTheme,
+          stage_spec: draft.backdrop.stageSpec,
+        },
+      });
+      return;
+    }
+
     if (kind === 'shorts_rig') {
       createMut.mutate({
         project_key: projectKey,
@@ -358,30 +442,51 @@ export function SaveAssetSheet({
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Auto-classified asset type + project */}
-          <div className="flex items-center justify-between gap-2 flex-wrap rounded-lg border border-gold-line bg-gold-tint/50 px-3 py-2.5">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-white border border-gold-line text-gold-deep shrink-0">
-                <KindIcon className="w-3.5 h-3.5" />
-              </span>
-              <div className="min-w-0">
-                <div className="text-[10px] font-semibold text-gold-deep">자동 분류된 에셋 타입</div>
-                <div className="text-xs font-bold text-ink">{ASSET_KIND_LABELS[kind].label}</div>
+          {/* Selectable asset type + project */}
+          <div className="space-y-2.5 rounded-lg border border-gold-line bg-gold-tint/50 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-charcoal border border-gold-line text-gold-deep shrink-0">
+                  <KindIcon className="w-3.5 h-3.5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[10px] font-semibold text-gold-deep">저장할 에셋 타입</div>
+                  <div className="text-xs font-bold text-paper">{ASSET_KIND_LABELS[kind].label}</div>
+                </div>
               </div>
+
+              <select
+                aria-label="대상 프로젝트"
+                value={projectKey}
+                onChange={(e) => setProjectKey(e.target.value)}
+                className="rounded-md border border-line-soft bg-charcoal px-2.5 py-1.5 text-xs font-semibold text-paper focus:border-gold focus:outline-none"
+              >
+                {projectOptions.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <select
-              aria-label="대상 프로젝트"
-              value={projectKey}
-              onChange={(e) => setProjectKey(e.target.value)}
-              className="rounded-md border border-line-soft bg-white px-2.5 py-1.5 text-xs font-semibold text-ink focus:border-gold focus:outline-none"
-            >
-              {projectOptions.map((opt) => (
-                <option key={opt.key} value={opt.key}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+            {draft.availableKinds.length > 1 && (
+              <div className="flex items-center gap-1 flex-wrap pt-1 border-t border-gold-line/60">
+                {draft.availableKinds.map((candidate) => (
+                  <button
+                    key={candidate}
+                    type="button"
+                    onClick={() => setSelectedKind(candidate)}
+                    className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors ${
+                      selectedKind === candidate
+                        ? 'bg-gold text-ink'
+                        : 'bg-white/80 text-paper hover:bg-charcoal border border-line'
+                    }`}
+                  >
+                    {ASSET_KIND_LABELS[candidate].shortLabel}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Persona Create vs Merge */}
@@ -393,8 +498,8 @@ export function SaveAssetSheet({
                   onClick={() => setPersonaSaveMode('create')}
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
                     personaSaveMode === 'create'
-                      ? 'bg-ink text-white'
-                      : 'text-muted hover:text-ink'
+                      ? 'bg-gold text-ink'
+                      : 'text-muted hover:text-paper'
                   }`}
                 >
                   <Plus className="w-3 h-3" />
@@ -405,8 +510,8 @@ export function SaveAssetSheet({
                   onClick={() => setPersonaSaveMode('merge')}
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
                     personaSaveMode === 'merge'
-                      ? 'bg-gold-deep text-white'
-                      : 'text-muted hover:text-ink'
+                      ? 'bg-gold text-ink'
+                      : 'text-muted hover:text-paper'
                   }`}
                 >
                   <GitMerge className="w-3 h-3" />
@@ -427,7 +532,7 @@ export function SaveAssetSheet({
                         className={`w-full flex items-center gap-2.5 p-2 rounded-lg border text-left transition-colors ${
                           selected
                             ? 'border-gold-deep bg-gold-tint/70'
-                            : 'border-line bg-white hover:border-line-soft'
+                            : 'border-line bg-charcoal hover:border-line-soft'
                         }`}
                       >
                         {p.thumbnail_url ? (
@@ -442,7 +547,7 @@ export function SaveAssetSheet({
                           </div>
                         )}
                         <div className="min-w-0 flex-1">
-                          <div className="text-xs font-bold text-ink truncate">{p.name}</div>
+                          <div className="text-xs font-bold text-paper truncate">{p.name}</div>
                           <div className="flex items-center gap-1 mt-0.5 flex-wrap">
                             <span
                               className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
@@ -480,19 +585,19 @@ export function SaveAssetSheet({
           {(kind !== 'persona_profile' || personaSaveMode === 'create') && (
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-charcoal mb-1">에셋명</label>
+                <label className="block text-xs font-semibold text-paper mb-1">에셋명</label>
                 <input
                   type="text"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="자동 입력된 에셋명을 수정할 수 있습니다"
-                  className="w-full rounded-lg border border-line-soft bg-white px-3 py-2 text-xs text-ink focus:border-gold focus:outline-none"
+                  className="w-full rounded-lg border border-line-soft bg-charcoal px-3 py-2 text-xs text-paper focus:border-gold focus:outline-none"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-xs font-semibold text-charcoal mb-1">
+                  <label className="block text-xs font-semibold text-paper mb-1">
                     태그 (쉼표 구분)
                   </label>
                   <input
@@ -500,11 +605,11 @@ export function SaveAssetSheet({
                     value={tagsText}
                     onChange={(e) => setTagsText(e.target.value)}
                     placeholder="Holobox, 댄스, 비비"
-                    className="w-full rounded-lg border border-line-soft bg-white px-3 py-2 text-xs text-ink focus:border-gold focus:outline-none"
+                    className="w-full rounded-lg border border-line-soft bg-charcoal px-3 py-2 text-xs text-paper focus:border-gold focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-charcoal mb-1">
+                  <label className="block text-xs font-semibold text-paper mb-1">
                     메모 (선택)
                   </label>
                   <input
@@ -512,7 +617,7 @@ export function SaveAssetSheet({
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="간단한 설명"
-                    className="w-full rounded-lg border border-line-soft bg-white px-3 py-2 text-xs text-ink focus:border-gold focus:outline-none"
+                    className="w-full rounded-lg border border-line-soft bg-charcoal px-3 py-2 text-xs text-paper focus:border-gold focus:outline-none"
                   />
                 </div>
               </div>
@@ -523,12 +628,12 @@ export function SaveAssetSheet({
           {kind === 'persona_profile' && (
             <div className="rounded-lg border border-line bg-cream/50 p-3 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-ink">감지된 페르소나 구성 요소</span>
+                <span className="text-xs font-bold text-paper">감지된 페르소나 구성 요소</span>
                 <select
                   aria-label="기본 무대 테마"
                   value={personaBaseTheme}
                   onChange={(e) => setPersonaBaseTheme(e.target.value as HoloboxPersonaId)}
-                  className="rounded border border-line bg-white px-2 py-1 text-[11px] font-medium text-charcoal"
+                  className="rounded border border-line bg-charcoal px-2 py-1 text-[11px] font-medium text-paper"
                 >
                   {THEME_OPTIONS.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -548,7 +653,7 @@ export function SaveAssetSheet({
                     className="rounded border-line"
                   />
                   <Sparkles className="w-3.5 h-3.5 text-gold-deep shrink-0" />
-                  <span className={draft.persona.vrm ? 'text-ink font-medium' : 'text-faint'}>
+                  <span className={draft.persona.vrm ? 'text-paper font-medium' : 'text-faint'}>
                     VRM 아바타 {draft.persona.vrm ? '(감지됨)' : '(없음)'}
                   </span>
                 </label>
@@ -562,7 +667,7 @@ export function SaveAssetSheet({
                     className="rounded border-line"
                   />
                   <Mic className="w-3.5 h-3.5 text-teal shrink-0" />
-                  <span className={draft.persona.voice ? 'text-ink font-medium' : 'text-faint'}>
+                  <span className={draft.persona.voice ? 'text-paper font-medium' : 'text-faint'}>
                     음성 샘플
                     {draft.persona.voice
                       ? draft.persona.voiceMeta?.voice
@@ -583,7 +688,7 @@ export function SaveAssetSheet({
                   <ImageIcon className="w-3.5 h-3.5 text-olive shrink-0" />
                   <span
                     className={
-                      draft.persona.illustrations.length > 0 ? 'text-ink font-medium' : 'text-faint'
+                      draft.persona.illustrations.length > 0 ? 'text-paper font-medium' : 'text-faint'
                     }
                   >
                     일러스트{' '}
@@ -638,7 +743,7 @@ export function SaveAssetSheet({
           {kind === 'shorts_rig' && (
             <div className="rounded-lg border border-line bg-cream/50 p-3 space-y-2.5 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-ink">감지된 쇼츠 리깅 파일</span>
+                <span className="font-bold text-paper">감지된 쇼츠 리깅 파일</span>
                 <span className="text-[11px] text-muted">
                   {[
                     draft.rig.estimatedBpm ? `${Math.round(draft.rig.estimatedBpm)} BPM` : null,
@@ -657,7 +762,7 @@ export function SaveAssetSheet({
                     disabled={!draft.rig.vrma}
                     onChange={(e) => setIncludeRigVrma(e.target.checked)}
                   />
-                  <span className={draft.rig.vrma ? 'text-ink font-medium' : 'text-faint'}>
+                  <span className={draft.rig.vrma ? 'text-paper font-medium' : 'text-faint'}>
                     VRMA 모션
                   </span>
                 </label>
@@ -668,7 +773,7 @@ export function SaveAssetSheet({
                     disabled={!draft.rig.audio}
                     onChange={(e) => setIncludeRigAudio(e.target.checked)}
                   />
-                  <span className={draft.rig.audio ? 'text-ink font-medium' : 'text-faint'}>
+                  <span className={draft.rig.audio ? 'text-paper font-medium' : 'text-faint'}>
                     사운드 오디오
                   </span>
                 </label>
@@ -679,7 +784,7 @@ export function SaveAssetSheet({
                     disabled={!draft.rig.thumbnail}
                     onChange={(e) => setIncludeRigThumb(e.target.checked)}
                   />
-                  <span className={draft.rig.thumbnail ? 'text-ink font-medium' : 'text-faint'}>
+                  <span className={draft.rig.thumbnail ? 'text-paper font-medium' : 'text-faint'}>
                     썸네일
                   </span>
                 </label>
@@ -690,7 +795,7 @@ export function SaveAssetSheet({
                     disabled={!draft.rig.rigData}
                     onChange={(e) => setIncludeRigData(e.target.checked)}
                   />
-                  <span className={draft.rig.rigData ? 'text-ink font-medium' : 'text-faint'}>
+                  <span className={draft.rig.rigData ? 'text-paper font-medium' : 'text-faint'}>
                     리깅 JSON
                   </span>
                 </label>
@@ -701,7 +806,7 @@ export function SaveAssetSheet({
                     disabled={!draft.rig.video}
                     onChange={(e) => setIncludeRigVideo(e.target.checked)}
                   />
-                  <span className={draft.rig.video ? 'text-ink font-medium' : 'text-faint'}>
+                  <span className={draft.rig.video ? 'text-paper font-medium' : 'text-faint'}>
                     원본 영상(MP4)
                   </span>
                 </label>
@@ -712,7 +817,7 @@ export function SaveAssetSheet({
                     disabled={!draft.rig.bvh}
                     onChange={(e) => setIncludeRigBvh(e.target.checked)}
                   />
-                  <span className={draft.rig.bvh ? 'text-ink font-medium' : 'text-faint'}>
+                  <span className={draft.rig.bvh ? 'text-paper font-medium' : 'text-faint'}>
                     BVH 모션
                   </span>
                 </label>
@@ -723,12 +828,12 @@ export function SaveAssetSheet({
           {kind === 'camera_direction' && (
             <div className="rounded-lg border border-line bg-cream/50 p-3 space-y-2.5 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-ink">감지된 카메라·무대 연출</span>
+                <span className="font-bold text-paper">감지된 카메라·무대 연출</span>
                 <select
                   aria-label="무대 기본 테마"
                   value={cameraBaseTheme}
                   onChange={(e) => setCameraBaseTheme(e.target.value as HoloboxPersonaId)}
-                  className="rounded border border-line bg-white px-2 py-1 text-[11px] font-medium text-charcoal"
+                  className="rounded border border-line bg-charcoal px-2 py-1 text-[11px] font-medium text-paper"
                 >
                   {THEME_OPTIONS.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -738,10 +843,10 @@ export function SaveAssetSheet({
                 </select>
               </div>
               <div className="flex flex-wrap gap-1.5 text-[11px]">
-                <span className="px-2 py-0.5 rounded bg-white border border-line font-semibold text-ink">
+                <span className="px-2 py-0.5 rounded bg-charcoal border border-line font-semibold text-paper">
                   카메라 타임라인: {draft.camera.cueCount}컷
                 </span>
-                <span className="px-2 py-0.5 rounded bg-white border border-line font-semibold text-ink">
+                <span className="px-2 py-0.5 rounded bg-charcoal border border-line font-semibold text-paper">
                   무대 조명·파티클: {draft.camera.stageSpec ? '포함' : '없음'}
                 </span>
               </div>
@@ -753,7 +858,7 @@ export function SaveAssetSheet({
                       checked={includeBackdrop}
                       onChange={(e) => setIncludeBackdrop(e.target.checked)}
                     />
-                    <span className="font-medium text-ink">무대 백드롭 이미지 함께 영구 보관</span>
+                    <span className="font-medium text-paper">무대 백드롭 이미지 함께 영구 보관</span>
                   </label>
                   {includeBackdrop && (
                     <img
@@ -763,6 +868,128 @@ export function SaveAssetSheet({
                     />
                   )}
                 </div>
+              )}
+            </div>
+          )}
+
+          {kind === 'vrm' && (
+            <div className="rounded-lg border border-line bg-cream/50 p-3 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-paper">감지된 VRM 아바타</span>
+                <select
+                  aria-label="기본 무대 테마"
+                  value={personaBaseTheme}
+                  onChange={(e) => setPersonaBaseTheme(e.target.value as HoloboxPersonaId)}
+                  className="rounded border border-line bg-charcoal px-2 py-1 text-[11px] font-medium text-paper"
+                >
+                  {THEME_OPTIONS.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      기본 테마: {t.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex flex-wrap gap-1.5 text-[11px]">
+                <span className="px-2 py-0.5 rounded bg-charcoal border border-line font-semibold text-paper">
+                  파일: {draft.vrm.file ? '감지됨 (.vrm)' : '없음'}
+                </span>
+                {draft.vrm.expressionsCount != null && (
+                  <span className="px-2 py-0.5 rounded bg-charcoal border border-line text-paper">
+                    표정 {draft.vrm.expressionsCount}종
+                  </span>
+                )}
+                {draft.vrm.springBonesCount != null && (
+                  <span className="px-2 py-0.5 rounded bg-charcoal border border-line text-paper">
+                    SpringBone {draft.vrm.springBonesCount}그룹
+                  </span>
+                )}
+              </div>
+              {draft.vrm.previewImage && (
+                <img
+                  src={draft.vrm.previewImage.url}
+                  alt="VRM 프리뷰"
+                  className="w-24 h-24 object-cover rounded-lg border border-line"
+                />
+              )}
+            </div>
+          )}
+
+          {kind === 'voice' && (
+            <div className="rounded-lg border border-line bg-cream/50 p-3 space-y-2 text-xs">
+              <div className="font-bold text-paper">감지된 목소리(보이스) 에셋</div>
+              <div className="flex flex-wrap gap-1.5 text-[11px]">
+                <span className="px-2 py-0.5 rounded bg-charcoal border border-line font-semibold text-paper">
+                  오디오: {draft.voice.file ? '감지됨' : '없음'}
+                </span>
+                {draft.voice.voiceMeta?.voice && (
+                  <span className="px-2 py-0.5 rounded bg-charcoal border border-line text-paper">
+                    보이스: {draft.voice.voiceMeta.voice}
+                  </span>
+                )}
+                {draft.voice.voiceMeta?.tts_engine && (
+                  <span className="px-2 py-0.5 rounded bg-charcoal border border-line text-paper">
+                    엔진: {draft.voice.voiceMeta.tts_engine}
+                  </span>
+                )}
+              </div>
+              {draft.voice.file?.url && (
+                <audio src={draft.voice.file.url} controls className="w-full h-9" />
+              )}
+            </div>
+          )}
+
+          {kind === 'prompt' && (
+            <div className="rounded-lg border border-line bg-cream/50 p-3 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-paper">페르소나 프롬프트 내용</span>
+                <select
+                  aria-label="기본 무대 테마"
+                  value={personaBaseTheme}
+                  onChange={(e) => setPersonaBaseTheme(e.target.value as HoloboxPersonaId)}
+                  className="rounded border border-line bg-charcoal px-2 py-1 text-[11px] font-medium text-paper"
+                >
+                  {THEME_OPTIONS.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      기본 테마: {t.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <textarea
+                rows={7}
+                value={promptContent}
+                onChange={(e) => setPromptContent(e.target.value)}
+                placeholder="페르소나 성격·말투·세계관 프롬프트를 입력하거나 수정하세요"
+                className="w-full rounded-lg border border-line-soft bg-charcoal px-3 py-2 text-xs text-paper font-mono focus:border-gold focus:outline-none"
+              />
+            </div>
+          )}
+
+          {kind === 'backdrop' && (
+            <div className="rounded-lg border border-line bg-cream/50 p-3 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-paper">감지된 무대 배경 이미지</span>
+                <select
+                  aria-label="무대 기본 테마"
+                  value={cameraBaseTheme}
+                  onChange={(e) => setCameraBaseTheme(e.target.value as HoloboxPersonaId)}
+                  className="rounded border border-line bg-charcoal px-2 py-1 text-[11px] font-medium text-paper"
+                >
+                  {THEME_OPTIONS.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      테마: {t.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {draft.backdrop.file?.url ? (
+                <img
+                  src={draft.backdrop.file.url}
+                  alt="무대 배경 미리보기"
+                  className="w-full max-h-40 object-cover rounded-lg border border-line"
+                />
+              ) : (
+                <div className="text-muted">감지된 배경 이미지가 없습니다.</div>
               )}
             </div>
           )}

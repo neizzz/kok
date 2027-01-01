@@ -6,7 +6,7 @@ import {
   findPendingCheckpoint,
   resolveDisplayArtifact,
   resolveSelectedCheckpoint,
-  shouldPollJob,
+  shouldPollJobDetail,
   type Checkpoint,
   type DecisionAction,
 } from '../../domain/entities/job.ts';
@@ -14,7 +14,7 @@ import { useAppServices } from '../app/AppServicesContext.tsx';
 
 export function useJobReview(
   jobId: string | undefined,
-  onNextStepCreated: (childJobId: string) => void,
+  onNextStepsTriggered?: () => void,
 ) {
   const qc = useQueryClient();
   const { useCases, notifier } = useAppServices();
@@ -22,13 +22,12 @@ export function useJobReview(
   const [selectedCpId, setSelectedCpId] = useState<string | null>(null);
   const [editedArtifact, setEditedArtifact] = useState<ArtifactPayload | null>(null);
   const [hasArtifactEdited, setHasArtifactEdited] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const query = useQuery({
     queryKey: ['job', jobId],
     queryFn: () => useCases.jobs.getJobDetail(jobId!),
     enabled: Boolean(jobId),
-    refetchInterval: (q) => (shouldPollJob(q.state.data?.status) ? 3000 : false),
+    refetchInterval: (q) => (shouldPollJobDetail(q.state.data) ? 3000 : false),
   });
 
   const job = query.data;
@@ -51,6 +50,7 @@ export function useJobReview(
     }
   }, [job, pendingCp, selectedCpId]);
 
+  // 성공 결과는 앱 공통 토스트로만 알린다. 실패는 전역 MutationCache 가 토스트로 띄우므로 여기서 되풀이하지 않는다.
   const decisionMut = useMutation({
     mutationFn: ({
       cpId,
@@ -77,7 +77,6 @@ export function useJobReview(
       setHasArtifactEdited(false);
       notifier.success('결정이 반영되었습니다.');
     },
-    onError: (err: Error) => setNotice(`오류: ${err.message}`),
   });
 
   const discardMut = useMutation({
@@ -86,9 +85,8 @@ export function useJobReview(
       qc.setQueryData(['job', jobId], updated);
       qc.invalidateQueries({ queryKey: ['jobs'] });
       qc.invalidateQueries({ queryKey: ['job-stats'] });
-      setNotice('컨텐츠를 버렸습니다.');
+      notifier.info('컨텐츠를 버렸습니다.');
     },
-    onError: (err: Error) => setNotice(`폐기 오류: ${err.message}`),
   });
 
   const nextStepsMut = useMutation({
@@ -97,27 +95,29 @@ export function useJobReview(
         ...payload,
         edited_artifact: hasArtifactEdited ? editedArtifact : payload.edited_artifact,
       }),
-    onSuccess: (res) => {
+    onSuccess: (res, payload) => {
       qc.setQueryData(['job', jobId], res.parent);
       qc.invalidateQueries({ queryKey: ['jobs'] });
       qc.invalidateQueries({ queryKey: ['job-stats'] });
       setHasArtifactEdited(false);
-      if (res.child_jobs.length === 1 && res.child_jobs[0]) {
-        onNextStepCreated(res.child_jobs[0].id);
-      } else if (res.child_jobs.length > 1) {
-        setNotice(`선택한 다음 단계 ${res.child_jobs.length}건이 실행되었습니다. 아래 파생 컨텐츠 목록에서 확인할 수 있습니다.`);
+      // 실행 후에도 현재 상세에 머무르며, 실행 버튼만 진행 중 상태로 바뀐다.
+      if (payload.execution_mode === 'nightly') {
+        notifier.info('새벽작업이 예약되었습니다.');
+      } else if (res.child_jobs.length > 0) {
+        notifier.success(`다음 단계 ${res.child_jobs.length}건이 실행되었습니다.`);
+      } else {
+        notifier.success('다음 단계가 실행되었습니다.');
       }
+      onNextStepsTriggered?.();
     },
-    onError: (err: Error) => setNotice(`다음 단계 실행 오류: ${err.message}`),
   });
 
   const syncMut = useMutation({
     mutationFn: () => useCases.jobs.syncJobStatus(jobId!),
     onSuccess: (updated) => {
       qc.setQueryData(['job', jobId], updated);
-      setNotice('n8n 실행 상태와 동기화했습니다.');
+      notifier.info('n8n 실행 상태와 동기화했습니다.');
     },
-    onError: (err: Error) => setNotice(`상태 동기화 실패: ${err.message}`),
   });
 
   const assignProjectMut = useMutation({
@@ -127,7 +127,6 @@ export function useJobReview(
       qc.setQueryData(['job', jobId], updated);
       qc.invalidateQueries({ queryKey: ['jobs'] });
     },
-    onError: (err: Error) => setNotice(`프로젝트 변경 실패: ${err.message}`),
   });
 
   const selectedCp = job ? resolveSelectedCheckpoint(job, selectedCpId) : undefined;
@@ -159,8 +158,6 @@ export function useJobReview(
     displayArtifact,
     editedArtifact,
     hasArtifactEdited,
-    notice,
-    dismissNotice: () => setNotice(null),
     selectCheckpoint,
     updateDraftArtifact,
     submitDecision: (action: DecisionAction, feedback = '') => {

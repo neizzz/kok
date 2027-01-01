@@ -2,6 +2,7 @@ import cors from '@fastify/cors';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { AssetUseCases } from '../../application/useCases/assets.js';
 import type { AuthUseCases } from '../../application/useCases/auth.js';
+import type { HoloboxUseCases } from '../../application/useCases/holobox.js';
 import type {
   JobExecutionUseCases,
   JobHitlUseCases,
@@ -12,6 +13,7 @@ import type { SettingsUseCases } from '../../application/useCases/settings.js';
 import { httpErrorHandler } from './errorHandler.js';
 import { registerAssetRoutes } from './routes/assets.js';
 import { registerAuthRoutes, registerZeroTrustGuard } from './routes/auth.js';
+import { registerHoloboxRoutes } from './routes/holobox.js';
 import { registerJobRoutes } from './routes/jobs.js';
 import { registerProjectRoutes } from './routes/projects.js';
 import { registerSettingsRoutes } from './routes/settings.js';
@@ -21,6 +23,7 @@ export interface HttpServerDeps {
   corsOrigins: string[];
   assets: AssetUseCases;
   auth: AuthUseCases;
+  holobox: HoloboxUseCases;
   jobQueries: JobQueryUseCases;
   jobExecution: JobExecutionUseCases;
   jobHitl: JobHitlUseCases;
@@ -70,6 +73,9 @@ export async function createHttpServer(deps: HttpServerDeps): Promise<FastifyIns
   });
   registerAssetRoutes(app, {
     assets: deps.assets,
+  });
+  registerHoloboxRoutes(app, {
+    holobox: deps.holobox,
   });
   registerWebhookRoutes(app, {
     jobHitl: deps.jobHitl,

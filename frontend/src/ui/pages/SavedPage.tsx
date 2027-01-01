@@ -6,39 +6,32 @@ import { formatRelativeTime, formatSavedDateLabel } from '../../domain/entities/
 import {
   enrichJobsForList,
   filterAndSortJobs,
-  statusStatsCount,
   type EnrichedJobItem,
-  type JobStatus,
 } from '../../domain/entities/job.ts';
 import { getProjectColorOption, type Project } from '../../domain/entities/project.ts';
 import { useAppServices } from '../app/AppServicesContext.tsx';
 import { JobStatusBadge } from '../components/StatusBadge.tsx';
 import { SwipeActionRow } from '../components/SwipeActionRow.tsx';
-
-const STATUS_OPTIONS: Array<{ key: '' | JobStatus; label: string }> = [
-  { key: 'completed', label: '저장됨' },
-  { key: '', label: '전체' },
-  { key: 'queued', label: '새벽 예약' },
-  { key: 'waiting_review', label: '검토 대기' },
-  { key: 'running', label: '실행 중' },
-  { key: 'discarded', label: '폐기됨' },
-  { key: 'failed', label: '실패' },
-];
+import {
+  DEFAULT_SAVED_FILTER_KEY,
+  savedFilterKeyFromSearchParams,
+  savedFilterQueryStatus,
+} from '../components/savedStatusFilter.ts';
 
 export function SavedPage() {
   const qc = useQueryClient();
   const { useCases, clock, notifier } = useAppServices();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
 
-  const viewMode = searchParams.get('view') === 'all' ? 'all' : 'saved';
-  const statusParam = (searchParams.get('status') ?? '') as '' | JobStatus;
-
-  const activeStatusFilter: '' | JobStatus = viewMode === 'saved' ? 'completed' : statusParam;
+  // 상태 필터 자체는 하단 '저장함' 메뉴 위의 필터 메뉴가 소유한다 (여기는 읽기만)
+  const filterKey = savedFilterKeyFromSearchParams(searchParams);
+  const statusFilter = savedFilterQueryStatus(filterKey);
+  const isDefaultFilter = filterKey === DEFAULT_SAVED_FILTER_KEY;
 
   const { data: jobs = [], isLoading } = useQuery({
-    queryKey: ['jobs', activeStatusFilter || 'all'],
+    queryKey: ['jobs', statusFilter || 'all'],
     queryFn: () =>
-      useCases.jobs.listJobs(activeStatusFilter ? { status: activeStatusFilter } : undefined),
+      useCases.jobs.listJobs(statusFilter ? { status: statusFilter } : undefined),
     refetchInterval: 5000,
   });
 
@@ -46,12 +39,6 @@ export function SavedPage() {
     queryKey: ['projects'],
     queryFn: () => useCases.projects.listProjects(),
     staleTime: 10_000,
-  });
-
-  const { data: stats } = useQuery({
-    queryKey: ['job-stats'],
-    queryFn: () => useCases.jobs.getStats(),
-    refetchInterval: 5000,
   });
 
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
@@ -77,7 +64,7 @@ export function SavedPage() {
     onSuccess: (updated) => {
       qc.removeQueries({ queryKey: ['job', updated.id] });
       invalidateLists();
-      notifier.info('항목을 버렸습니다. 상태 필터 \'폐기됨\'에서 다시 확인할 수 있습니다.');
+      notifier.info('항목을 버렸습니다. 저장함 메뉴를 다시 눌러 필터 \'폐기됨\'에서 확인할 수 있습니다.');
     },
   });
 
@@ -105,20 +92,6 @@ export function SavedPage() {
   );
 
   const now = clock.now();
-
-  // '저장됨'은 기본 뷰(파라미터 없음), 그 외는 view=all&status=X (Inbox 링크 호환)
-  const changeStatusFilter = (value: string) => {
-    const next = new URLSearchParams(searchParams);
-    if (value === 'completed') {
-      next.delete('view');
-      next.delete('status');
-    } else {
-      next.set('view', 'all');
-      if (value === 'all') next.delete('status');
-      else next.set('status', value);
-    }
-    setSearchParams(next);
-  };
 
   const renderCard = ({ job, preview }: EnrichedJobItem) => {
     const assignedProject: Project | undefined = job.project_id
@@ -161,7 +134,7 @@ export function SavedPage() {
 
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-1.5">
-            <h2 className="text-sm sm:text-base font-bold text-ink leading-snug line-clamp-2 break-words">
+            <h2 className="text-sm sm:text-base font-bold text-paper leading-snug line-clamp-2 break-words">
               {preview.title}
             </h2>
             {preview.bullets.length > 0 && (
@@ -204,7 +177,7 @@ export function SavedPage() {
         }}
       >
       <div
-        className="rounded-[10px] border border-line hover:border-line-soft bg-white shadow-xs transition-colors duration-[120ms] overflow-hidden"
+        className="rounded-[10px] border border-line hover:border-line-soft bg-charcoal shadow-xs transition-colors duration-[120ms] overflow-hidden"
       >
         <Link to={`/jobs/${job.id}`} className="block p-4 pb-2.5">
           {cardHeaderAndBody}
@@ -239,7 +212,7 @@ export function SavedPage() {
                 const nextProjectId = e.target.value || null;
                 assignProjectMut.mutate({ jobId: job.id, projectId: nextProjectId });
               }}
-              className="max-w-[140px] rounded-md border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-body hover:border-line-soft focus:border-gold focus:outline-none disabled:opacity-50"
+              className="max-w-[140px] rounded-md border border-line bg-charcoal px-2 py-0.5 text-[11px] font-medium text-body hover:border-line-soft focus:border-gold focus:outline-none disabled:opacity-50"
             >
               <option value="">미분류</option>
               {projects.map((p) => (
@@ -257,34 +230,10 @@ export function SavedPage() {
 
   return (
     <div className="max-w-3xl mx-auto space-y-3">
-      <div className="flex items-center justify-end gap-3 flex-wrap text-xs text-paper/60">
-        <label className="inline-flex items-center gap-1.5">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-paper/50">
-            상태
-          </span>
-          <select
-            aria-label="상태 필터"
-            value={viewMode === 'saved' ? 'completed' : statusParam || 'all'}
-            onChange={(e) => changeStatusFilter(e.target.value)}
-            className="rounded border border-line-soft bg-white px-2 py-1 text-xs font-semibold text-charcoal focus:border-gold focus:outline-none"
-          >
-            {STATUS_OPTIONS.map((opt) => {
-              const count = statusStatsCount(stats, opt.key);
-              return (
-                <option key={opt.key || 'all'} value={opt.key || 'all'}>
-                  {opt.label}
-                  {count !== undefined ? ` (${count})` : ''}
-                </option>
-              );
-            })}
-          </select>
-        </label>
-      </div>
-
       {isLoading ? (
         <div aria-label="목록 불러오는 중" className="space-y-3">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="rounded-[10px] border border-line bg-white p-4 space-y-2.5 animate-pulse">
+            <div key={i} className="rounded-[10px] border border-line bg-charcoal p-4 space-y-2.5 animate-pulse">
               <div className="flex gap-2">
                 <div className="h-3 w-14 bg-soft rounded" />
                 <div className="h-3 w-20 bg-soft rounded" />
@@ -296,17 +245,17 @@ export function SavedPage() {
           ))}
         </div>
       ) : filteredJobs.length === 0 ? (
-        <div className="rounded-[10px] border border-line bg-white p-8 text-center space-y-2">
-          <Bookmark className="w-7 h-7 text-line-soft mx-auto" />
+        <div className="rounded-[10px] border border-line bg-charcoal p-8 text-center space-y-2">
+          <Bookmark className="w-7 h-7 text-faint mx-auto" />
           <div className="text-sm font-semibold text-body">
-            {viewMode === 'saved'
+            {isDefaultFilter
               ? '저장된 컨텐츠가 아직 없습니다.'
               : '표시할 컨텐츠가 없습니다.'}
           </div>
           <p className="text-xs text-muted">
-            {viewMode === 'saved'
+            {isDefaultFilter
               ? '컨텐츠 피드에서 카드를 오른쪽으로 스와이프하거나 저장하기를 누르면 이곳에 보관됩니다.'
-              : 'n8n 워크플로에서 새 컨텐츠가 전달되면 이곳에서 상태를 확인할 수 있습니다.'}
+              : '하단 저장함 메뉴를 누르면 필터가 꺼져 기본 \'저장됨\' 목록으로 돌아갑니다.'}
           </p>
         </div>
       ) : (

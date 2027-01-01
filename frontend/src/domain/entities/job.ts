@@ -13,6 +13,20 @@ export type JobStatus =
   | 'discarded'
   | 'failed';
 
+export const JOB_STATUSES: readonly JobStatus[] = [
+  'queued',
+  'running',
+  'waiting_review',
+  'completed',
+  'discarded',
+  'failed',
+];
+
+/** URL 등 외부에서 들어온 문자열이 유효한 상태 값인지 가린다. */
+export function isJobStatus(value: unknown): value is JobStatus {
+  return typeof value === 'string' && (JOB_STATUSES as readonly string[]).includes(value);
+}
+
 export type ExecutionMode = 'immediate' | 'nightly';
 
 export type DecisionAction = 'approve' | 'revise' | 'discard';
@@ -156,6 +170,18 @@ export function buildAutoRouteNextStepPayload(params: {
 
 export function shouldPollJob(status?: JobStatus): boolean {
   return status === 'running' || status === 'queued' || status === 'waiting_review';
+}
+
+/** 다음 단계 실행으로 파생된 작업이 아직 진행 중인지. 실행 버튼의 활성/비활성 상태를 결정하는 데 쓴다. */
+export function hasActiveNextStepRun(job?: Pick<JobDetail, 'child_jobs'>): boolean {
+  return Boolean(
+    job?.child_jobs.some((child) => child.status === 'queued' || child.status === 'running'),
+  );
+}
+
+/** 상세 화면 폴링: job 자체가 진행 중이거나 파생 작업이 진행 중이면 계속 폴링한다. */
+export function shouldPollJobDetail(job?: JobDetail): boolean {
+  return shouldPollJob(job?.status) || hasActiveNextStepRun(job);
 }
 
 export function findPendingCheckpoint(job?: JobDetail): Checkpoint | undefined {

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   ExternalLink,
   Eye,
   Layers,
@@ -11,6 +13,7 @@ import {
   Play,
   Repeat,
   RotateCcw,
+  SlidersHorizontal,
   Smile,
   User,
   Volume2,
@@ -582,6 +585,7 @@ export function RigComparePlayer({ config }: { config: RigViewerConfig }) {
   const [layerMode, setLayerMode] = useState<RigLayerMode>(config.defaultRigMode);
   const [viewAngle, setViewAngle] = useState<RigViewAngle>('aligned');
   const [overlayOnVideo, setOverlayOnVideo] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const [liveFrameIdx, setLiveFrameIdx] = useState(0);
   const [liveHeadPose, setLiveHeadPose] = useState<[number, number, number] | null>(null);
@@ -887,108 +891,17 @@ export function RigComparePlayer({ config }: { config: RigViewerConfig }) {
   const totalFrames = rigData?.frame_count || config.frameCount || 0;
   const displayDuration = duration || rigData?.duration_sec || config.durationSec || 0;
   const progressPct = displayDuration > 0 ? Math.min(100, (currentTime / displayDuration) * 100) : 0;
+  const hasCustomAdvancedState =
+    layerMode !== config.defaultRigMode ||
+    viewAngle !== 'aligned' ||
+    overlayOnVideo ||
+    playbackRate !== 1 ||
+    !isLoop ||
+    isMuted ||
+    syncOffset !== 0;
 
   return (
     <section className="rounded-xl overflow-hidden border border-white/15 bg-[#0b101d] text-paper shadow-lg">
-      {/* Top Header & Mode Switcher */}
-      <div className="px-3.5 py-2.5 bg-[#111827] border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gold/20 text-gold text-[11px] font-bold">
-            <Activity className="w-3 h-3" />
-            원본 ↔ 리깅 동기화 비교
-          </span>
-          <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 text-[11px] font-semibold">
-            뼈대 {bodyPct}%
-          </span>
-          <span className="px-2 py-0.5 rounded-full bg-pink-500/15 text-pink-300 text-[11px] font-semibold">
-            얼굴 {facePct}%
-          </span>
-          {config.estimatedBpm && (
-            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[11px] font-semibold">
-              ~{config.estimatedBpm} BPM
-            </span>
-          )}
-          {config.sourceUrl && (
-            <a
-              href={config.sourceUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/8 hover:bg-white/15 text-paper/80 text-[11px] transition-colors"
-            >
-              원본 쇼츠
-              <ExternalLink className="w-3 h-3" />
-            </a>
-          )}
-        </div>
-
-        {/* Layer & View controls */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="inline-flex items-center rounded-md bg-black/40 p-0.5 border border-white/10">
-            {(
-              [
-                { id: 'both', label: '뼈대+얼굴', icon: <Layers className="w-3 h-3" /> },
-                { id: 'body', label: '뼈대', icon: <User className="w-3 h-3" /> },
-                { id: 'face', label: '얼굴', icon: <Smile className="w-3 h-3" /> },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setLayerMode(opt.id)}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold transition-colors ${
-                  layerMode === opt.id
-                    ? 'bg-gold text-ink'
-                    : 'text-paper/70 hover:text-paper'
-                }`}
-              >
-                {opt.icon}
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          {layerMode !== 'face' && (
-            <div className="inline-flex items-center rounded-md bg-black/40 p-0.5 border border-white/10">
-              {(
-                [
-                  { id: 'aligned', label: '2D 정렬' },
-                  { id: '3d-front', label: '3D 정면' },
-                  { id: '3d-angle', label: '3D 3/4' },
-                  { id: '3d-side', label: '3D 측면' },
-                ] as const
-              ).map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => setViewAngle(v.id)}
-                  className={`px-2 py-1 rounded text-[11px] font-medium transition-colors ${
-                    viewAngle === v.id
-                      ? 'bg-sky-400/25 text-sky-200 border border-sky-400/40'
-                      : 'text-paper/65 hover:text-paper'
-                  }`}
-                >
-                  {v.label}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setOverlayOnVideo((v) => !v)}
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors ${
-              overlayOnVideo
-                ? 'bg-gold/20 text-gold border-gold/40'
-                : 'bg-white/5 text-paper/70 border-white/10 hover:bg-white/10'
-            }`}
-            title="원본 영상 위에 뼈대·얼굴 와이어프레임 겹쳐보기"
-          >
-            <Eye className="w-3 h-3" />
-            영상 오버레이
-          </button>
-        </div>
-      </div>
-
       {/* Side-by-Side Stage: Original Video+Sound (Left) | Live Skeleton & Face Rig (Right) */}
       <div className="p-2.5 sm:p-3 bg-[#080c16]">
         <div className="grid grid-cols-2 gap-2 sm:gap-3 items-center justify-items-center">
@@ -1029,7 +942,7 @@ export function RigComparePlayer({ config }: { config: RigViewerConfig }) {
               className="pointer-events-none absolute inset-0 w-full h-full"
             />
             <div className="pointer-events-none absolute top-2 left-2 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-black/70 text-[10px] font-semibold text-white/90 backdrop-blur-xs">
-              <span>원본 영상 · 사운드</span>
+              <span>원본</span>
               {isMuted && <VolumeX className="w-3 h-3 text-clay-line" />}
             </div>
             {!isPlaying && (
@@ -1052,10 +965,10 @@ export function RigComparePlayer({ config }: { config: RigViewerConfig }) {
             <div className="pointer-events-none absolute top-2 left-2 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-black/70 text-[10px] font-semibold text-gold backdrop-blur-xs">
               <span>
                 {layerMode === 'face'
-                  ? '얼굴 리깅 (Face Mesh)'
+                  ? '얼굴 리깅'
                   : layerMode === 'body'
-                    ? `뼈대 리깅 (${viewAngle === 'aligned' ? '2D' : viewAngle.replace('3d-', '3D ')})`
-                    : `뼈대 + 얼굴 리깅 (${viewAngle === 'aligned' ? '2D' : viewAngle.replace('3d-', '3D ')})`}
+                    ? `뼈대 리깅${viewAngle === 'aligned' ? '' : ` (${viewAngle.replace('3d-', '3D ')})`}`
+                    : `리깅${viewAngle === 'aligned' ? '' : ` (${viewAngle.replace('3d-', '3D ')})`}`}
               </span>
             </div>
 
@@ -1072,232 +985,360 @@ export function RigComparePlayer({ config }: { config: RigViewerConfig }) {
               </div>
             )}
 
-            <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono text-paper/75">
-              <span className="px-1.5 py-0.5 rounded bg-black/65">
-                F {liveFrameIdx + 1}/{totalFrames || '-'} ({rigData?.fps || config.fps}fps)
+            {showAdvanced && (
+              <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono text-paper/75">
+                <span className="px-1.5 py-0.5 rounded bg-black/65">
+                  F {liveFrameIdx + 1}/{totalFrames || '-'} ({rigData?.fps || config.fps}fps)
+                </span>
+                {liveHeadPose && (
+                  <span className="px-1.5 py-0.5 rounded bg-black/65 text-sky-300">
+                    P {liveHeadPose[0].toFixed(0)}° · Y {liveHeadPose[1].toFixed(0)}° · R {liveHeadPose[2].toFixed(0)}°
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Essential Bar: Play Button + Synchronized Progress Bar + Advanced Toggle */}
+      <div className="px-3 py-2.5 sm:px-3.5 bg-[#111827] border-t border-white/10">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={togglePlay}
+            aria-label={isPlaying ? '일시정지' : '재생'}
+            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold text-ink text-xs font-bold hover:opacity-90 transition-opacity"
+          >
+            {isPlaying ? <Pause className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+            <span className="hidden sm:inline">{isPlaying ? '일시정지' : '재생'}</span>
+          </button>
+
+          {/* Scrubbable Progress Bar with Beat & Motion Energy Strip */}
+          <div className="flex-1 min-w-0">
+            <div className="relative h-7 flex items-center">
+              <div className="pointer-events-none absolute inset-x-0 bottom-2 top-0.5 flex items-end gap-[1px] opacity-80">
+                {energyBars.map((bar, i) => {
+                  const barPct = ((i + 0.5) / energyBars.length) * 100;
+                  const played = barPct <= progressPct;
+                  return (
+                    <div key={i} className="flex-1 h-full flex items-end gap-[0.5px]">
+                      <div
+                        style={{ height: `${Math.max(8, Math.round(bar.ae * 100))}%` }}
+                        className={`w-1/2 rounded-t-[1px] ${played ? 'bg-gold' : 'bg-gold/30'}`}
+                      />
+                      <div
+                        style={{ height: `${Math.max(6, Math.round(bar.me * 100))}%` }}
+                        className={`w-1/2 rounded-t-[1px] ${played ? 'bg-sky-400' : 'bg-sky-400/25'}`}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+
+              <input
+                type="range"
+                aria-label="영상 및 리깅 재생 위치"
+                min={0}
+                max={displayDuration || 1}
+                step={0.005}
+                value={Math.min(displayDuration || 1, currentTime)}
+                onPointerDown={() => {
+                  isScrubbingRef.current = true;
+                }}
+                onPointerUp={() => {
+                  isScrubbingRef.current = false;
+                }}
+                onPointerCancel={() => {
+                  isScrubbingRef.current = false;
+                }}
+                onChange={(e) => {
+                  seekTo(Number(e.target.value));
+                }}
+                className="relative z-10 w-full h-6 accent-gold cursor-pointer bg-transparent"
+              />
+            </div>
+
+            <div className="flex items-center justify-between text-[10px] font-mono text-paper/65 -mt-0.5">
+              <span>{formatTimecode(currentTime)}</span>
+              <span>{formatTimecode(displayDuration)}</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((v) => !v)}
+            aria-expanded={showAdvanced}
+            className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${
+              showAdvanced
+                ? 'bg-gold/15 text-gold border-gold/40'
+                : 'bg-white/6 text-paper/75 border-white/10 hover:bg-white/12 hover:text-paper'
+            }`}
+            title={showAdvanced ? '고급 옵션 접기' : '고급 옵션 펼치기'}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>고급</span>
+            <span className="hidden sm:inline">옵션</span>
+            {hasCustomAdvancedState && !showAdvanced && (
+              <span className="w-1.5 h-1.5 rounded-full bg-gold" aria-hidden="true" />
+            )}
+            {showAdvanced ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+      </div>
+
+      {/* Collapsible Advanced Options */}
+      {showAdvanced && (
+        <div className="bg-[#0d1322] border-t border-white/10 divide-y divide-white/8">
+          {/* Meta Badges & Display Layer / View Controls */}
+          <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gold/20 text-gold text-[11px] font-bold">
+                <Activity className="w-3 h-3" />
+                원본 ↔ 리깅
               </span>
-              {liveHeadPose && (
-                <span className="px-1.5 py-0.5 rounded bg-black/65 text-sky-300">
-                  P {liveHeadPose[0].toFixed(0)}° · Y {liveHeadPose[1].toFixed(0)}° · R {liveHeadPose[2].toFixed(0)}°
+              <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 text-[11px] font-semibold">
+                뼈대 {bodyPct}%
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-pink-500/15 text-pink-300 text-[11px] font-semibold">
+                얼굴 {facePct}%
+              </span>
+              {config.estimatedBpm && (
+                <span className="px-2 py-0.5 rounded-full bg-[#ffd60a]/12 text-[#ffd60a] text-[11px] font-semibold">
+                  ~{config.estimatedBpm} BPM
                 </span>
               )}
+              {config.sourceUrl && (
+                <a
+                  href={config.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/8 hover:bg-white/15 text-paper/80 text-[11px] transition-colors"
+                >
+                  원본 쇼츠
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="inline-flex items-center rounded-md bg-black/40 p-0.5 border border-white/10">
+                {(
+                  [
+                    { id: 'both', label: '뼈대+얼굴', icon: <Layers className="w-3 h-3" /> },
+                    { id: 'body', label: '뼈대', icon: <User className="w-3 h-3" /> },
+                    { id: 'face', label: '얼굴', icon: <Smile className="w-3 h-3" /> },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setLayerMode(opt.id)}
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold transition-colors ${
+                      layerMode === opt.id
+                        ? 'bg-gold text-ink'
+                        : 'text-paper/70 hover:text-paper'
+                    }`}
+                  >
+                    {opt.icon}
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {layerMode !== 'face' && (
+                <div className="inline-flex items-center rounded-md bg-black/40 p-0.5 border border-white/10">
+                  {(
+                    [
+                      { id: 'aligned', label: '2D 정렬' },
+                      { id: '3d-front', label: '3D 정면' },
+                      { id: '3d-angle', label: '3D 3/4' },
+                      { id: '3d-side', label: '3D 측면' },
+                    ] as const
+                  ).map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => setViewAngle(v.id)}
+                      className={`px-2 py-1 rounded text-[11px] font-medium transition-colors ${
+                        viewAngle === v.id
+                          ? 'bg-sky-400/25 text-sky-200 border border-sky-400/40'
+                          : 'text-paper/65 hover:text-paper'
+                      }`}
+                    >
+                      {v.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setOverlayOnVideo((v) => !v)}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors ${
+                  overlayOnVideo
+                    ? 'bg-gold/20 text-gold border-gold/40'
+                    : 'bg-white/5 text-paper/70 border-white/10 hover:bg-white/10'
+                }`}
+                title="원본 영상 위에 뼈대·얼굴 와이어프레임 겹쳐보기"
+              >
+                <Eye className="w-3 h-3" />
+                영상 오버레이
+              </button>
             </div>
           </div>
-        </div>
-      </div>
 
-      {/* Live Facial BlendShape Rigging Meters */}
-      {config.hasFace && (
-        <div className="px-3.5 py-2 bg-[#0d1322] border-t border-white/8">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1.5">
-            {HUD_EXPRESSIONS.map((item) => {
-              const val = Math.max(0, Math.min(1, liveBlendshapes[item.key] ?? 0));
-              const pct = Math.round(val * 100);
-              return (
-                <div key={item.key} className="space-y-0.5">
-                  <div className="flex items-center justify-between text-[10px]">
-                    <span className="text-paper/70 truncate">{item.label}</span>
-                    <span className="font-mono text-paper/55">{pct}%</span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                    <div
-                      style={{ width: `${pct}%`, backgroundColor: item.color }}
-                      className="h-full rounded-full transition-[width] duration-75"
-                    />
-                  </div>
+          {/* Fine Transport, Speed, Audio & Sync Offset Controls */}
+          <div className="px-3.5 py-2.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => seekTo(0)}
+                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-white/8 hover:bg-white/15 text-paper/80 text-[11px] font-medium transition-colors"
+                  title="처음으로 (00:00)"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  처음
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => stepFrame(-1)}
+                  className="inline-flex items-center gap-0.5 px-2 py-1.5 rounded-lg bg-white/8 hover:bg-white/15 text-paper/80 text-[11px] font-medium transition-colors"
+                  title="이전 프레임 (-1f)"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  -1f
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => stepFrame(1)}
+                  className="inline-flex items-center gap-0.5 px-2 py-1.5 rounded-lg bg-white/8 hover:bg-white/15 text-paper/80 text-[11px] font-medium transition-colors"
+                  title="다음 프레임 (+1f)"
+                >
+                  +1f
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsLoop((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium border transition-colors ${
+                    isLoop
+                      ? 'bg-gold/20 text-gold border-gold/40'
+                      : 'bg-white/5 text-paper/65 border-white/10 hover:bg-white/10'
+                  }`}
+                  title="반복 재생 토글"
+                >
+                  <Repeat className="w-3.5 h-3.5" />
+                  반복
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center rounded-md bg-black/40 p-0.5 border border-white/10">
+                  {SPEED_OPTIONS.map((spd) => (
+                    <button
+                      key={spd}
+                      type="button"
+                      onClick={() => setPlaybackRate(spd)}
+                      className={`px-1.5 py-0.5 rounded text-[11px] font-mono transition-colors ${
+                        playbackRate === spd
+                          ? 'bg-gold text-ink font-bold'
+                          : 'text-paper/65 hover:text-paper'
+                      }`}
+                    >
+                      {spd}x
+                    </button>
+                  ))}
                 </div>
-              );
-            })}
+
+                <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white/5 border border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => setIsMuted((m) => !m)}
+                    className="text-paper/80 hover:text-gold transition-colors"
+                    title={isMuted ? '음소거 해제' : '음소거'}
+                  >
+                    {isMuted || volume === 0 ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                  </button>
+                  <input
+                    type="range"
+                    aria-label="볼륨"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={isMuted ? 0 : volume}
+                    onChange={(e) => {
+                      const next = Number(e.target.value);
+                      setVolume(next);
+                      if (next > 0 && isMuted) setIsMuted(false);
+                    }}
+                    className="w-14 sm:w-16 accent-gold cursor-pointer"
+                  />
+                </div>
+
+                <label
+                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-[10px] text-paper/65"
+                  title="리깅 프레임 싱크 미세 보정"
+                >
+                  <span>싱크</span>
+                  <input
+                    type="range"
+                    aria-label="리깅 싱크 오프셋"
+                    min={-0.3}
+                    max={0.3}
+                    step={0.02}
+                    value={syncOffset}
+                    onChange={(e) => setSyncOffset(Number(e.target.value))}
+                    className="w-14 accent-sky-400 cursor-pointer"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSyncOffset(0)}
+                    className="font-mono text-paper/80 hover:text-gold min-w-[38px] text-right"
+                    title="클릭 시 0ms 초기화"
+                  >
+                    {syncOffset >= 0 ? `+${Math.round(syncOffset * 1000)}` : Math.round(syncOffset * 1000)}ms
+                  </button>
+                </label>
+              </div>
+            </div>
+
+            <div className="text-[10px] text-paper/45">
+              노랑: 사운드 비트 · 하늘: 모션 에너지 (프로그레스 바를 드래그해 프레임 단위 비교)
+            </div>
           </div>
+
+          {/* Live Facial BlendShape Rigging Meters */}
+          {config.hasFace && (
+            <div className="px-3.5 py-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1.5">
+                {HUD_EXPRESSIONS.map((item) => {
+                  const val = Math.max(0, Math.min(1, liveBlendshapes[item.key] ?? 0));
+                  const pct = Math.round(val * 100);
+                  return (
+                    <div key={item.key} className="space-y-0.5">
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="text-paper/70 truncate">{item.label}</span>
+                        <span className="font-mono text-paper/55">{pct}%</span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          style={{ width: `${pct}%`, backgroundColor: item.color }}
+                          className="h-full rounded-full transition-[width] duration-75"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
-
-      {/* Unified Synchronized Progress Bar & Transport Controls */}
-      <div className="px-3.5 py-3 bg-[#111827] border-t border-white/10 space-y-2.5">
-        {/* Scrubbable Progress Bar with Beat & Motion Energy Strip */}
-        <div className="space-y-1">
-          <div className="relative h-8 flex items-center">
-            {/* Beat (gold) + Motion Energy (cyan) visualization strip */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-2.5 top-0.5 flex items-end gap-[1px] opacity-80">
-              {energyBars.map((bar, i) => {
-                const barPct = ((i + 0.5) / energyBars.length) * 100;
-                const played = barPct <= progressPct;
-                return (
-                  <div key={i} className="flex-1 h-full flex items-end gap-[0.5px]">
-                    <div
-                      style={{ height: `${Math.max(8, Math.round(bar.ae * 100))}%` }}
-                      className={`w-1/2 rounded-t-[1px] ${played ? 'bg-gold' : 'bg-gold/30'}`}
-                    />
-                    <div
-                      style={{ height: `${Math.max(6, Math.round(bar.me * 100))}%` }}
-                      className={`w-1/2 rounded-t-[1px] ${played ? 'bg-sky-400' : 'bg-sky-400/25'}`}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-
-            <input
-              type="range"
-              aria-label="영상 및 리깅 재생 위치"
-              min={0}
-              max={displayDuration || 1}
-              step={0.005}
-              value={Math.min(displayDuration || 1, currentTime)}
-              onPointerDown={() => {
-                isScrubbingRef.current = true;
-              }}
-              onPointerUp={() => {
-                isScrubbingRef.current = false;
-              }}
-              onPointerCancel={() => {
-                isScrubbingRef.current = false;
-              }}
-              onChange={(e) => {
-                seekTo(Number(e.target.value));
-              }}
-              className="relative z-10 w-full h-6 accent-gold cursor-pointer bg-transparent"
-            />
-          </div>
-
-          <div className="flex items-center justify-between text-[11px] font-mono text-paper/70">
-            <span>
-              {formatTimecode(currentTime)} <span className="text-paper/40">/</span>{' '}
-              {formatTimecode(displayDuration)}
-            </span>
-            <span className="hidden sm:inline text-[10px] font-sans text-paper/45">
-              노랑: 사운드 비트 · 하늘: 모션 에너지 (바를 드래그해 즉시 프레임 비교)
-            </span>
-          </div>
-        </div>
-
-        {/* Transport Buttons Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={togglePlay}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold text-ink text-xs font-bold hover:opacity-90 transition-opacity"
-            >
-              {isPlaying ? <Pause className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
-              {isPlaying ? '일시정지' : '재생'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => seekTo(0)}
-              className="p-1.5 rounded-lg bg-white/8 hover:bg-white/15 text-paper/80 transition-colors"
-              title="처음으로 (00:00)"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => stepFrame(-1)}
-              className="inline-flex items-center gap-0.5 px-2 py-1.5 rounded-lg bg-white/8 hover:bg-white/15 text-paper/80 text-[11px] font-medium transition-colors"
-              title="이전 프레임 (-1f)"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-              -1f
-            </button>
-
-            <button
-              type="button"
-              onClick={() => stepFrame(1)}
-              className="inline-flex items-center gap-0.5 px-2 py-1.5 rounded-lg bg-white/8 hover:bg-white/15 text-paper/80 text-[11px] font-medium transition-colors"
-              title="다음 프레임 (+1f)"
-            >
-              +1f
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsLoop((v) => !v)}
-              className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium border transition-colors ${
-                isLoop
-                  ? 'bg-gold/20 text-gold border-gold/40'
-                  : 'bg-white/5 text-paper/65 border-white/10 hover:bg-white/10'
-              }`}
-              title="반복 재생 토글"
-            >
-              <Repeat className="w-3.5 h-3.5" />
-              반복
-            </button>
-          </div>
-
-          {/* Speed + Volume + Sync Offset */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center rounded-md bg-black/40 p-0.5 border border-white/10">
-              {SPEED_OPTIONS.map((spd) => (
-                <button
-                  key={spd}
-                  type="button"
-                  onClick={() => setPlaybackRate(spd)}
-                  className={`px-1.5 py-0.5 rounded text-[11px] font-mono transition-colors ${
-                    playbackRate === spd
-                      ? 'bg-gold text-ink font-bold'
-                      : 'text-paper/65 hover:text-paper'
-                  }`}
-                >
-                  {spd}x
-                </button>
-              ))}
-            </div>
-
-            <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white/5 border border-white/10">
-              <button
-                type="button"
-                onClick={() => setIsMuted((m) => !m)}
-                className="text-paper/80 hover:text-gold transition-colors"
-                title={isMuted ? '음소거 해제' : '음소거'}
-              >
-                {isMuted || volume === 0 ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-              </button>
-              <input
-                type="range"
-                aria-label="볼륨"
-                min={0}
-                max={1}
-                step={0.05}
-                value={isMuted ? 0 : volume}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
-                  setVolume(next);
-                  if (next > 0 && isMuted) setIsMuted(false);
-                }}
-                className="w-14 sm:w-16 accent-gold cursor-pointer"
-              />
-            </div>
-
-            <label
-              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-[10px] text-paper/65"
-              title="리깅 프레임 싱크 미세 보정"
-            >
-              <span>싱크</span>
-              <input
-                type="range"
-                aria-label="리깅 싱크 오프셋"
-                min={-0.3}
-                max={0.3}
-                step={0.02}
-                value={syncOffset}
-                onChange={(e) => setSyncOffset(Number(e.target.value))}
-                className="w-14 accent-sky-400 cursor-pointer"
-              />
-              <button
-                type="button"
-                onClick={() => setSyncOffset(0)}
-                className="font-mono text-paper/80 hover:text-gold min-w-[38px] text-right"
-                title="클릭 시 0ms 초기화"
-              >
-                {syncOffset >= 0 ? `+${Math.round(syncOffset * 1000)}` : Math.round(syncOffset * 1000)}ms
-              </button>
-            </label>
-          </div>
-        </div>
-      </div>
     </section>
   );
 }

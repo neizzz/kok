@@ -28,6 +28,8 @@ services:
       - MONGODB_DB=${MONGODB_DB:-kok_content}
       - ASSET_STORAGE_DIR=${ASSET_STORAGE_DIR:-/data/assets}
       - ASSET_SOURCE_BASE_URLS=${ASSET_SOURCE_BASE_URLS:-http://host.docker.internal:8190/files}
+      - HOLOBOX_API_BASE_URL=${HOLOBOX_API_BASE_URL:-http://host.docker.internal:4100}
+      - HOLOBOX_API_TOKEN=${HOLOBOX_API_TOKEN:-}
       - N8N_BASE_URL=${N8N_BASE_URL:-http://host.docker.internal:5678}
       - N8N_PUBLIC_URL=${N8N_PUBLIC_URL:-http://localhost:5678}
       - N8N_API_KEY=${N8N_API_KEY:-}
