@@ -89,13 +89,13 @@ export class JobUseCases {
       const label = res.child_jobs[0]?.trigger_action_label ?? '다음 단계';
       this.notifier.success(
         isNightly
-          ? `'${label}' 작업을 새벽작업(01:00)으로 예약했습니다.`
+          ? `'${label}' 작업을 새벽작업(03:00)으로 예약했습니다.`
           : `'${label}' 단계를 실행했습니다.`,
       );
     } else if (count > 1) {
       this.notifier.success(
         isNightly
-          ? `선택한 작업 ${count}건을 새벽작업(01:00)으로 예약했습니다.`
+          ? `선택한 작업 ${count}건을 새벽작업(03:00)으로 예약했습니다.`
           : `선택한 다음 단계 ${count}건을 실행했습니다.`,
       );
     }

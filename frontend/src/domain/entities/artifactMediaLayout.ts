@@ -1,4 +1,8 @@
-import type { MediaItem } from './artifact.ts';
+import {
+  isInstagramHosted,
+  isInstagramReelMedia,
+  type MediaItem,
+} from './artifact.ts';
 
 export interface ContextualContentSegment {
   kind: 'markdown' | 'section' | 'list-item';
@@ -9,11 +13,16 @@ export interface ContextualContentSegment {
 
 export interface ArtifactMediaLayout {
   segments: ContextualContentSegment[];
-  /** 본문의 어느 항목에도 붙이지 못한 이미지·임베드 플레이어. */
+  /** 본문의 어느 항목에도 붙이지 못한 이미지·영상·임베드 플레이어. */
   unmatchedMedia: MediaItem[];
-  /** 컨텍스트 매칭 대상이 아닌 미디어(영상·오디오·파일). */
+  /** 컨텍스트 매칭 대상이 아닌 미디어(오디오·파일·URL 이 없는 항목). */
   nonImageMedia: MediaItem[];
 }
+
+/** 화면에 그려지는 한 덩어리: 일반 세그먼트 또는 이어 붙은 릴스 모음. */
+export type ContextualRenderUnit =
+  | { key: string; kind: 'segment'; segment: ContextualContentSegment }
+  | { key: string; kind: 'reel-gallery'; images: MediaItem[] };
 
 interface SectionChunk {
   kind: 'text' | 'list-item';
@@ -384,19 +393,24 @@ function scoreTextMatch(
 
 const MIN_MATCH_SCORE = 30;
 
+/** 본문 항목과 나란히 붙이는 미디어 종류. 릴스 영상도 자기 항목에 붙여 보여준다. */
+function isContextualMediaType(type: MediaItem['type']): boolean {
+  return type === 'image' || type === 'embed' || type === 'video';
+}
+
 export function buildContextualMediaLayout(
   body: string,
   media: MediaItem[] | undefined,
 ): ArtifactMediaLayout {
   const allMedia = Array.isArray(media) ? media : [];
-  // 이미지와 임베드(예: Instagram 릴스 플레이어)는 본문 항목과 컨텍스트 매칭 대상으로 함께 둔다.
+  // 이미지 · 임베드 플레이어 · 영상(예: Instagram 릴스)은 본문 항목과 컨텍스트 매칭 대상으로 함께 둔다.
   const contextualMedia = allMedia.filter(
     (m) =>
-      (m.type === 'image' || m.type === 'embed') &&
+      isContextualMediaType(m.type) &&
       Boolean(m.url) &&
-      (m.type === 'embed' || !isAlreadyEmbeddedInMarkdown(body, m.url)),
+      (m.type !== 'image' || !isAlreadyEmbeddedInMarkdown(body, m.url)),
   );
-  const nonImageMedia = allMedia.filter((m) => m.type !== 'image' && m.type !== 'embed');
+  const nonImageMedia = allMedia.filter((m) => !(isContextualMediaType(m.type) && m.url));
 
   if (!body.trim() || contextualMedia.length === 0) {
     return {
@@ -485,11 +499,15 @@ export function buildContextualMediaLayout(
 
     if (attachedToSection.length > 0) {
       flushPlain();
+      // 항목별로 붙은 미디어도 이 섹션의 것이다. 함께 담지 않으면 화면에서 사라진다.
+      const attachedToChunks = section.chunks.flatMap(
+        (_, cIdx) => chunkImages.get(`${sIdx}:${cIdx}`) ?? [],
+      );
       segments.push({
         kind: 'section',
         headingMarkdown: section.headingLine ?? undefined,
         markdown: section.bodyLines.join('\n').trim(),
-        images: attachedToSection,
+        images: [...attachedToSection, ...attachedToChunks],
       });
       continue;
     }
@@ -527,4 +545,49 @@ export function buildContextualMediaLayout(
     unmatchedMedia,
     nonImageMedia,
   };
+}
+
+/** Kok 안에서 자체 재생하는 릴스 직링크 영상인지 (공식 임베드 iframe 은 해당하지 않는다). */
+function isReelVideo(item: MediaItem): boolean {
+  return item.type === 'video' && isInstagramReelMedia(item);
+}
+
+/**
+ * 릴스 세그먼트는 '영상 영역만' 보여준다: 항목에 릴스 영상이 붙으면 같은 항목의
+ * 캡션 · 통계 본문(text)을 화면에서 걷어낸다 (릴스마다 caption 이 본문 1 줄과 같아 중복이다).
+ * 본문 텍스트와 매칭 신호 자체는 layout 에 남으므로 순서와 나머지 섹션은 그대로 그려진다.
+ * (직링크가 없는 옛 릴스 = 공식 임베드 항목은 본문이 유일한 정보 원천이라 건드리지 않는다)
+ */
+export function showsVideoAreaOnly(images: MediaItem[]): boolean {
+  return images.some(isReelVideo);
+}
+
+/**
+ * 본문 세그먼트를 화면에 그릴 단위로 묶는다.
+ * 릴스 항목은 카드마다 본문이 없어지므로 이어 붙은 항목을 한 갤러리로 합친다
+ * (항목당 카드 한 칸이면 릴스 10건에 스크롤이 끝없이 길어진다).
+ */
+export function groupContextualUnits(segments: ContextualContentSegment[]): ContextualRenderUnit[] {
+  const units: ContextualRenderUnit[] = [];
+
+  segments.forEach((segment, idx) => {
+    const isReelItem = segment.kind === 'list-item' && showsVideoAreaOnly(segment.images);
+    if (!isReelItem) {
+      units.push({ key: `segment-${idx}`, kind: 'segment', segment });
+      return;
+    }
+    // 영상 먼저 두고, 같은 릴스의 정지화면(인스타 썸네일)은 영상에 이미 담겨 있으므로 걷어낸다.
+    const sorted = [...segment.images].sort(
+      (a, b) => Number(isReelVideo(b)) - Number(isReelVideo(a)),
+    );
+    const hasReelVideo = sorted.some(isReelVideo);
+    const reelsFirst = sorted.filter(
+      (m) => !(hasReelVideo && m.type === 'image' && isInstagramHosted(m)),
+    );
+    const last = units[units.length - 1];
+    if (last && last.kind === 'reel-gallery') last.images.push(...reelsFirst);
+    else units.push({ key: `reels-${idx}`, kind: 'reel-gallery', images: reelsFirst });
+  });
+
+  return units;
 }

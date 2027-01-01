@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -19,18 +19,43 @@ import { PageHeader } from '../components/PageHeader.tsx';
 import { SaveAssetSheet } from '../components/SaveAssetSheet.tsx';
 import { JobStatusBadge } from '../components/StatusBadge.tsx';
 import { WorkflowProgressPanel } from '../components/WorkflowProgressPanel.tsx';
-import { hasActiveNextStepRun } from '../../domain/entities/job.ts';
+import { hasActiveNextStepRun, type JobStatus } from '../../domain/entities/job.ts';
 import { shouldDefaultExpandWorkflowProgress } from '../../domain/entities/workflowProgress.ts';
+import {
+  canGoBackInHistory,
+  jobDetailBackLabel,
+  jobDetailBackTo,
+} from '../components/jobDetailNav.ts';
 import { useJobReview } from '../hooks/useJobReview.ts';
 
 export function JobDetailPage() {
   const { jobId } = useParams<{ jobId: string }>();
   const { useCases } = useAppServices();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [nextSheetOpen, setNextSheetOpen] = useState(false);
   const [saveAssetOpen, setSaveAssetOpen] = useState(false);
 
-  // 다음 단계 실행 후에도 상세에 머무르며 시트만 닫는다 (실행 버튼 상태만 알맞게 바뀐다).
-  const review = useJobReview(jobId, () => setNextSheetOpen(false));
+  /**
+   * 자동 뒤로가기의 목적지는 결정 '이전' 상태로 정한다.
+   * 결정 성공 시 쿼리는 이미 바뀐 뒤라 렌더 값(저장 → completed)을 읽으면 목적지가 어긋난다.
+   */
+  const lastKnownStatusRef = useRef<JobStatus | undefined>(undefined);
+
+  const goBackFromDetail = () => {
+    // 앱 안에서 들어왔으면 들어온 화면으로, 바로 열린 링크면 해당 목록으로 되돌린다.
+    if (canGoBackInHistory(location)) navigate(-1);
+    else navigate(jobDetailBackTo(lastKnownStatusRef.current), { replace: true });
+  };
+
+  const review = useJobReview(jobId, {
+    // 다음 단계 실행 후에도 상세에 머무르며 시트만 닫는다 (실행 버튼 상태만 알맞게 바뀐다).
+    onNextStepsTriggered: () => setNextSheetOpen(false),
+    // 저장·버리기까지 반영되면 이 상세에서 볼 내용이 남지 않는다 → 목록으로 돌아간다.
+    onDecided: goBackFromDetail,
+  });
+
+  lastKnownStatusRef.current = review.job?.status;
 
   const { data: allAssets = [] } = useQuery({
     queryKey: ['assets'],
@@ -78,8 +103,8 @@ export function JobDetailPage() {
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 text-xs text-paper/55">
             <BackButton
-              to={job.status === 'completed' ? '/saved' : '/'}
-              label={job.status === 'completed' ? '저장함으로 돌아가기' : '컨텐츠 피드로 돌아가기'}
+              to={jobDetailBackTo(job.status)}
+              label={jobDetailBackLabel(job.status)}
             />
             {job.parent_job_id && (
               <Link

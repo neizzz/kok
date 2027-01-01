@@ -8,8 +8,10 @@ import {
   filterAndSortJobs,
   type EnrichedJobItem,
 } from '../../domain/entities/job.ts';
-import { getProjectColorOption, type Project } from '../../domain/entities/project.ts';
+import type { Project } from '../../domain/entities/project.ts';
 import { useAppServices } from '../app/AppServicesContext.tsx';
+import { PlatformIconRow } from '../components/PlatformIcon.tsx';
+import { ProjectIcon } from '../components/ProjectIcon.tsx';
 import { JobStatusBadge } from '../components/StatusBadge.tsx';
 import { SwipeActionRow } from '../components/SwipeActionRow.tsx';
 import {
@@ -97,7 +99,6 @@ export function SavedPage() {
     const assignedProject: Project | undefined = job.project_id
       ? projectMap.get(job.project_id)
       : undefined;
-    const projectColor = assignedProject ? getProjectColorOption(assignedProject.color) : null;
     const dateLabel =
       job.status === 'completed'
         ? formatSavedDateLabel(job.updated_at, now)
@@ -107,21 +108,8 @@ export function SavedPage() {
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
-            <span
-              className={`inline-flex items-center px-2 py-0.5 rounded border text-[10px] font-bold tracking-wide shrink-0 ${
-                assignedProject && projectColor
-                  ? projectColor.badgeClass
-                  : 'bg-gold-tint text-gold-deep border-gold-line-strong'
-              }`}
-            >
-              {preview.category}
-            </span>
-            {assignedProject && projectColor && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted min-w-0">
-                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${projectColor.dotClass}`} />
-                <span className="truncate max-w-[120px]">{assignedProject.name}</span>
-              </span>
-            )}
+            <PlatformIconRow platforms={preview.platforms} />
+            {assignedProject && <ProjectIcon project={assignedProject} />}
             <span className="text-[11px] text-faint shrink-0">{dateLabel}</span>
           </div>
           {job.parent_job_id && (

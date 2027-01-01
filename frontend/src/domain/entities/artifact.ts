@@ -1,3 +1,5 @@
+import { detectPlatforms, type PlatformId } from './platform.ts';
+
 export interface MediaItem {
   type: 'image' | 'video' | 'audio' | 'embed' | 'file';
   url: string;
@@ -61,6 +63,8 @@ export interface CardPreviewData {
   mediaImages: { url: string; caption: string }[];
   bullets: string[];
   tags: string[];
+  /** 텍스트 태그 대신 카드에 보여주는 플랫폼 아이콘 목록 */
+  platforms: PlatformId[];
   holoboxEmbed: HoloboxEmbedConfig | null;
   rigViewer: RigViewerConfig | null;
 }
@@ -729,6 +733,68 @@ export function extractThumbnailUrl(artifact: ArtifactPayload | null | undefined
   return extractMediaImages(artifact)[0]?.url ?? null;
 }
 
+/** Instagram 과 Meta CDN 계통 호스트 (릴스 직링크 · 공식 임베드 양쪽을 잡는다). */
+const INSTAGRAM_HOST_RE =
+  /(?:^|\.)(?:instagram\.com|cdninstagram\.com|cdn\.fallback-instagram\.com|ig\.me|fbcdn\.net)$/i;
+
+function hostOfUrl(url: string): string | null {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
+  }
+}
+
+/** Instagram · Meta CDN 에서 직접 서빙하는 미디어(썸네일 포함)인지. */
+export function isInstagramHosted(item: MediaItem | null | undefined): boolean {
+  if (!item?.url) return false;
+  const host = hostOfUrl(item.url);
+  return Boolean(host && INSTAGRAM_HOST_RE.test(host));
+}
+
+/**
+ * Kok 안에서 자체 재생하는 Instagram 릴스 미디어인지.
+ * Apify 가 준 릴스 직링크(video)와 인스타그램 공식 임베드 URL(embed)을 함께 잡는다.
+ */
+export function isInstagramReelMedia(item: MediaItem | null | undefined): boolean {
+  if (!item) return false;
+  return (item.type === 'video' || item.type === 'embed') && isInstagramHosted(item);
+}
+
+/**
+ * 릴스 미디어 캡션 앞머리에 넣어 둔 제작자 아이디.
+ * 화면에는 캡션 전문 대신 이 식별자만 남긴다(영상 영역만 보여주기 위해).
+ */
+export function mediaOwnerHandle(item: MediaItem | null | undefined): string | null {
+  const match = item?.caption?.match(/@([A-Za-z0-9._]{2,})/);
+  return match?.[1] ?? null;
+}
+
+/**
+ * 옛 릴스는 캡션까지 띄우는 `/embed/captioned/` 주소로 등록돼 있다.
+ * 임베드 내부는 cross-origin 이라 우리가 지울 수 없으니, 캡션 없는 주소로 바꿔 재생 면적만 남긴다.
+ */
+export function instagramEmbedWithoutCaption(url: string): string {
+  return url.replace(/\/embed\/(?:captioned|captions)\/?/i, '/embed/');
+}
+
+/**
+ * 릴스 직링크가 죽었을 때(서명 URL 은 수 시간~수일이면 만료된다) 열 원본 페이지.
+ * mp4 직링크에는 원본 주소가 없으므로 n8n 이 캡션 끝에 남긴 `원본 <shortcode>` 마커를 되찾고,
+ * 옛 릴스(공식 임베드 URL)는 임베드 주소에서 shortcode 를 복원한다.
+ */
+export function reelSourcePageUrl(item: MediaItem | null | undefined): string | null {
+  if (!item?.url) return null;
+  const pageUrl = (shortcode: string) => `https://www.instagram.com/reel/${shortcode}/`;
+  const fromOwnUrl = item.url.match(/instagram\.com\/(?:reel|reels|p)\/([A-Za-z0-9_-]+)/i);
+  if (fromOwnUrl?.[1]) return pageUrl(fromOwnUrl[1]);
+  const caption = item.caption ?? '';
+  const fromCaptionUrl = caption.match(/instagram\.com\/(?:reel|reels|p)\/([A-Za-z0-9_-]+)/i);
+  if (fromCaptionUrl?.[1]) return pageUrl(fromCaptionUrl[1]);
+  const fromMarker = caption.match(/원본[:\s]+([A-Za-z0-9_-]{8,15})/);
+  return fromMarker?.[1] ? pageUrl(fromMarker[1]) : null;
+}
+
 export function extractSourceLinks(
   artifact: ArtifactPayload | null | undefined,
 ): SourceLinkItem[] {
@@ -859,6 +925,13 @@ export function buildCardPreview(
   const bullets = extractBullets(artifact?.body, maxBullets);
   const tags = extractTags(artifact, source.inputs);
   const holoboxEmbed = rigViewer ? null : extractHoloboxEmbed(source, artifact);
+  const platforms = detectPlatforms({
+    sourceName: source.source_name,
+    category,
+    tags: tags.map((tag) => tag.replace(/^#+/, '')),
+    metadata: artifact?.metadata,
+    mediaUrls: (artifact?.media ?? []).map((m) => m.url),
+  });
 
   return {
     category,
@@ -867,6 +940,7 @@ export function buildCardPreview(
     mediaImages,
     bullets,
     tags,
+    platforms,
     holoboxEmbed,
     rigViewer,
   };

@@ -16,8 +16,10 @@ import {
   type JobDetail,
   type SwipeDecisionAction,
 } from '../../domain/entities/job.ts';
-import { getProjectColorOption, type Project } from '../../domain/entities/project.ts';
+import type { Project } from '../../domain/entities/project.ts';
 import { HoloboxStageEmbed } from './HoloboxStageEmbed.tsx';
+import { PlatformIconRow } from './PlatformIcon.tsx';
+import { ProjectIcon } from './ProjectIcon.tsx';
 
 export interface SwipeDeckItem {
   job: Job;
@@ -58,21 +60,13 @@ function CardFace({
 }) {
   const artifact = item.pendingCheckpoint?.artifact ?? item.job.final_artifact;
   const preview = buildCardPreview(item.job, artifact, 5);
-  const projectColor = item.project ? getProjectColorOption(item.project.color) : null;
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden px-4 pt-4 pb-3 space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="inline-flex items-center px-2 py-0.5 rounded bg-gold-tint text-[10px] font-bold tracking-wide text-gold-deep shrink-0">
-            {preview.category}
-          </span>
-          {item.project && projectColor && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted min-w-0">
-              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${projectColor.dotClass}`} />
-              <span className="truncate max-w-[110px]">{item.project.name}</span>
-            </span>
-          )}
+        <div className="flex items-center gap-2 min-w-0">
+          <PlatformIconRow platforms={preview.platforms} />
+          {item.project && <ProjectIcon project={item.project} />}
         </div>
         <span className="text-[11px] text-faint shrink-0">
           {formatRelativeTime(item.job.updated_at, now)}
@@ -226,19 +220,6 @@ function CardFace({
         </p>
       )}
       </div>
-
-      {preview.tags.length > 0 && (
-        <div className="shrink-0 pt-2 mt-auto flex flex-wrap gap-1.5 border-t border-soft">
-          {preview.tags.slice(0, 6).map((tag) => (
-            <span
-              key={tag}
-              className="inline-flex items-center px-1.5 py-0.5 rounded bg-soft text-[10px] font-medium text-muted"
-            >
-              #{tag}
-            </span>
-          ))}
-        </div>
-      )}
 
     </div>
   );

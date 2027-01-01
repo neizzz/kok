@@ -12,9 +12,19 @@ import {
 } from '../../domain/entities/job.ts';
 import { useAppServices } from '../app/AppServicesContext.tsx';
 
+interface JobReviewHandlers {
+  /** 다음 단계 실행이 반영됐을 때 (실행 시트 닫기 등). */
+  onNextStepsTriggered?: () => void;
+  /**
+   * 이 상세에서 볼 일이 끝났을 때 (저장·버리기 반영 완료).
+   * 화면을 어디로 돌릴지는 호출하는 쪽이 정한다. 'revise' 는 재실행을 지켜보므로 호출하지 않는다.
+   */
+  onDecided?: () => void;
+}
+
 export function useJobReview(
   jobId: string | undefined,
-  onNextStepsTriggered?: () => void,
+  { onNextStepsTriggered, onDecided }: JobReviewHandlers = {},
 ) {
   const qc = useQueryClient();
   const { useCases, notifier } = useAppServices();
@@ -70,12 +80,14 @@ export function useJobReview(
           edited_artifact: hasArtifactEdited ? editedArtifact : null,
         },
       }),
-    onSuccess: (updated) => {
+    onSuccess: (updated, { action }) => {
       qc.setQueryData(['job', jobId], updated);
       qc.invalidateQueries({ queryKey: ['jobs'] });
       qc.invalidateQueries({ queryKey: ['job-stats'] });
       setHasArtifactEdited(false);
       notifier.success('결정이 반영되었습니다.');
+      // 저장·버리기로 검토가 끝난 상세는 더 보여줄 게 없다 → 목록으로 돌아간다.
+      if (action !== 'revise') onDecided?.();
     },
   });
 
@@ -86,6 +98,7 @@ export function useJobReview(
       qc.invalidateQueries({ queryKey: ['jobs'] });
       qc.invalidateQueries({ queryKey: ['job-stats'] });
       notifier.info('컨텐츠를 버렸습니다.');
+      onDecided?.();
     },
   });
 

@@ -277,7 +277,7 @@ export function NextStepsPanel({
           }`}
         >
           <Moon className="w-3.5 h-3.5" />
-          새벽작업 예약 (01:00)
+          새벽작업 예약 (03:00)
         </button>
       </div>
 
